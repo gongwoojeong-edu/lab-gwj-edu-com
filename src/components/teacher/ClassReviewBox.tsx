@@ -88,7 +88,7 @@ export function ClassReviewBox({ isAdmin, viewerId, teachers, onProjectingChange
     finally { setStudentsLoading(false); }
   };
   const openAttendance = () => {
-    setAttendees(new Set(chosen.flatMap(g => g.studentIds)));
+    setAttendees(new Set());
     setStudentSearch(""); setAttendanceOpen(true); void loadStudents();
   };
   const matchingStudents = students.filter(st => `${st.display_name ?? ""} ${st.student_no}`.toLowerCase().includes(studentSearch.trim().toLowerCase()));
@@ -191,7 +191,7 @@ export function ClassReviewBox({ isAdmin, viewerId, teachers, onProjectingChange
               <span>{st.display_name || st.student_no}</span><span className="text-sm text-muted-foreground">{st.student_no}</span>
             </label>)}
           </div>
-          <DialogFooter><Button variant="outline" disabled={acting} onClick={() => setAttendanceOpen(false)}>취소</Button><Button disabled={acting || studentsLoading || studentsError || !attendees.size} onClick={finishClass}><CheckCircle2 className="size-4 mr-1" />{acting ? "처리 중..." : `수업 완료 · ${attendees.size}명`}</Button></DialogFooter>
+          <DialogFooter><Button variant="outline" disabled={acting} onClick={() => setAttendanceOpen(false)}>취소</Button><Button disabled={acting || studentsLoading || studentsError || !attendees.size} onClick={finishClass}><CheckCircle2 className="size-4 mr-1" />{acting ? "처리 중..." : `완료 → 재학습 · ${attendees.size}명`}</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
