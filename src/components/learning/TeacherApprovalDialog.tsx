@@ -1,4 +1,5 @@
 import { PronounReferentReview } from "@/components/learning/PronounReferentReview";
+import { TranslationAiReviewPanel } from "@/components/learning/TranslationAiReviewPanel";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Lock, ShieldCheck, PauseCircle, Trash2, Eye, EyeOff, GraduationCap, BookOpen, History, RefreshCw, CheckCircle2, Pencil, Save, Star, Flag } from "lucide-react";
 
@@ -1071,6 +1072,7 @@ export const TeacherApprovalDialog = ({
                   )}
               </div>
             )}
+            {skipPin && studentUserId && <TranslationAiReviewPanel approvalId={approvalId} />}
             {studentUserId && (
               <PronounReferentReview key={reviewKey} studentUserId={studentUserId} sentenceId={sentenceId} english={shownEnglish ?? ""} onReviewChange={onReferentReviewChange} />
             )}

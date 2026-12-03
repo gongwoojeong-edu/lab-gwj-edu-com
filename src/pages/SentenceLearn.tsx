@@ -83,6 +83,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { shouldSkipPassedQnaSentence } from "@/lib/answeredQnaRedirect";
 import { toast } from "@/hooks/use-toast";
 import { StructuredMemoView } from "@/components/learning/StructuredMemoView";
+import { requestTranslationAiReview } from "@/lib/translationAiReview";
 import { TeacherFeedbackPanel } from "@/components/student/TeacherFeedbackPanel";
 import { TeachingQnaPanel } from "@/components/learning/TeachingQnaPanel";
 import { PraiseSparkle } from "@/components/learning/PraiseSparkle";
@@ -1953,7 +1954,10 @@ const SentenceLearn = () => {
                   // 선생님 승인 요청 행 생성 (이미 pending 이면 재사용)
                   const ap = await createApprovalRequest(sentence.id, asnId);
                   setSubmittedTranslation(submittedText);
-                  void ap;
+                  // AI는 참고용 1차 분류만 한다. 실패해도 학생 제출·다음 문장 진행은 그대로 유지한다.
+                  void requestTranslationAiReview(ap.id).catch((e) => {
+                    console.warn("[translation AI review] request failed", e);
+                  });
                   // 메인덱·특별과제 모두: 승인 대기 없이 바로 다음 문장으로 진행
                   await writeMyProg(sentence.id, {
                     status: "pass",
