@@ -5,9 +5,12 @@ import { cn } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
+import { supabase } from "@/integrations/supabase/client";
+
+type AiItem = { word_index: number; verdict: "correct" | "wrong" | "uncertain"; correct_answer: string; reason: string };
 
 /** 승인창: 학생이 적은 대명사 지시어를 한 줄씩, 정답과 다르면 표시 */
-export const PronounReferentReview = ({ studentUserId, sentenceId, english, onReviewChange }: { studentUserId: string; sentenceId: string; english: string; onReviewChange: (complete: boolean) => void }) => {
+export const PronounReferentReview = ({ studentUserId, sentenceId, english, onReviewChange, approvalId, onInsertMemo }: { approvalId?: string; onInsertMemo?: (text: string) => void; studentUserId: string; sentenceId: string; english: string; onReviewChange: (complete: boolean) => void }) => {
   const [rows, setRows] = useState<ReferentAnswer[]>([]);
   const [master, setMaster] = useState<Map<number, ReferentAnswer>>(new Map());
   const [error, setError] = useState<string | null>(null);
@@ -30,6 +33,23 @@ export const PronounReferentReview = ({ studentUserId, sentenceId, english, onRe
       } });
     return () => { alive = false; };
   }, [studentUserId, sentenceId, english, reload, onReviewChange]);
+  const [ai, setAi] = useState<Map<number, AiItem> | null>(null);
+  const [aiState, setAiState] = useState<"idle" | "loading" | "error">("idle");
+  useEffect(() => {
+    if (!loaded || !approvalId || !rows.length) return;
+    // 원장 정답이 모든 항목에 있으면 AI 호출 없이 정답과 비교
+    if (rows.every(r => master.has(r.wordIndex))) return;
+    let alive = true;
+    setAiState("loading");
+    supabase.functions.invoke("review-referents", { body: { approvalId } }).then(({ data, error }) => {
+      if (!alive) return;
+      if (error || data?.ok === false) { setAiState("error"); return; }
+      const items = (data?.review?.items ?? data?.items ?? []) as AiItem[];
+      setAi(new Map(items.map(i => [i.word_index, i])));
+      setAiState("idle");
+    });
+    return () => { alive = false; };
+  }, [loaded, approvalId, rows, master]);
   const candidates = [...new Map([...pronounCandidates(english), ...rows.map(a => ({ index: a.wordIndex, word: a.word }))].map(c => [c.index, c])).values()];
   const complete = isReferentReviewComplete(loaded && !!english.trim(), !!error, candidates.map(c => c.index), reviewed);
   useEffect(() => { onReviewChange(complete); }, [complete, onReviewChange]);
@@ -44,7 +64,8 @@ export const PronounReferentReview = ({ studentUserId, sentenceId, english, onRe
         {candidates.map((c) => {
           const a = rows.find(r => r.wordIndex === c.index);
           const m = master.get(c.index);
-          const ok = a ? matchesMaster(a, m) : false;
+          const aiItem = !m ? ai?.get(c.index) : undefined;
+          const ok = a ? (m ? matchesMaster(a, m) : aiItem ? aiItem.verdict !== "wrong" : null) : false;
           return (
             <li key={c.index} className={cn(ok === false && "text-destructive")}>
               <label className="flex items-start gap-2 cursor-pointer">
@@ -55,12 +76,27 @@ export const PronounReferentReview = ({ studentUserId, sentenceId, english, onRe
               })} />
               <span>{a ? describeAnswer(a, words) : `${c.word} → 미제출`}
               {ok === false && m && <span className="ml-2 text-[11px]">(정답: {describeAnswer(m, words)})</span>}
+              {aiItem && <span className={cn("ml-2 text-[11px]", aiItem.verdict === "wrong" ? "text-destructive" : "text-muted-foreground")}>AI {aiItem.verdict === "correct" ? "맞음" : aiItem.verdict === "wrong" ? `틀림 · 정답 제안: ${aiItem.correct_answer}` : "판단 불가"} — {aiItem.reason}</span>}
               <span className="ml-2 text-[11px] text-muted-foreground">검토 완료</span></span>
               </label>
             </li>
           );
         })}
       </ul>
+      {aiState === "loading" && <div className="text-[11px] text-muted-foreground mt-1">AI가 지시어를 판정하는 중…</div>}
+      {aiState === "error" && <div className="text-[11px] text-destructive mt-1">AI 판정을 불러오지 못했어요. 직접 검토해 주세요.</div>}
+      {(() => {
+        const wrong = candidates.flatMap(c => {
+          const m = master.get(c.index); const a = rows.find(r => r.wordIndex === c.index);
+          if (m) return a && !matchesMaster(a, m) ? [`${c.word} → ${describeAnswer(m, words)}`] : [];
+          const i = ai?.get(c.index); return i?.verdict === "wrong" ? [`${c.word} → ${i.correct_answer}`] : [];
+        });
+        return wrong.length > 0 && onInsertMemo ? (
+          <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => { onInsertMemo(`대명사 지시어 정답: ${wrong.join(", ")}`); toast({ title: "코칭 메모에 정답을 넣었어요" }); }}>
+            틀린 지시어 정답을 코칭 메모에 넣기 ({wrong.length})
+          </Button>
+        ) : null;
+      })()}
     </div>
   );
 };

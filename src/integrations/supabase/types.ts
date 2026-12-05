@@ -790,6 +790,45 @@ export type Database = {
         }
         Relationships: []
       }
+      pronoun_referent_ai_reviews: {
+        Row: {
+          approval_id: string
+          items: NonNullable<Json>
+          model: string | null
+          reviewed_at: string
+          sentence_id: string
+          source_key: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          approval_id: string
+          items?: NonNullable<Json>
+          model?: string | null
+          reviewed_at?: string
+          sentence_id: string
+          source_key: string
+          user_id: string
+        }
+        Update: {
+          approval_id?: string
+          items?: NonNullable<Json>
+          model?: string | null
+          reviewed_at?: string
+          sentence_id?: string
+          source_key?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pronoun_referent_ai_reviews_approval_id_fkey"
+            columns: ["approval_id"]
+            isOneToOne: true
+            referencedRelation: "sentence_approvals"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       pronoun_referents: {
         Row: {
           id: string

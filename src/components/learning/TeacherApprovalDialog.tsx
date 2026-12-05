@@ -1074,7 +1074,7 @@ export const TeacherApprovalDialog = ({
             )}
             {skipPin && studentUserId && <TranslationAiReviewPanel approvalId={approvalId} />}
             {studentUserId && (
-              <PronounReferentReview key={reviewKey} studentUserId={studentUserId} sentenceId={sentenceId} english={shownEnglish ?? ""} onReviewChange={onReferentReviewChange} />
+              <PronounReferentReview key={reviewKey} studentUserId={studentUserId} sentenceId={sentenceId} english={shownEnglish ?? ""} onReviewChange={onReferentReviewChange} approvalId={approvalId} onInsertMemo={(t) => setMemo(m => m.other.includes(t) ? m : { ...m, other: m.other ? `${m.other}\n${t}` : t })} />
             )}
 
             {skipPin && studentUserId && (
