@@ -13,12 +13,12 @@ export const comparePassageOrder = (
   a: Pick<Passage, "passage_no" | "code">,
   b: Pick<Passage, "passage_no" | "code">,
 ): number => {
+  if (a.passage_no !== b.passage_no) return a.passage_no - b.passage_no;
   const aTail = trailingCodeNumber(a.code);
   const bTail = trailingCodeNumber(b.code);
   if (aTail !== null && bTail !== null && aTail !== bTail) {
     return aTail - bTail;
   }
-  if (a.passage_no !== b.passage_no) return a.passage_no - b.passage_no;
   return a.code.localeCompare(b.code, undefined, { numeric: true, sensitivity: "base" });
 };
 
