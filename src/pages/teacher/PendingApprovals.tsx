@@ -32,7 +32,14 @@ import { fetchHeldTeachers, filterHeldByTeacher, type HeldTeacher } from "@/lib/
 import { useStaff } from "@/lib/staff-context";
 import { fetchAllPages, fetchInChunks } from "@/lib/paginatedQuery";
 import { useAuth } from "@/hooks/useAuth";
-
+import type { TranslationAiReview } from "@/lib/translationAiReview";
+import {
+  countTranslationReviewGroups,
+  filterTranslationReviewInbox,
+  getTranslationReviewGroup,
+  TRANSLATION_REVIEW_GROUP_LABELS,
+  type TranslationReviewFilter,
+} from "@/lib/translationReviewInbox";
 
 import {
   fetchAnsweredUnjudgedQuestions,
@@ -162,6 +169,8 @@ interface Row extends SentenceApproval {
   feedback_count?: number;
   /** 문장 출처(시리즈·권·유닛) */
   source?: PassageSource | null;
+  /** 학생 제출 시 저장된 AI 1차 분류 — 최종 승인과는 독립적 */
+  aiReview?: Pick<TranslationAiReview, "status" | "reason"> | null;
 }
 
 
@@ -241,6 +250,7 @@ const PendingApprovals = () => {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   // 책(시리즈)별 필터 — "level::seriesTitle" 키, "all"은 전체
   const [seriesFilter, setSeriesFilter] = useState("all");
+  const [aiReviewFilter, setAiReviewFilter] = useState<TranslationReviewFilter>("all");
 
   // 프로젝터 프레젠테이션 모드 — 한글해석 정답만 가리기. 학생해석은 항상 표시. 선생님 설정이라 localStorage에 유지.
   const [hideKorean, setHideKorean] = useState<boolean>(() => {
@@ -354,8 +364,9 @@ const PendingApprovals = () => {
       }
       const userIds: string[] = Array.from(new Set(list.map((r) => r.user_id)));
       const sentenceIds: string[] = Array.from(new Set(list.map((r) => r.sentence_id)));
+      const approvalIds: string[] = list.map((r) => r.id);
 
-      const [profiles, passages, translations, history, units, textbooks, seriesList] = await Promise.all([
+      const [profiles, passages, translations, history, units, textbooks, seriesList, aiReviews] = await Promise.all([
         fetchInChunks(userIds, ids => fetchAllPages((from, to) => supabase
           .from("student_profiles").select("user_id, student_no, display_name")
           .in("user_id", ids).order("user_id").range(from, to))),
@@ -375,8 +386,17 @@ const PendingApprovals = () => {
           .select("id, series_id, volume_no, title").order("id").range(from, to)),
         fetchAllPages((from, to) => supabase.from("textbook_series")
           .select("id, level, series_no, title").order("id").range(from, to)),
+        fetchInChunks(approvalIds, ids => fetchAllPages((from, to) => supabase
+          .from("translation_ai_reviews").select("approval_id, status, reason")
+          .in("approval_id", ids).order("approval_id").range(from, to))),
       ]);
 
+      const aiReviewMap = new Map<string, NonNullable<Row["aiReview"]>>(
+        (aiReviews ?? []).map((review) => [
+          review.approval_id,
+          { status: review.status as TranslationAiReview["status"], reason: review.reason },
+        ]),
+      );
       const pMap = new Map(
         (profiles ?? []).map((p: any) => [p.user_id, p]),
       );
@@ -430,6 +450,7 @@ const PendingApprovals = () => {
         submit_count: cMap.get(`${r.user_id}::${r.sentence_id}`)?.submits ?? r.attempt_no ?? 1,
         feedback_count: cMap.get(`${r.user_id}::${r.sentence_id}`)?.feedbacks ?? 0,
         source: sourceByCode.get(r.sentence_id) ?? null,
+        aiReview: aiReviewMap.get(r.id) ?? null,
       }));
 
       setRows(merged);
@@ -484,6 +505,8 @@ const PendingApprovals = () => {
       .sort((a, b) => a.label.localeCompare(b.label, "ko"));
   }, [rows]);
 
+  const aiReviewCounts = useMemo(() => countTranslationReviewGroups(rows), [rows]);
+
   const filteredRows = useMemo(() => {
     const q = deferredQuery.trim().toLowerCase();
     // 보류함: 관리자는 드롭다운으로 범위 선택, 선생님은 load 단계에서 이미 내 보류함만 스코핑됨
@@ -491,6 +514,7 @@ const PendingApprovals = () => {
       tab === "held" && isAdmin
         ? filterHeldByTeacher(rows, heldFilter === "mine" ? effectiveTeacherAuthUserId ?? "" : heldFilter)
         : rows;
+    if (tab === "pending") scoped = filterTranslationReviewInbox(scoped, aiReviewFilter);
     if (seriesFilter !== "all") {
       scoped = scoped.filter(
         (r) => r.source?.seriesTitle && `${r.source.level ?? ""}::${r.source.seriesTitle}` === seriesFilter,
@@ -503,13 +527,16 @@ const PendingApprovals = () => {
         (r.student_no ?? "").toLowerCase().includes(q) ||
         r.sentence_id.toLowerCase().includes(q),
     );
-  }, [rows, deferredQuery, seriesFilter, tab, heldFilter, effectiveTeacherAuthUserId, isAdmin]);
+  }, [rows, deferredQuery, seriesFilter, aiReviewFilter, tab, heldFilter, effectiveTeacherAuthUserId, isAdmin]);
 
-  // 검색어·책·탭이 바뀌면 다시 첫 페이지부터
-  useEffect(() => { setRenderLimit(PAGE_SIZE); }, [deferredQuery, seriesFilter, tab, heldFilter]);
+  // 검색어·AI 검수함·책·탭이 바뀌면 다시 첫 페이지부터
+  useEffect(() => { setRenderLimit(PAGE_SIZE); }, [deferredQuery, aiReviewFilter, seriesFilter, tab, heldFilter]);
   const renderedRows = useMemo(() => filteredRows.slice(0, renderLimit), [filteredRows, renderLimit]);
   const searchPending = query !== deferredQuery;
-  useEffect(() => { setSelectedIds(new Set()); }, [tab]);
+  useEffect(() => { setSelectedIds(new Set()); }, [tab, aiReviewFilter]);
+  useEffect(() => {
+    if (tab !== "pending") setAiReviewFilter("all");
+  }, [tab]);
   const selectedVisibleIds = useMemo(
     () => filteredRows.filter((r) => selectedIds.has(r.id)).map((r) => r.id),
     [filteredRows, selectedIds],
@@ -608,6 +635,22 @@ const PendingApprovals = () => {
             </TabsTrigger>
           </TabsList>
         </Tabs>
+
+        {tab === "pending" && (
+          <div className="space-y-1.5" aria-label="AI 검수함 선택">
+            <div className="text-xs font-semibold text-muted-foreground">AI 검수함</div>
+            <Tabs value={aiReviewFilter} onValueChange={(value) => setAiReviewFilter(value as TranslationReviewFilter)}>
+              <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-5">
+                <TabsTrigger value="all" className="gap-1.5">전체 <Badge variant="secondary">{rows.length}</Badge></TabsTrigger>
+                <TabsTrigger value="needs_review" className="gap-1.5">검토 필요 <Badge variant="secondary">{aiReviewCounts.needs_review}</Badge></TabsTrigger>
+                <TabsTrigger value="looks_good" className="gap-1.5">대체로 양호 <Badge variant="secondary">{aiReviewCounts.looks_good}</Badge></TabsTrigger>
+                <TabsTrigger value="uncertain" className="gap-1.5">판단 불가 <Badge variant="secondary">{aiReviewCounts.uncertain}</Badge></TabsTrigger>
+                <TabsTrigger value="unreviewed" className="gap-1.5">미검수 <Badge variant="secondary">{aiReviewCounts.unreviewed}</Badge></TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
+        )}
+
         {tab === "held" && isAdmin && <div className="flex gap-2 items-center flex-wrap">
           <Select value={heldFilter} onValueChange={setHeldFilter}>
             <SelectTrigger className="w-56" aria-label="선생님별 보류함"><SelectValue /></SelectTrigger>
@@ -669,7 +712,11 @@ const PendingApprovals = () => {
 
         {tab !== "qna" && tab !== "class" && !loading && filteredRows.length === 0 && rows.length > 0 && (
           <Card className="p-8 text-center text-muted-foreground">
-            {query ? `“${query}”에 해당하는 항목이 없어요.` : "선택한 책에 해당하는 항목이 없어요."}
+            {query
+              ? `“${query}”에 해당하는 항목이 없어요.`
+              : aiReviewFilter !== "all" && tab === "pending"
+                ? `${TRANSLATION_REVIEW_GROUP_LABELS[aiReviewFilter]}함에 해당하는 항목이 없어요.`
+                : "선택한 책에 해당하는 항목이 없어요."}
           </Card>
         )}
 
@@ -723,6 +770,7 @@ const PendingApprovals = () => {
               editingId !== row.sentence_id &&
               !revealedIds.has(row.id) &&
               !!row.korean?.trim();
+            const aiReviewGroup = getTranslationReviewGroup(row);
             return (
             <Card key={row.id} className={`p-4 space-y-3 ${selectedIds.has(row.id) ? "ring-2 ring-destructive/50" : ""}`}>
 
@@ -765,6 +813,13 @@ const PendingApprovals = () => {
                       {row.attempt_no}회차
                     </Badge>
                   )}
+                  <Badge
+                    variant={aiReviewGroup === "needs_review" ? "destructive" : aiReviewGroup === "looks_good" ? "secondary" : "outline"}
+                    className="text-[10px]"
+                    title={row.aiReview?.reason ?? "학생 제출 시 자동 분류된 결과이며, 최종 승인은 선생님이 합니다."}
+                  >
+                    AI {TRANSLATION_REVIEW_GROUP_LABELS[aiReviewGroup]}
+                  </Badge>
                   <Badge
                     variant="outline"
                     className="text-[10px] border-sky-500/50 text-sky-700 dark:text-sky-300"
@@ -817,6 +872,13 @@ const PendingApprovals = () => {
                   </Button>
                 </div>
               </div>
+
+              {row.aiReview?.reason && (
+                <div className="rounded-md border bg-muted/30 px-3 py-2 text-xs leading-relaxed">
+                  <span className="font-semibold">AI 1차 검수 · {TRANSLATION_REVIEW_GROUP_LABELS[aiReviewGroup]}</span>
+                  <span className="text-muted-foreground"> — {row.aiReview.reason}</span>
+                </div>
+              )}
 
               {row.status === "held" && row.held_memo && (
                 <div className="text-xs text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-md px-3 py-2">
