@@ -76,3 +76,15 @@ export function matchesMaster(a: ReferentAnswer, master?: ReferentAnswer): boole
   if (a.kind === "outside") return norm(a.outsideText) === norm(master.outsideText);
   return a.nonPronounType === master.nonPronounType;
 }
+
+/** 제출 전 지시어 점검: 틀린 항목이 있으면 학생이 다시 고르게 한다. 이미 이만큼 다시 골랐으면 더 막지 않고 선생님께 넘긴다. */
+export const MAX_REFERENT_RETRIES = 2;
+export function shouldBlockForWrongReferents(wrong: number[], retriesSoFar: number): boolean {
+  return wrong.length > 0 && retriesSoFar < MAX_REFERENT_RETRIES;
+}
+
+/** 원장 정답이 모든 항목에 있으면 그 정답과 비교한 틀린 항목, 아니면 null(AI 점검 필요). */
+export function wrongByMaster(answers: ReferentAnswer[], master: Map<number, ReferentAnswer>): number[] | null {
+  if (!answers.length || !answers.every((a) => master.has(a.wordIndex))) return null;
+  return answers.filter((a) => matchesMaster(a, master.get(a.wordIndex)) === false).map((a) => a.wordIndex);
+}

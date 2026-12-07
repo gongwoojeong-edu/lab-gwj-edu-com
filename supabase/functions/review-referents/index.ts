@@ -18,29 +18,62 @@ Deno.serve(async (req) => {
   const admin = createClient(URL_, SERVICE);
   const { data: roles } = await admin.from("user_roles").select("role").eq("user_id", u.user.id);
   const rn = (roles ?? []).map((r) => r.role);
-  if (!rn.includes("admin") && !rn.includes("teacher")) return json({ error: "Forbidden" }, 403);
+  const isStaff = rn.includes("admin") || rn.includes("teacher");
 
   const body = await req.json().catch(() => ({}));
+  const loadPassage = async (code: string) => {
+    const { data: passage } = await admin.from("textbook_passages").select("english,unit_id,passage_no").eq("code", code).maybeSingle();
+    let context = "";
+    if (passage?.unit_id && passage.passage_no != null) {
+      const { data: prev } = await admin.from("textbook_passages").select("english").eq("unit_id", passage.unit_id).lt("passage_no", passage.passage_no).order("passage_no", { ascending: false }).limit(3);
+      context = (prev ?? []).reverse().map((p) => p.english).join(" ");
+    }
+    return { english: String(passage?.english ?? "").trim(), context };
+  };
+
+  // 제출 전 학생 자가 점검: 저장하지 않고 틀린 항목 번호만 돌려준다(정답·이유는 숨김).
+  if (body?.mode === "precheck") {
+    const sentenceId = String(body?.sentenceId ?? "").trim();
+    const answers = Array.isArray(body?.answers) ? body.answers : null;
+    if (!sentenceId || sentenceId.length > 200 || !answers || answers.length > 60) return json({ error: "sentenceId, answers required" }, 400);
+    if (isStaff) return json({ ok: true, wrong: [] });
+    const refs = answers.map((a: Record<string, unknown>) => ({
+      word_index: Number(a.wordIndex), word: String(a.word ?? "").slice(0, 40), kind: String(a.kind ?? ""),
+      target_index: a.targetIndex == null ? null : Number(a.targetIndex), outside_text: a.outsideText == null ? null : String(a.outsideText).slice(0, 200),
+      non_pronoun_type: a.nonPronounType == null ? null : String(a.nonPronounType).slice(0, 40),
+    })).filter((r: { word_index: number; kind: string }) => Number.isInteger(r.word_index) && ["in_sentence", "outside", "non_pronoun"].includes(r.kind));
+    const { english, context } = await loadPassage(sentenceId);
+    if (!english || !refs.length) return json({ ok: true, wrong: [] });
+    const items = await judge(refs, english, context);
+    if (!items) return json({ ok: true, wrong: [] });
+    return json({ ok: true, wrong: items.filter((i) => i.verdict === "wrong").map((i) => i.word_index) });
+  }
+
   const approvalId = String(body?.approvalId ?? "").trim();
   if (!/^[0-9a-f-]{36}$/i.test(approvalId)) return json({ error: "approvalId required" }, 400);
   const { data: ap } = await admin.from("sentence_approvals").select("id,user_id,sentence_id").eq("id", approvalId).maybeSingle();
   if (!ap) return json({ error: "not found" }, 404);
-  const [{ data: refs, error: rErr }, { data: passage }] = await Promise.all([
-    admin.from("pronoun_referents").select("word_index,word,kind,target_index,outside_text,non_pronoun_type").eq("user_id", ap.user_id).eq("sentence_id", ap.sentence_id).order("word_index"),
-    admin.from("textbook_passages").select("english,unit_id,passage_no").eq("code", ap.sentence_id).maybeSingle(),
-  ]);
+  if (!isStaff && ap.user_id !== u.user.id) return json({ error: "Forbidden" }, 403);
+  const { data: refs, error: rErr } = await admin.from("pronoun_referents").select("word_index,word,kind,target_index,outside_text,non_pronoun_type").eq("user_id", ap.user_id).eq("sentence_id", ap.sentence_id).order("word_index");
   if (rErr) return json({ error: "read failed" }, 500);
-  const english = String(passage?.english ?? "").trim();
+  const { english, context } = await loadPassage(ap.sentence_id);
   if (!english || !refs?.length) return json({ ok: true, items: [] });
-  const sourceKey = JSON.stringify(refs);
+  const sourceKey = JSON.stringify({ refs, english, context });
   const { data: existing } = await admin.from("pronoun_referent_ai_reviews").select("*").eq("approval_id", approvalId).maybeSingle();
   if (existing && existing.source_key === sourceKey) return json({ ok: true, cached: true, review: existing });
+  const items = await judge(refs, english, context);
+  if (!items) return json({ ok: false, error: "AI 응답을 읽지 못했어요" }, 502);
+  const { data: saved, error } = await admin.from("pronoun_referent_ai_reviews").upsert({
+    approval_id: approvalId, user_id: ap.user_id, sentence_id: ap.sentence_id, source_key: sourceKey, items, model: MODEL, reviewed_at: new Date().toISOString(),
+  }, { onConflict: "approval_id" }).select("*").single();
+  if (error) return json({ error: "save failed" }, 500);
+  return json({ ok: true, review: saved });
+});
 
-  let context = "";
-  if (passage?.unit_id && passage.passage_no != null) {
-    const { data: prev } = await admin.from("textbook_passages").select("english").eq("unit_id", passage.unit_id).lt("passage_no", passage.passage_no).order("passage_no", { ascending: false }).limit(3);
-    context = (prev ?? []).reverse().map((p) => p.english).join(" ");
-  }
+type Ref = { word_index: number; word: string; kind: string; target_index: number | null; outside_text: string | null; non_pronoun_type: string | null };
+type Item = { word_index: number; verdict: "correct" | "wrong" | "uncertain"; correct_answer: string; reason: string };
+
+async function judge(refs: Ref[], english: string, context: string): Promise<Item[] | null> {
   const w = words(english);
   const lines = refs.map((r) => {
     const ans = r.kind === "in_sentence" ? `refers to "${r.target_index != null ? w[r.target_index] : "?"}" (word #${r.target_index})`
@@ -63,11 +96,5 @@ Deno.serve(async (req) => {
   });
   let content = "";
   for await (const ev of stream) { const d = ev.choices?.[0]?.delta; if (d?.content) content += d.content; }
-  let items: unknown[] = [];
-  try { items = JSON.parse(content).items ?? []; } catch { return json({ ok: false, error: "AI 응답을 읽지 못했어요" }, 502); }
-  const { data: saved, error } = await admin.from("pronoun_referent_ai_reviews").upsert({
-    approval_id: approvalId, user_id: ap.user_id, sentence_id: ap.sentence_id, source_key: sourceKey, items, model: MODEL, reviewed_at: new Date().toISOString(),
-  }, { onConflict: "approval_id" }).select("*").single();
-  if (error) return json({ error: "save failed" }, 500);
-  return json({ ok: true, review: saved });
-});
+  try { return (JSON.parse(content).items ?? []) as Item[]; } catch { return null; }
+}

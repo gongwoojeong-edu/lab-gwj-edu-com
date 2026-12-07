@@ -8,8 +8,8 @@ import { toast } from "@/hooks/use-toast";
 import { stripKoreanFromEnglishSource } from "@/lib/sentenceSource";
 import { UnknownWordActivity } from "@/components/learning/UnknownWordActivity";
 import { PronounReferentInput } from "@/components/learning/PronounReferentInput";
-import { missingReferents, type ReferentAnswer } from "@/lib/pronounReferents";
-import { fetchReferents, saveReferents } from "@/lib/pronounReferentStore";
+import { missingReferents, shouldBlockForWrongReferents, type ReferentAnswer } from "@/lib/pronounReferents";
+import { fetchReferents, precheckReferents, saveReferents } from "@/lib/pronounReferentStore";
 import { supabase } from "@/integrations/supabase/client";
 
 interface Props {
@@ -36,6 +36,8 @@ export const TranslationStep = ({ sentenceId, englishSentence, onSubmitted, redo
   const safeEnglishSentence = stripKoreanFromEnglishSource(englishSentence);
   const [referents, setReferents] = useState<ReferentAnswer[]>([]);
   const missing = missingReferents(safeEnglishSentence, referents);
+  const [wrongRefs, setWrongRefs] = useState<number[]>([]);
+  const [refRetries, setRefRetries] = useState(0);
 
   useEffect(() => {
     // 정책: 새 학습 진입 시 이전 제출 내용을 불러오지 않는다.
@@ -46,6 +48,8 @@ export const TranslationStep = ({ sentenceId, englishSentence, onSubmitted, redo
     setPreviousText(null);
     setSubmitted(false);
     setReferents([]);
+    setWrongRefs([]);
+    setRefRetries(0);
     if (!redoMode) {
       setLoading(false);
       return;
@@ -96,6 +100,15 @@ export const TranslationStep = ({ sentenceId, englishSentence, onSubmitted, redo
     try {
       const { data: auth } = await supabase.auth.getUser();
       if (!auth.user) throw new Error("로그인이 필요해요");
+      const wrong = await precheckReferents(sentenceId, referents);
+      if (shouldBlockForWrongReferents(wrong, refRetries)) {
+        setWrongRefs(wrong);
+        setRefRetries((n) => n + 1);
+        const names = referents.filter((r) => wrong.includes(r.wordIndex)).map((r) => r.word).join(", ");
+        toast({ title: "대명사 지시어를 다시 골라 보세요", description: `틀린 것 같은 대명사: ${names}`, variant: "destructive" });
+        return;
+      }
+      setWrongRefs([]);
       await saveReferents(auth.user.id, sentenceId, referents);
       await upsertTranslation(sentenceId, text.trim());
       setPreviousText(text.trim());
@@ -156,6 +169,11 @@ export const TranslationStep = ({ sentenceId, englishSentence, onSubmitted, redo
           aria-label="한글해석 입력"
         />
         <PronounReferentInput english={safeEnglishSentence} answers={referents} onChange={setReferents} />
+        {wrongRefs.length > 0 && (
+          <p className="text-[11px] text-destructive text-right">
+            다시 골라야 할 대명사: {referents.filter((r) => wrongRefs.includes(r.wordIndex)).map((r) => r.word).join(", ")}
+          </p>
+        )}
         {missing.length > 0 && text.trim() && (
           <p className="text-[11px] text-destructive text-right">
             남은 대명사: {missing.map((m) => m.word).join(", ")}

@@ -1,5 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
-import type { ReferentAnswer, ReferentKind } from "@/lib/pronounReferents";
+import { wrongByMaster, type ReferentAnswer, type ReferentKind } from "@/lib/pronounReferents";
 
 type Row = { user_id: string; word_index: number; word: string; kind: string; target_index: number | null; outside_text: string | null; non_pronoun_type: string | null };
 const toAnswer = (r: Row): ReferentAnswer => ({
@@ -46,4 +46,24 @@ export async function fetchMasterReferents(sentenceId: string): Promise<Map<numb
   if (error) throw error;
   for (const r of (data ?? []) as Row[]) if (!out.has(r.word_index)) out.set(r.word_index, toAnswer(r));
   return out;
+}
+
+/** 제출 전 점검. 실패하면 학생 제출을 막지 않도록 빈 목록을 돌려준다. */
+export async function precheckReferents(sentenceId: string, answers: ReferentAnswer[]): Promise<number[]> {
+  if (!answers.length) return [];
+  try {
+    const byMaster = wrongByMaster(answers, await fetchMasterReferents(sentenceId));
+    if (byMaster) return byMaster;
+    const { data, error } = await supabase.functions.invoke("review-referents", { body: { mode: "precheck", sentenceId, answers } });
+    if (error || !Array.isArray(data?.wrong)) return [];
+    return data.wrong.filter((n: unknown) => Number.isInteger(n));
+  } catch {
+    return [];
+  }
+}
+
+/** 제출 직후 승인 건 AI 판정을 미리 저장해 둔다(승인창에서 바로 보이도록). */
+export async function requestReferentAiReview(approvalId: string): Promise<void> {
+  const { error } = await supabase.functions.invoke("review-referents", { body: { approvalId } });
+  if (error) throw error;
 }

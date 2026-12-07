@@ -46,6 +46,8 @@ export const PronounReferentReview = ({ studentUserId, sentenceId, english, onRe
       if (error || data?.ok === false) { setAiState("error"); return; }
       const items = (data?.review?.items ?? data?.items ?? []) as AiItem[];
       setAi(new Map(items.map(i => [i.word_index, i])));
+      // AI가 맞다고 본 항목은 검토 완료로 미리 체크(틀림·판단 불가만 선생님이 직접 확인)
+      setReviewed(prev => new Set([...prev, ...items.filter(i => i.verdict === "correct" && !master.has(i.word_index)).map(i => i.word_index)]));
       setAiState("idle");
     });
     return () => { alive = false; };
