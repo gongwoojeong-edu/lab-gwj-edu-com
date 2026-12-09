@@ -117,6 +117,22 @@ const escapeHtml = (s: string): string =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
 
+/** 구문 워크북의 각 활동 제목 아래에 공통 학습방법을 표시한다. */
+export const workbookStudyGuideHtml = (activity: "analysis" | "translation" | "structure" | "keywords" | "gist" | "writing" | "grammar" | "vocabulary" | "rewriting"): string => {
+  const guides = {
+    analysis: "주어(□)·동사(○)·목적어(△)·보어(▽)·수식어(괄호)로 표시하여 문장을 분석하세요.",
+    translation: "문장성분 및 영어 어법에 맞춰 한글순으로 정확히 해석하세요.",
+    structure: "글의 핵심 내용과 흐름을 구조도로 연결하여 정리하세요.",
+    keywords: "글의 핵심 내용을 나타내는 영어 키워드를 적으세요.",
+    gist: "글의 중심 내용을 한글 주제문 한 문장으로 정리하세요.",
+    writing: "한글해석을 보고 문장성분과 어법에 맞춰 영어로 써보세요.",
+    grammar: "본문의 주요 어법을 찾아 예문과 함께 정리하세요.",
+    vocabulary: "주요 어휘의 뜻과 유의어·반의어를 정리하세요.",
+    rewriting: "틀린 어법을 고친 뒤 원문을 가리고 다시 영작하세요.",
+  };
+  return `<div class="meta" style="font-size:8pt;line-height:1.5;margin:0 0 1.5mm;break-inside:avoid;break-after:avoid;">${escapeHtml(guides[activity])}</div>`;
+};
+
 const nowStamp = (): string => {
   const d = new Date();
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -241,10 +257,12 @@ export const buildHandoutPrintHtml = (p: HandoutPayload): string => {
   </div>
   <div class="section">
     <div class="section-title">① 지문 — 어법을 고르고 구문 기호로 분석</div>
+    ${workbookStudyGuideHtml("analysis")}
     <div class="passage">${passageHtml}</div>
   </div>
   <div class="section">
     <div class="section-title">② 한글 해석</div>
+    ${workbookStudyGuideHtml("translation")}
     <div class="trans-box">${trans}</div>
   </div>
 </div>
@@ -263,10 +281,12 @@ export const buildHandoutPrintHtml = (p: HandoutPayload): string => {
   </div>
   <div class="section">
     <div class="section-title">③ 구조도</div>
+    ${workbookStudyGuideHtml("structure")}
     <div class="grid-box"></div>
   </div>
   <div class="section">
     <div class="section-title">핵심 키워드</div>
+    ${workbookStudyGuideHtml("keywords")}
     <div style="display:flex;align-items:flex-end;gap:3mm;padding:1mm 0;">
       <span style="font-size:7.5pt;color:#666;font-family:monospace;">${escapeHtml(p.passageCode)}</span>
       <span style="flex:1;border-bottom:0.5pt solid #000;height:4.5mm;"></span>
@@ -277,6 +297,7 @@ export const buildHandoutPrintHtml = (p: HandoutPayload): string => {
   <div class="gist-grid">
     <div>
       <div class="section-title">④ 지스트 (주제문장)</div>
+    ${workbookStudyGuideHtml("gist")}
       <div class="write-lines">
         <div class="write-line"></div><div class="write-line"></div>
         <div class="write-line"></div><div class="write-line"></div>
@@ -284,6 +305,7 @@ export const buildHandoutPrintHtml = (p: HandoutPayload): string => {
     </div>
     <div>
       <div class="section-title">⑤ 영작</div>
+    ${workbookStudyGuideHtml("writing")}
       <div class="write-lines">
         <div class="write-line"></div><div class="write-line"></div>
         <div class="write-line"></div><div class="write-line"></div>
@@ -292,6 +314,7 @@ export const buildHandoutPrintHtml = (p: HandoutPayload): string => {
   </div>
   <div class="section">
     <div class="section-title">⑥ 주요 어법 정리</div>
+    ${workbookStudyGuideHtml("grammar")}
     <div class="write-lines">
       <div class="write-line"></div><div class="write-line"></div>
       <div class="write-line"></div><div class="write-line"></div>
@@ -395,7 +418,9 @@ export const buildUnitOnlyHandoutHtml = (p: UnitOnlyHandoutPayload): string => {
     </div>
   </div>
   <div class="section">
-    <div class="section-title">유닛 본문 — 영문 + 학생 제출 한글해석 <span style="font-weight:400;font-size:8pt;color:#777">(흐린 글씨 · 따라쓰거나 자연스럽게 다시 쓰기)</span></div>
+    <div class="section-title">유닛 본문 — 영문 + 학생 제출 한글해석 <span style="font-weight:400;font-size:8pt;color:#777">(흐린 글씨 · 따라쓰기·고쳐쓰기)</span></div>
+    ${workbookStudyGuideHtml("analysis")}
+    ${workbookStudyGuideHtml("translation")}
     ${rows || '<div class="srow"><div class="ko">(완료 지문 없음)</div></div>'}
   </div>
 </div>
@@ -415,6 +440,7 @@ export const buildUnitOnlyHandoutHtml = (p: UnitOnlyHandoutPayload): string => {
   </div>
   <div class="section">
     <div class="section-title">① 구조도</div>
+    ${workbookStudyGuideHtml("structure")}
     <div class="uo-end-grid"></div>
   </div>
   <div class="uo-end-grid-cols" style="padding: 0 2mm 2mm;">
@@ -427,6 +453,7 @@ export const buildUnitOnlyHandoutHtml = (p: UnitOnlyHandoutPayload): string => {
     </div>
     <div>
       <div class="section-title">③ 영작</div>
+    ${workbookStudyGuideHtml("writing")}
       <div class="uo-end-write">
         <div class="uo-end-write-line"></div><div class="uo-end-write-line"></div>
         <div class="uo-end-write-line"></div><div class="uo-end-write-line"></div>
@@ -435,6 +462,7 @@ export const buildUnitOnlyHandoutHtml = (p: UnitOnlyHandoutPayload): string => {
   </div>
   <div class="section" style="padding: 0 2mm 2mm;">
     <div class="section-title">④ 주요 어법 정리</div>
+    ${workbookStudyGuideHtml("grammar")}
     <div class="uo-end-write">
       <div class="uo-end-write-line"></div><div class="uo-end-write-line"></div>
       <div class="uo-end-write-line"></div><div class="uo-end-write-line"></div>
@@ -1019,10 +1047,12 @@ export const buildUnitCombinedWorkbookHtml = (p: UnitCombinedPayload): string =>
   </div>
   <div class="section">
     <div class="section-title">① 구조도</div>
+    ${workbookStudyGuideHtml("structure")}
     <div class="cb-grid"></div>
   </div>
   <div class="section">
     <div class="section-title">핵심 키워드 정리</div>
+    ${workbookStudyGuideHtml("keywords")}
     ${p.items
       .map(
         (it) => `<div style="display:flex;align-items:flex-end;gap:2.5mm;padding:0.7mm 0;border-bottom:0.3pt dashed #bbb;">
@@ -1037,25 +1067,30 @@ export const buildUnitCombinedWorkbookHtml = (p: UnitCombinedPayload): string =>
   <div class="cb-two-cols">
     <div class="section">
       <div class="section-title">② 지스트 (한글 주제문)</div>
+    ${workbookStudyGuideHtml("gist")}
       <div class="cb-write cb-write-wide"><div class="cb-line"></div><div class="cb-line"></div></div>
     </div>
     <div class="section">
       <div class="section-title">③ 영작</div>
+    ${workbookStudyGuideHtml("writing")}
       <div class="cb-write cb-write-wide"><div class="cb-line"></div><div class="cb-line"></div></div>
     </div>
   </div>
   <div class="cb-two-cols">
     <div class="section">
       <div class="section-title">④ 주요 어법 정리</div>
+    ${workbookStudyGuideHtml("grammar")}
       <div class="cb-write cb-write-large"><div class="cb-line"></div><div class="cb-line"></div><div class="cb-line"></div></div>
     </div>
     <div class="section">
       <div class="section-title">⑤ 주요 어휘 (유의어/반의어)</div>
+    ${workbookStudyGuideHtml("vocabulary")}
       <div class="cb-write cb-write-large"><div class="cb-line"></div><div class="cb-line"></div><div class="cb-line"></div></div>
     </div>
   </div>
   <div class="section">
     <div class="section-title">⑥ 재영작</div>
+    ${workbookStudyGuideHtml("rewriting")}
 
     <div class="cb-write cb-write-wide">
       <div class="cb-line"></div><div class="cb-line"></div>
@@ -1150,12 +1185,14 @@ export const buildUnitCombinedWorkbookHtml = (p: UnitCombinedPayload): string =>
   </div>
   <div class="section cb-front">
     <div class="section-title">① 본문 (학생 분석)</div>
+    ${workbookStudyGuideHtml("analysis")}
     <div class="cb-passages">
       ${passageBlocks || '<div class="cb-empty">(완료 지문 없음)</div>'}
     </div>
   </div>
   <div class="section cb-front">
-    <div class="section-title">② 학생 한글해석 <span style="font-weight:400;font-size:8pt;color:#777">(흐린 글씨 · 따라쓰거나 자연스럽게 다시 쓰기)</span></div>
+    <div class="section-title">② 학생 한글해석 <span style="font-weight:400;font-size:8pt;color:#777">(흐린 글씨 · 따라쓰기·고쳐쓰기)</span></div>
+    ${workbookStudyGuideHtml("translation")}
     <div class="cb-trans-box">
       ${transBlocks || '<div class="cb-empty">(미제출)</div>'}
     </div>
@@ -1409,10 +1446,12 @@ export const buildBookCombinedWorkbookHtml = (p: BookCombinedPayload): string =>
   ${header("Wrap-up", `③ 전체 구조도 · 주제문 · 영작 정리 · ${p.bookTitle}`, `유닛 ${p.units.length}개 · 지문 ${allItems.length}건`)}
   <div class="section">
     <div class="section-title">① 전체 구조도 (한 권의 내용을 하나의 구조도로)</div>
+    ${workbookStudyGuideHtml("structure")}
     <div class="bk-grid"></div>
   </div>
   <div class="section">
     <div class="section-title">핵심 키워드 정리 (유닛별)</div>
+    ${workbookStudyGuideHtml("keywords")}
     ${p.units
       .map(
         (u) => `<div style="display:flex;align-items:flex-end;gap:2.5mm;padding:0.7mm 0;border-bottom:0.3pt dashed #bbb;">
@@ -1426,12 +1465,14 @@ export const buildBookCombinedWorkbookHtml = (p: BookCombinedPayload): string =>
   </div>
   <div class="section">
     <div class="section-title">② 주제문 정리</div>
+    ${workbookStudyGuideHtml("gist")}
     <div class="bk-write">
       <div class="bk-line"></div><div class="bk-line"></div><div class="bk-line"></div>
     </div>
   </div>
   <div class="section">
     <div class="section-title">③ 영작</div>
+    ${workbookStudyGuideHtml("writing")}
     <div class="bk-write">
       <div class="bk-line"></div><div class="bk-line"></div><div class="bk-line"></div><div class="bk-line"></div>
     </div>
@@ -1608,8 +1649,10 @@ ${useOneSheetForSourceAndTranslation
   ${header("Book Workbook", `원문 · 한글 해석 · ${p.bookTitle}`, `유닛 ${p.units.length}개 · 지문 ${allItems.length}건`)}
   ${keyGrammarBannerHtml(p.keyGrammar)}
   <div class="bk-part-title">① 선택유닛 전체 원문</div>
+  ${workbookStudyGuideHtml("analysis")}
   ${sourceSections || '<div class="bk-muted">(지문 없음)</div>'}
   <div class="bk-part-title">② ${hideKo ? "한글 해석 다시 쓰기" : disableCorrection ? "선택유닛 전체 학생해석" : "선택유닛 전체 학생해석 (첨삭)"}</div>
+  ${workbookStudyGuideHtml("translation")}
   ${hideKo
     ? '<div class="bk-legend">코칭 내용을 참고해 해석을 처음부터 다시 써보세요.</div>'
     : disableCorrection
@@ -1620,11 +1663,13 @@ ${useOneSheetForSourceAndTranslation
   : `<div class="page bk-page">
   ${header("Book Workbook", `① 선택유닛 전체 원문 · ${p.bookTitle}`, `유닛 ${p.units.length}개 · 지문 ${allItems.length}건`)}
   ${keyGrammarBannerHtml(p.keyGrammar)}
+  ${workbookStudyGuideHtml("analysis")}
   ${sourceSections || '<div class="bk-muted">(지문 없음)</div>'}
 </div>
 
 <div class="page bk-page">
   ${header("Book Workbook", hideKo ? `② 한글 해석 다시 쓰기 · ${p.bookTitle}` : disableCorrection ? `② 선택유닛 전체 학생해석 · ${p.bookTitle}` : `② 선택유닛 전체 학생해석 (첨삭) · ${p.bookTitle}`, `지문 ${allItems.length}건`)}
+  ${workbookStudyGuideHtml("translation")}
   ${hideKo
     ? '<div class="bk-legend">코칭 내용을 참고해 해석을 처음부터 다시 써보세요.</div>'
     : disableCorrection

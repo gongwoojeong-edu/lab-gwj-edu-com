@@ -37,6 +37,7 @@ import {
   type BookCombinedUnit,
   type WordPayload,
   keyGrammarBannerHtml,
+  workbookStudyGuideHtml,
 } from "./printTemplates";
 import { fetchIdiomBank } from "./idiomBank";
 import { dedupeWords, listUnknownWords } from "./unknownWords";
@@ -499,8 +500,10 @@ const buildSyntaxUnit = async (
   </div>
   ${keyGrammarBannerHtml(ctx.keyGrammar)}
   <div class="lg-section-title">① 본문 (English)</div>
+  ${workbookStudyGuideHtml("analysis")}
   <div class="lg-box">${enRows || '<div class="lg-muted">(지문 없음)</div>'}</div>
-  <div class="lg-section-title">② ${answerKey ? "모범 한글해석 (정답)" : hideStudentTranslation ? '한글 해석 다시 쓰기 <span style="font-weight:400;font-size:8pt;color:#777">(코칭 내용을 참고해 새로 쓰기)</span>' : '학생 한글해석 <span style="font-weight:400;font-size:8pt;color:#777">(처음/최종 제출 · 흐린 글씨 — 따라쓰거나 자연스럽게 다시 쓰기)</span>'}</div>
+  <div class="lg-section-title">② ${answerKey ? "모범 한글해석 (정답)" : hideStudentTranslation ? '한글 해석 다시 쓰기 <span style="font-weight:400;font-size:8pt;color:#777">(코칭 내용을 참고해 새로 쓰기)</span>' : '학생 한글해석 <span style="font-weight:400;font-size:8pt;color:#777">(처음/최종 제출 · 흐린 글씨 — 따라쓰기·고쳐쓰기)</span>'}</div>
+  ${workbookStudyGuideHtml("translation")}
   <div class="lg-box">${
     answerKey
       ? (passages
@@ -533,10 +536,12 @@ const buildSyntaxUnit = async (
     </div>
   </div>
   <div class="lg-section-title">① 구조도</div>
+  ${workbookStudyGuideHtml("structure")}
   ${answerKey
     ? '<div class="lg-ans-grid-note">구조도 정답은 DB에 저장되지 않습니다 — 화면 분석으로 대조하세요.</div>'
     : '<div class="lg-grid"></div>'}
   <div class="lg-section-title" style="margin-top:1.5mm;">핵심 키워드 정리</div>
+  ${workbookStudyGuideHtml("keywords")}
   <div class="lg-keywords">
     ${passages
       .map(
@@ -555,12 +560,14 @@ const buildSyntaxUnit = async (
   <div class="lg-wrap-cols">
     <div>
       <div class="lg-section-title">② 지스트 (한글 주제문)</div>
+  ${workbookStudyGuideHtml("gist")}
       ${answerKey
         ? '<div class="lg-ans-grid-note" style="min-height:14mm">지스트 정답은 DB에 저장되지 않습니다.</div>'
         : '<div class="lg-write"><div class="lg-line"></div><div class="lg-line"></div></div>'}
     </div>
     <div>
       <div class="lg-section-title">③ 영작</div>
+  ${workbookStudyGuideHtml("writing")}
       ${answerKey
         ? `<div class="lg-ans-fill">${passages.map((p, i) => `${i + 1}. ${escapeHtml(p.english ?? "")}`).join("\n") || '(지문 없음)'}</div>`
         : '<div class="lg-write"><div class="lg-line"></div><div class="lg-line"></div></div>'}
@@ -569,12 +576,14 @@ const buildSyntaxUnit = async (
   <div class="lg-wrap-cols">
     <div>
       <div class="lg-section-title">④ 주요 어법·어휘 (유의어/반의어)</div>
+      ${workbookStudyGuideHtml("grammar")}
       ${answerKey
         ? '<div class="lg-ans-grid-note" style="min-height:18mm">어법·어휘 정답은 DB에 저장되지 않습니다 — 수업 중 판서로 대조하세요.</div>'
         : '<div class="lg-write"><div class="lg-line"></div><div class="lg-line"></div><div class="lg-line"></div></div>'}
     </div>
     <div>
       <div class="lg-section-title">⑤ 재영작</div>
+  ${workbookStudyGuideHtml("rewriting")}
       ${answerKey
         ? `<div class="lg-ans-fill">${passages.map((p, i) => `${i + 1}. ${escapeHtml(p.english ?? "")}`).join("\n") || '(지문 없음)'}</div>`
         : '<div class="lg-write"><div class="lg-line"></div><div class="lg-line"></div><div class="lg-line"></div></div>'}
