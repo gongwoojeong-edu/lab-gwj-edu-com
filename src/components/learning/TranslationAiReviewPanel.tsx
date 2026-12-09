@@ -74,6 +74,8 @@ export function TranslationAiReviewPanel({ approvalId }: { approvalId: string })
   };
 
   const busy = loading || requesting;
+  // 조회 오류는 다시 읽기만 한다. 결과가 정말 없거나 분류 실패인 경우에만 실행한다.
+  const canClassify = !loadError && (!review || review.status === "failed");
   const currentMeta = review ? meta[review.status] : null;
   return (
     <section aria-label="AI 1차 검수 결과" className={cn("rounded-md border p-2.5 text-xs", currentMeta?.className ?? "border-border bg-muted/30")}>
@@ -83,14 +85,14 @@ export function TranslationAiReviewPanel({ approvalId }: { approvalId: string })
           {requesting ? "AI 1차 검수 중…" : loading && !review ? "AI 1차 검수 결과를 기다리는 중…" : currentMeta?.label ?? "AI 1차 검수 결과 없음"}
         </span>
         {!busy && (loadError || !review || review.status === "failed") && (
-          <Button type="button" size="sm" variant="outline" className="ml-auto h-7 px-2 text-[11px]" onClick={review?.status === "failed" ? retry : () => setReloadNonce((n) => n + 1)}>
-            <RefreshCw className="size-3 mr-1" />{review?.status === "failed" ? "다시 분류" : "다시 불러오기"}
+          <Button type="button" size="sm" variant="outline" className="ml-auto h-7 px-2 text-[11px]" onClick={canClassify ? retry : () => setReloadNonce((n) => n + 1)}>
+            <RefreshCw className="size-3 mr-1" />{canClassify ? review ? "다시 분류" : "AI 검수 실행" : "다시 불러오기"}
           </Button>
         )}
       </div>
       {loadError && <p className="mt-1 text-destructive">결과를 불러오지 못했어요. 직접 검토는 계속할 수 있어요.</p>}
       {!loadError && review?.reason && <p className="mt-1.5 leading-relaxed text-foreground">{review.reason}</p>}
-      {!loadError && !loading && !review && <p className="mt-1 text-muted-foreground">자동 분류 전이거나 결과가 아직 도착하지 않았어요. 직접 검토해 주세요.</p>}
+      {!loadError && !busy && !review && <p className="mt-1 text-muted-foreground">자동 분류 결과가 없어요. AI 검수를 실행하거나 직접 검토해 주세요.</p>}
       <p className="mt-1 text-[11px] text-muted-foreground">학생 제출본에 대한 참고 결과이며, 최종 승인은 선생님이 합니다.</p>
     </section>
   );
