@@ -579,7 +579,7 @@ export const AnalysisPanel = ({
   const renderChart = () => onGrammarCommit ? <>
     <GrammarChart key={selectionId} progress={{ pos: currentPos, grammarId, ...(isNoun ? noun : isAdj ? adj : isAdv ? adv : {}) }}
       onCommit={onGrammarCommit} onVerbSelect={() => onPosChange('동사')}
-      verbPanel={<VerbPanel verb={verb} onVerbToggleNumber={onVerbToggleNumber} onVerbToggleTense={onVerbToggleTense} onVerbToggleAspect={onVerbToggleAspect} onVerbToggleVoice={onVerbToggleVoice} onVerbToggleProVerb={onVerbToggleProVerb} onVerbConfirm={onVerbConfirm} />} />
+      verbPanel={<VerbPanel compact verb={verb} onVerbToggleNumber={onVerbToggleNumber} onVerbToggleTense={onVerbToggleTense} onVerbToggleAspect={onVerbToggleAspect} onVerbToggleVoice={onVerbToggleVoice} onVerbToggleProVerb={onVerbToggleProVerb} onVerbConfirm={onVerbConfirm} />} />
     {isNoun && <RelationSection variant="referent" isPending={referentSectionProps.isPendingReferent} hasTarget={referentSectionProps.hasReferentTarget} currentTargetLabel={referentSectionProps.currentReferentTargetLabel} onAssign={onAssignReferentTarget} onClear={onClearReferentTarget} onCancel={onCancelPendingReferent} />}
     {(isAdj || isAdv) && <RelationSection variant="modifier" isPending={modifierSectionProps.isPendingModifier} hasTarget={modifierSectionProps.hasModifierTarget} currentTargetLabel={modifierSectionProps.currentModifierTargetLabel} onAssign={onAssignModifierTarget} onClear={onClearModifierTarget} onCancel={onCancelPendingModifier} />}
   </> : null;
@@ -2067,6 +2067,8 @@ interface VerbPanelProps {
   onVerbToggleVoice: () => void;
   onVerbToggleProVerb: () => void;
   onVerbConfirm: () => void;
+  /** One wrapped line under the grammar chart so the popover is not cut off. */
+  compact?: boolean;
 }
 
 const VERB_NUMBERS: VerbNumber[] = ["단수", "복수", "기타"];
@@ -2078,13 +2080,15 @@ const VERB_ASPECTS: VerbAspect[] = ["진행", "완료"];
 //  반복되며 onClick 이벤트가 손실되는 문제가 있었음 — 결함 #2 원인.)
 const VerbRow = ({
   label,
+  compact,
   children,
 }: {
   label: string;
+  compact?: boolean;
   children: React.ReactNode;
 }) => (
-  <div className="flex items-center gap-2">
-    <span className="w-10 text-[10px] font-bold uppercase tracking-widest text-muted-foreground font-kr">
+  <div className={cn("flex items-center", compact ? "gap-1" : "gap-2")}>
+    <span className={cn("text-[10px] font-bold uppercase tracking-widest text-muted-foreground font-kr", !compact && "w-10")}>
       {label}
     </span>
     <div className="flex flex-wrap gap-1">{children}</div>
@@ -2094,11 +2098,13 @@ const VerbRow = ({
 const VerbChip = ({
   selected,
   confirmed,
+  compact,
   onClick,
   children,
 }: {
   selected: boolean;
   confirmed: boolean;
+  compact?: boolean;
   onClick: () => void;
   children: React.ReactNode;
 }) => (
@@ -2106,7 +2112,8 @@ const VerbChip = ({
     type="button"
     onClick={onClick}
     className={cn(
-      "px-3 py-1.5 rounded-md text-xs font-bold font-kr border transition-all min-h-[32px] min-w-[44px]",
+      "rounded-md text-xs font-bold font-kr border transition-all",
+      compact ? "px-2 py-1 min-h-[28px]" : "px-3 py-1.5 min-h-[32px] min-w-[44px]",
       selected
         ? "bg-primary/15 text-primary border-primary/40"
         : "bg-card text-foreground border-border hover:border-primary/40 active:bg-primary/10",
@@ -2125,6 +2132,7 @@ const VerbPanel = ({
   onVerbToggleVoice,
   onVerbToggleProVerb,
   onVerbConfirm,
+  compact,
 }: VerbPanelProps) => {
   const mask = useMaskStatus();
   const verbConfirmStatus = mask(verb.confirmStatus);
@@ -2133,17 +2141,17 @@ const VerbPanel = ({
 
   return (
     <>
-      <div className="flex items-center justify-between">
+      {!compact && <div className="flex items-center justify-between">
         <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground font-kr">
           동사 분석 · 다중 선택
         </p>
         <StatusPill status={verbConfirmStatus} />
-      </div>
+      </div>}
 
-      <div className="space-y-1.5">
-        <VerbRow label="수">
+      <div className={compact ? "flex flex-wrap items-center gap-x-3 gap-y-1" : "space-y-1.5"}>
+        <VerbRow compact={compact} label="수">
           {VERB_NUMBERS.map((n) => (
-            <VerbChip
+            <VerbChip compact={compact}
               key={n}
               selected={verb.number === n}
               confirmed={confirmed}
@@ -2153,9 +2161,9 @@ const VerbPanel = ({
             </VerbChip>
           ))}
         </VerbRow>
-        <VerbRow label="시제">
+        <VerbRow compact={compact} label="시제">
           {VERB_TENSES.map((t) => (
-            <VerbChip
+            <VerbChip compact={compact}
               key={t}
               selected={verb.tense === t}
               confirmed={confirmed}
@@ -2165,9 +2173,9 @@ const VerbPanel = ({
             </VerbChip>
           ))}
         </VerbRow>
-        <VerbRow label="형">
+        <VerbRow compact={compact} label="형">
           {VERB_ASPECTS.map((a) => (
-            <VerbChip
+            <VerbChip compact={compact}
               key={a}
               selected={verb.aspect.includes(a)}
               confirmed={confirmed}
@@ -2177,13 +2185,13 @@ const VerbPanel = ({
             </VerbChip>
           ))}
         </VerbRow>
-        <VerbRow label="태">
-          <VerbChip selected={verb.voice} confirmed={confirmed} onClick={onVerbToggleVoice}>
+        <VerbRow compact={compact} label="태">
+          <VerbChip compact={compact} selected={verb.voice} confirmed={confirmed} onClick={onVerbToggleVoice}>
             수동
           </VerbChip>
         </VerbRow>
-        <VerbRow label="기타">
-          <VerbChip selected={verb.proVerb} confirmed={confirmed} onClick={onVerbToggleProVerb}>
+        <VerbRow compact={compact} label="기타">
+          <VerbChip compact={compact} selected={verb.proVerb} confirmed={confirmed} onClick={onVerbToggleProVerb}>
             대동사
           </VerbChip>
         </VerbRow>
@@ -2199,13 +2207,14 @@ const VerbPanel = ({
         type="button"
         onClick={onVerbConfirm}
         className={cn(
-          "w-full py-1.5 rounded-lg text-[11px] font-bold font-kr transition-all border",
+          "rounded-lg text-[11px] font-bold font-kr transition-all border",
+          compact ? "mt-1.5 px-4 py-1" : "w-full py-1.5",
           confirmed
             ? "bg-element-o-bg text-element-o border-element-o/40 hover:opacity-90"
             : "bg-primary text-primary-foreground border-primary hover:opacity-90",
         )}
       >
-        {confirmed ? "✓ 동사 분석 완료 (다시 확정)" : "✱ 동사 확정"}
+        {confirmed ? (compact ? "✓ 완료 (다시 확정)" : "✓ 동사 분석 완료 (다시 확정)") : "✱ 동사 확정"}
       </button>
     </>
   );

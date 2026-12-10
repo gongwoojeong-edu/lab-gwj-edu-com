@@ -58,9 +58,9 @@ export function GrammarChart({ progress, onCommit, onVerbSelect, verbPanel }: Pr
     </div>
     <div className="border-t border-border pt-2">
       {entry ? <GrammarTablePanel key={entry.id} chart pos={entry.pos} initialId={entry.id} progress={matches ? progress : { pos: entry.pos }} onCommit={onCommit} />
-        : selected === 'verb' ? <MainElementStep options={[]} active="V" hint="동사는 V로 자동 지정됩니다. 아래에서 수 · 시제 · 태를 고르세요." />
+        : selected === 'verb' ? <MainElementStep options={[]} active="V" />
         : <MainElementStep options={[]} hint="먼저 위 어법테이블에서 칸을 고르세요." />}
     </div>
-    {selected === 'verb' && <div className="border-t border-border pt-2">{verbPanel}</div>}
+    {selected === 'verb' && <div className="border-t border-border pt-2"><p className="mb-1 text-xs font-bold text-foreground">동사 · 수 시제 태</p>{verbPanel}</div>}
   </div>;
 }
