@@ -623,7 +623,7 @@ export const AnalysisPanel = ({
             }}>{menu === 'grammar' ? <Table2 className="h-4 w-4" /> : <Layers className="h-4 w-4" />}{menu === 'grammar' ? '1·2) 어법테이블 · 문장성분' : '3) 기타 분석'}</Button>;
             return isMobile ? <div key={menu}>{trigger}</div> : <Popover key={menu} open={selectionMenu === menu} onOpenChange={open => setSelectionMenu(open ? menu : null)}>
               <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-              <PopoverContent align="center" side="top" collisionPadding={12} className={cn('p-2 z-[60] max-h-[85dvh] overflow-y-auto', menu === 'grammar' ? 'w-[min(94vw,640px)]' : 'w-[min(92vw,380px)]')}>
+              <PopoverContent align="center" side="top" collisionPadding={12} className={cn('p-1.5 z-[60] max-h-[80dvh] overflow-y-auto', menu === 'grammar' ? 'w-[min(94vw,560px)] bg-popover/60 backdrop-blur-none' : 'w-[min(92vw,380px)]')}>
                 {menu === 'grammar' ? renderChart() : isEtc ? renderSubPanel() : null}
               </PopoverContent>
             </Popover>;
