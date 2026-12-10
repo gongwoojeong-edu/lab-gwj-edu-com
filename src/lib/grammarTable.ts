@@ -149,3 +149,14 @@ export function compareGrammarAnswers(a: GrammarComparable, b: GrammarComparable
   };
   return sameGrammarSelection(flatten(a), flatten(b));
 }
+
+/** One-line readout of a finished selection, shown after the chart is confirmed and collapsed. */
+export function grammarSummary(p: FlatGrammarProgress): string | undefined {
+  if (p.pos === '동사') return 'V 동사';
+  const id = inferGrammarId(p);
+  const entry = id ? grammarEntry(id) : undefined;
+  if (!entry || !(p.grammarId === id || p.role)) return undefined;
+  const variant = inferGrammarVariant(p);
+  const el = p.element && p.element in ELEMENT_LABEL ? `${p.element} ${ELEMENT_LABEL[p.element as 'S' | 'O' | 'C']}` : '수식어';
+  return [`${entry.id} ${entry.label}`, variant, el].filter(Boolean).join(' · ');
+}

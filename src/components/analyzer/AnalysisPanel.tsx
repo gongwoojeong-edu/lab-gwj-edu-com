@@ -3,6 +3,7 @@ import { cn } from "@/lib/utils";
 import { Check, X, Lock, Trash2, Table2, Layers } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GrammarTablePanel } from "./GrammarTablePanel";
+import { grammarSummary } from "@/lib/grammarTable";
 import { GrammarChart } from "./GrammarChart";
 import type { GrammarChoice } from "@/lib/grammarTable";
 import { createContext, useContext, useEffect, useState } from "react";
@@ -112,6 +113,8 @@ interface AnalysisPanelProps {
   grammarId?: string;
   onGrammarCommit?: (choice: GrammarChoice) => void;
   onExtraAdd?: () => void;
+  /** Called when the learner presses 확인 on the grammar chart. */
+  onSelectionConfirm?: () => void;
   extraLayers?: { id: string; label: string }[];
   onLayerSelect?: (id: string) => void;
   onLayerDelete?: (id: string) => void;
@@ -417,6 +420,7 @@ export const AnalysisPanel = ({
   grammarId,
   onGrammarCommit,
   onExtraAdd,
+  onSelectionConfirm,
   extraLayers = [],
   onLayerSelect,
   onLayerDelete,
@@ -576,13 +580,15 @@ export const AnalysisPanel = ({
     return null;
   };
 
-  const renderChart = () => onGrammarCommit ? <>
-    <GrammarChart key={selectionId} progress={{ pos: currentPos, grammarId, ...(isNoun ? noun : isAdj ? adj : isAdv ? adv : {}) }}
-      onCommit={onGrammarCommit} onVerbSelect={() => onPosChange('동사')}
-      verbPanel={<VerbPanel compact verb={verb} onVerbToggleNumber={onVerbToggleNumber} onVerbToggleTense={onVerbToggleTense} onVerbToggleAspect={onVerbToggleAspect} onVerbToggleVoice={onVerbToggleVoice} onVerbToggleProVerb={onVerbToggleProVerb} onVerbConfirm={onVerbConfirm} />} />
+  const chartProgress = { pos: currentPos, grammarId, ...(isNoun ? noun : isAdj ? adj : isAdv ? adv : {}) };
+  const chartSummary = hasSelection ? grammarSummary(chartProgress) : undefined;
+  const renderChart = () => onGrammarCommit ? <GrammarChart key={selectionId} progress={chartProgress}
+      onCommit={onGrammarCommit} onVerbSelect={() => onPosChange('동사')} onConfirm={() => { setSelectionMenu(null); onSelectionConfirm?.(); }}
+      verbPanel={<VerbPanel compact verb={verb} onVerbToggleNumber={onVerbToggleNumber} onVerbToggleTense={onVerbToggleTense} onVerbToggleAspect={onVerbToggleAspect} onVerbToggleVoice={onVerbToggleVoice} onVerbToggleProVerb={onVerbToggleProVerb} onVerbConfirm={onVerbConfirm} />}
+      extra={<>
     {isNoun && <RelationSection variant="referent" isPending={referentSectionProps.isPendingReferent} hasTarget={referentSectionProps.hasReferentTarget} currentTargetLabel={referentSectionProps.currentReferentTargetLabel} onAssign={onAssignReferentTarget} onClear={onClearReferentTarget} onCancel={onCancelPendingReferent} />}
     {(isAdj || isAdv) && <RelationSection variant="modifier" isPending={modifierSectionProps.isPendingModifier} hasTarget={modifierSectionProps.hasModifierTarget} currentTargetLabel={modifierSectionProps.currentModifierTargetLabel} onAssign={onAssignModifierTarget} onClear={onClearModifierTarget} onCancel={onCancelPendingModifier} />}
-  </> : null;
+      </>} /> : null;
 
   return (
     <aside className="glass-panel rounded-xl px-3 py-1.5 max-h-[calc(100dvh-4rem)] overflow-y-auto pb-[env(safe-area-inset-bottom)]">
@@ -615,13 +621,16 @@ export const AnalysisPanel = ({
               if (isMobile) setSelectionMenu(selectionMenu === menu ? null : menu);
               if (menu === 'extra' && (!isEtc || etc.roleStatus === 'correct')) onExtraAdd?.();
             }}>{menu === 'grammar' ? <Table2 className="h-4 w-4" /> : <Layers className="h-4 w-4" />}{menu === 'grammar' ? '1·2) 어법테이블 · 문장성분' : '3) 기타 분석'}</Button>;
-            return isMobile ? <div key={menu}>{trigger}</div> : <Popover key={menu}>
+            return isMobile ? <div key={menu}>{trigger}</div> : <Popover key={menu} open={selectionMenu === menu} onOpenChange={open => setSelectionMenu(open ? menu : null)}>
               <PopoverTrigger asChild>{trigger}</PopoverTrigger>
               <PopoverContent align="center" side="top" collisionPadding={12} className={cn('p-2 z-[60] max-h-[85dvh] overflow-y-auto', menu === 'grammar' ? 'w-[min(94vw,640px)]' : 'w-[min(92vw,380px)]')}>
                 {menu === 'grammar' ? renderChart() : isEtc ? renderSubPanel() : null}
               </PopoverContent>
             </Popover>;
           })}
+          {hasSelection && <p role="status" className={cn('basis-full text-xs font-kr', chartSummary ? 'font-bold text-primary' : 'text-muted-foreground')}>
+            {chartSummary ? `✓ 선택됨: ${chartSummary}${isNoun && referentSectionProps.hasReferentTarget ? ` · 지시어 ${referentSectionProps.currentReferentTargetLabel ?? ''}` : ''}` : '아직 선택 전입니다. 어법테이블에서 골라 주세요.'}
+          </p>}
         </div> : <div className="flex items-center gap-1 flex-wrap">
           {POS_LIST.map(({ key, circle, label }) => {
             const isSelected = pos === key;

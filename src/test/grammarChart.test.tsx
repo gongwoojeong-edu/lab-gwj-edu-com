@@ -39,4 +39,14 @@ describe('전체 어법표 직접 선택', () => {
     fireEvent.click(screen.getByRole('button', { name: '동사 선택' }));
     expect(screen.getByRole('button', { name: 'V 동사' }).getAttribute('aria-pressed')).toBe('true');
   });
+  it('확인 버튼은 선택이 끝나야 눌리고, 누르면 표를 접는다', () => {
+    const onConfirm = vi.fn();
+    const { rerender } = render(<GrammarChart progress={{}} onCommit={vi.fn()} onVerbSelect={vi.fn()} verbPanel={null} onConfirm={onConfirm} />);
+    expect(screen.getByRole('button', { name: '확인' })).toHaveProperty('disabled', true);
+    rerender(<GrammarChart progress={{ pos: '명사', grammarId: '11-2', form: '접SV', element: 'O', role: 'whether/if(목적어)' }} onCommit={vi.fn()} onVerbSelect={vi.fn()} verbPanel={null} onConfirm={onConfirm} />);
+    fireEvent.click(screen.getByRole('button', { name: '11-2 whether/if' }));
+    expect(screen.getByRole('status').textContent).toBe('✓ 선택됨: 11-2 whether/if · O 목적어');
+    fireEvent.click(screen.getByRole('button', { name: '확인' }));
+    expect(onConfirm).toHaveBeenCalledOnce();
+  });
 });

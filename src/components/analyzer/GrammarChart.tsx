@@ -1,7 +1,7 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { grammarEntry, inferGrammarId, makeGrammarChoice, type FlatGrammarProgress, type GrammarChoice } from '@/lib/grammarTable';
+import { grammarEntry, grammarSummary, inferGrammarId, makeGrammarChoice, type FlatGrammarProgress, type GrammarChoice } from '@/lib/grammarTable';
 import { GrammarTablePanel, MainElementStep } from './GrammarTablePanel';
 
 interface Props {
@@ -9,6 +9,10 @@ interface Props {
   onCommit: (choice: GrammarChoice) => void;
   onVerbSelect: () => void;
   verbPanel: ReactNode;
+  /** Referent / modifier pickers, shown above the confirm bar. */
+  extra?: ReactNode;
+  /** Collapses the chart; choices are already saved by onCommit. */
+  onConfirm?: () => void;
 }
 const ROWS = [
   { label: '역할 · 품사', groups: [['1'], ['2', '3'], ['4']] },
@@ -23,8 +27,11 @@ const NOTES: Record<string, string> = {
   '8': '~하는 것 · ~하기', '9': '~하는 / ~된', '10': '~하면서 / ~된 상태에서',
   '14': '~하는 · ~에 있는', '15': '독자적 해석',
 };
-export function GrammarChart({ progress, onCommit, onVerbSelect, verbPanel }: Props) {
+export function GrammarChart({ progress, onCommit, onVerbSelect, verbPanel, extra, onConfirm }: Props) {
   const [selected, setSelected] = useState<string | undefined>(() => progress.pos === '동사' ? 'verb' : inferGrammarId(progress));
+  // A saved answer can arrive after the chart opened; show it unless the learner already picked a cell.
+  const saved = progress.pos === '동사' ? 'verb' : inferGrammarId(progress);
+  useEffect(() => { setSelected(current => current ?? saved); }, [saved]);
   const entry = selected ? grammarEntry(selected) : undefined;
   const select = (id: string) => {
     setSelected(id);
@@ -32,6 +39,7 @@ export function GrammarChart({ progress, onCommit, onVerbSelect, verbPanel }: Pr
     if (choice) onCommit(choice);
   };
   const matches = selected === inferGrammarId(progress);
+  const summary = selected === 'verb' ? (progress.pos === '동사' ? grammarSummary(progress) : undefined) : matches ? grammarSummary(progress) : undefined;
   return <div className="space-y-2 font-kr">
     <h3 className="text-sm font-bold text-foreground">1) 어법테이블 선택</h3>
     <div className="grid grid-cols-[repeat(3,minmax(0,1fr))_44px] sm:grid-cols-[48px_repeat(3,minmax(0,1fr))_56px] border border-primary/40 rounded-md overflow-hidden bg-background">
@@ -43,7 +51,7 @@ export function GrammarChart({ progress, onCommit, onVerbSelect, verbPanel }: Pr
           {ids.map(id => {
             const item = grammarEntry(id);
             if (!item) return null;
-            return <Button key={id} variant="ghost" aria-label={`${id} ${item.label}`} aria-pressed={selected === id} className={cn('w-full h-auto min-h-0 px-1 py-1 flex-col items-start gap-0 whitespace-normal text-left rounded-sm', selected === id && 'bg-primary/10 ring-1 ring-inset ring-primary')} onClick={() => select(id)}>
+            return <Button key={id} variant="ghost" aria-label={`${id} ${item.label}`} aria-pressed={selected === id} className={cn('w-full h-auto min-h-0 px-1 py-1 flex-col items-start gap-0 whitespace-normal text-left rounded-sm', selected === id && 'bg-primary/20 ring-2 ring-inset ring-primary')} onClick={() => select(id)}>
               <span className="flex flex-wrap items-baseline gap-x-1 text-[11px] sm:text-xs leading-tight font-bold"><span className="text-destructive">{id}</span><span>{item.label}</span></span>
               {NOTES[id] && <span className="text-[10px] text-muted-foreground font-normal leading-tight">{NOTES[id]}</span>}
             </Button>;
@@ -62,5 +70,10 @@ export function GrammarChart({ progress, onCommit, onVerbSelect, verbPanel }: Pr
         : <MainElementStep options={[]} hint="먼저 위 어법테이블에서 칸을 고르세요." />}
     </div>
     {selected === 'verb' && <div className="border-t border-border pt-2"><p className="mb-1 text-xs font-bold text-foreground">동사 · 수 시제 태</p>{verbPanel}</div>}
+    {extra}
+    {onConfirm && <div className="sticky bottom-0 -mx-2 -mb-2 flex items-center gap-2 border-t border-border bg-popover px-2 py-2">
+      <p className={cn('min-w-0 flex-1 text-xs', summary ? 'font-bold text-primary' : 'text-muted-foreground')} role="status">{summary ? `✓ 선택됨: ${summary}` : selected ? '아직 선택이 끝나지 않았습니다.' : '아직 고른 것이 없습니다.'}</p>
+      <Button size="sm" className="h-8 px-5" disabled={!summary} onClick={onConfirm}>확인</Button>
+    </div>}
   </div>;
 }

@@ -1046,7 +1046,8 @@ const Index = ({
     if (Object.keys(hydratedProgress).length > 0) {
       setProgressMap((prev) => {
         const next = { ...prev };
-        Object.entries(hydratedProgress).forEach(([k, v]) => { if (!next[k]) next[k] = v; });
+        // A word clicked before the cloud answer arrived holds an empty placeholder; it must not block the restore.
+        Object.entries(hydratedProgress).forEach(([k, v]) => { if (!next[k] || (!next[k].pos && !next[k].completed)) next[k] = v; });
         return next;
       });
       Object.keys(hydratedProgress).forEach((id) => finalizedOwnersRef.current.add(id));
@@ -2408,6 +2409,22 @@ const Index = ({
       return next;
     });
   };
+  /** 확인 button: choices are already saved on commit; this re-saves the open owner and tells the learner. */
+  const confirmSelection = async () => {
+    if (!studentMode || !selectedId) return;
+    const wp = progressMap[selectedId];
+    if (!hasSavableProgress(wp)) return;
+    try {
+      const result = await saveStudentProgressEntries([[selectedId, wp]]);
+      if (result.failed > 0) {
+        toast({ variant: "destructive", title: "저장하지 못했어요", description: "네트워크 상태를 확인한 뒤 확인을 다시 눌러주세요. 고른 분석은 화면에 그대로 남아 있습니다." });
+        return;
+      }
+      toast({ title: "✓ 저장됨", description: "고른 분석이 저장되었습니다." });
+    } catch (err) {
+      reportStudentProgressSaveFailure(err);
+    }
+  };
   const selectAnalysisLayer = (id: string) => {
     const indices = completedSelectionMap[id] ?? activeSelectionIndices;
     setSelectedId(id);
@@ -2428,6 +2445,7 @@ const Index = ({
     selectionId: selectedId ?? undefined,
     grammarId: progress.grammarId,
     onGrammarCommit: handleGrammarCommit,
+    onSelectionConfirm: confirmSelection,
     onExtraAdd: addExtraLayer,
     extraLayers: Object.entries(completedSelectionMap)
       .filter(([, indices]) => indices.length === activeSelectionIndices.length && indices.every(i => activeSelectionIndices.includes(i)))
