@@ -1,6 +1,6 @@
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
-import { Check, X, Lock, Plus, Trash2 } from "lucide-react";
+import { Check, X, Lock, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GrammarTablePanel } from "./GrammarTablePanel";
 import type { GrammarChoice } from "@/lib/grammarTable";
@@ -201,6 +201,7 @@ const POS_LIST: { key: POS; circle: string; label: string }[] = [
   { key: "형용사", circle: "ⓐ", label: "형용사" },
   { key: "부사", circle: "ⓓ", label: "부사" },
   { key: "동사", circle: "ⓥ", label: "동사" },
+  { key: "기타", circle: "ⓔ", label: "기타" },
 ];
 
 // ============================================================
@@ -233,11 +234,15 @@ const ADV_FORMS: { key: AdvForm; circle: string; label: string }[] = [
 
 // LAYER 02: 기타 종류
 const ETC_KINDS: { key: EtcKind; label: string }[] = [
-  // 어법테이블 간소화: 접속 + 특수구문만
-  { key: "접속", label: "접속" },
   { key: "비교", label: "비교" },
+  { key: "의문문", label: "의문문" },
+  { key: "감탄문", label: "감탄문" },
+  { key: "명령문", label: "명령문" },
+  { key: "접속", label: "접속" },
   { key: "가정법", label: "가정법" },
   { key: "도치/생략/동격", label: "도치/생략/동격" },
+  { key: "삽입", label: "삽입" },
+  { key: "부연", label: "부연" },
 ];
 
 // ============================================================
@@ -572,20 +577,25 @@ export const AnalysisPanel = ({
   return (
     <aside className="glass-panel rounded-xl px-3 py-1.5 max-h-[calc(100dvh-4rem)] overflow-y-auto pb-[env(safe-area-inset-bottom)]">
       {/* 정답 저장/취소 컨트롤은 화면 상단 헤더(정답 초기화 옆)로 이동됨 */}
-      <div className="flex items-center gap-2 flex-wrap justify-between">
-        {/* Selected word — 항상 노출, 미선택 시 placeholder */}
-        <div className="flex items-baseline gap-1.5 min-w-0">
-          <span className="text-[9px] font-bold text-primary-glow uppercase tracking-widest">
-            Sel
-          </span>
-          <span
-            className={cn(
-              "text-xs font-bold truncate max-w-[180px]",
-              hasSelection ? "text-foreground" : "text-muted-foreground/60 italic font-kr",
-            )}
-          >
-            {hasSelection ? `"${selectedWord}"` : "단어를 선택하세요"}
-          </span>
+      <div className="space-y-1.5">
+        <div className="flex items-center gap-2 justify-between">
+          {/* Selected word — 항상 노출, 미선택 시 placeholder */}
+          <div className="flex items-baseline gap-1.5 min-w-0">
+            <span className="text-[9px] font-bold text-primary-glow uppercase tracking-widest">
+              Sel
+            </span>
+            <span
+              className={cn(
+                "text-xs font-bold truncate max-w-[240px]",
+                hasSelection ? "text-foreground" : "text-muted-foreground/60 italic font-kr",
+              )}
+            >
+              {hasSelection ? `"${selectedWord}"` : "단어를 선택하세요"}
+            </span>
+          </div>
+          <div className="ml-auto shrink-0">
+            <StatusPill status={posStatus} />
+          </div>
         </div>
 
         {/* LAYER 01 — 품사 (항상 활성, 완료 후에도 재선택 허용) */}
@@ -601,6 +611,10 @@ export const AnalysisPanel = ({
                 type="button"
                 onClick={() => {
                   if (disabled) return;
+                  if (key === "기타" && onExtraAdd) {
+                    if (!isEtc || etc.roleStatus === "correct") onExtraAdd();
+                    return;
+                  }
                   onPosChange(key);
                 }}
                 disabled={disabled}
@@ -620,7 +634,7 @@ export const AnalysisPanel = ({
 
             if (!isMobile && hasSelection && isSelected && (isNoun || isVerb || isAdj || isAdv || isEtc)) {
               return (
-                <Popover key={key} defaultOpen>
+                <Popover key={key === "기타" ? `${key}-${selectionId ?? ""}` : key} defaultOpen>
                   <PopoverTrigger asChild>{trigger}</PopoverTrigger>
                   <PopoverContent
                     align="center"
@@ -638,12 +652,6 @@ export const AnalysisPanel = ({
 
             return <div key={key}>{trigger}</div>;
           })}
-        </div>
-
-        {onExtraAdd && <Button variant="outline" size="sm" disabled={!hasSelection} onClick={onExtraAdd}><Plus className="h-3 w-3 mr-1" />기타 추가</Button>}
-        {isEtc && !isMobile && <Popover key={selectionId} defaultOpen><PopoverTrigger asChild><Button variant="secondary" size="sm">기타</Button></PopoverTrigger><PopoverContent side="bottom" className="w-[min(92vw,380px)] p-3 z-[60] max-h-[80dvh] overflow-y-auto">{renderSubPanel()}</PopoverContent></Popover>}
-        <div className="ml-auto">
-          <StatusPill status={posStatus} />
         </div>
       </div>
 

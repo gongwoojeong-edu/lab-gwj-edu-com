@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GrammarTablePanel } from '@/components/analyzer/GrammarTablePanel';
+import { AnalysisPanel } from '@/components/analyzer/AnalysisPanel';
 afterEach(cleanup);
 describe('단계별 어법 선택 저장', () => {
   it('11-2를 고르기만 하면 저장하지 않고 O 선택 시 한 번 저장한다', () => {
@@ -32,5 +33,96 @@ describe('단계별 어법 선택 저장', () => {
     expect(commit).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'C 보어' }));
     expect(commit).toHaveBeenCalledExactlyOnceWith({ grammarId: '9', pos: '형용사', form: 'V-ing/PP', role: 'p.p.', element: 'C' });
+  });
+});
+describe('선택표 기타 버튼', () => {
+  it('명사·형용사·부사·동사 옆에 기타 버튼이 있고 클릭 시 별도 층을 추가한다', () => {
+    const onPosChange = vi.fn();
+    const onExtraAdd = vi.fn();
+    const noop = () => {};
+    render(
+      <AnalysisPanel
+        selectedWord="and"
+        selectionId="w1"
+        onExtraAdd={onExtraAdd}
+        answer={null}
+        pos="명사"
+        posStatus="correct"
+        onPosChange={onPosChange}
+        noun={{ form: '명사', element: 'S', role: '주어', formStatus: 'correct', elementStatus: 'correct', roleStatus: 'correct' }}
+        onNounFormChange={noop}
+        onNounElementChange={noop}
+        onNounRoleChange={noop}
+        onNounElementRole={noop}
+        adj={{ form: null, element: null, role: null, formStatus: 'idle', elementStatus: 'idle', roleStatus: 'idle' }}
+        onAdjFormChange={noop}
+        onAdjElementChange={noop}
+        onAdjRoleChange={noop}
+        onAdjElementRole={noop}
+        adv={{ form: null, subtype: null, role: null, formStatus: 'idle', subtypeStatus: 'idle', roleStatus: 'idle' }}
+        onAdvFormChange={noop}
+        onAdvSubtypeChange={noop}
+        onAdvRoleChange={noop}
+        etc={{ kind: null, role: null, kindStatus: 'idle', roleStatus: 'idle' }}
+        onEtcKindChange={noop}
+        onEtcRoleChange={noop}
+        verb={{ number: null, tense: null, aspect: [], voice: false, proVerb: false, confirmStatus: 'idle' }}
+        onVerbToggleNumber={noop}
+        onVerbToggleTense={noop}
+        onVerbToggleAspect={noop}
+        onVerbToggleVoice={noop}
+        onVerbToggleProVerb={noop}
+        onVerbConfirm={noop}
+      />,
+    );
+    const buttons = ['명사', '형용사', '부사', '동사', '기타'].map((label) => screen.getByRole('button', { name: new RegExp(label) }));
+    expect(buttons).toHaveLength(5);
+    fireEvent.click(buttons[4]!);
+    expect(onExtraAdd).toHaveBeenCalledTimes(1);
+    expect(onPosChange).not.toHaveBeenCalled();
+  });
+  it('기타 패널에 비교·의문문·감탄문·명령문·접속·가정법·도치/생략/동격·삽입·부연 항목이 모두 표시된다', () => {
+    const onEtcCommit = vi.fn();
+    const noop = () => {};
+    render(
+      <AnalysisPanel
+        selectedWord="than"
+        selectionId="span::s1::0-0::extra-1"
+        answer={null}
+        pos="기타"
+        posStatus="correct"
+        onPosChange={noop}
+        noun={{ form: null, element: null, role: null, formStatus: 'idle', elementStatus: 'idle', roleStatus: 'idle' }}
+        onNounFormChange={noop}
+        onNounElementChange={noop}
+        onNounRoleChange={noop}
+        onNounElementRole={noop}
+        adj={{ form: null, element: null, role: null, formStatus: 'idle', elementStatus: 'idle', roleStatus: 'idle' }}
+        onAdjFormChange={noop}
+        onAdjElementChange={noop}
+        onAdjRoleChange={noop}
+        onAdjElementRole={noop}
+        adv={{ form: null, subtype: null, role: null, formStatus: 'idle', subtypeStatus: 'idle', roleStatus: 'idle' }}
+        onAdvFormChange={noop}
+        onAdvSubtypeChange={noop}
+        onAdvRoleChange={noop}
+        etc={{ kind: null, role: null, kindStatus: 'idle', roleStatus: 'idle' }}
+        onEtcKindChange={noop}
+        onEtcRoleChange={noop}
+        onEtcCommit={onEtcCommit}
+        verb={{ number: null, tense: null, aspect: [], voice: false, proVerb: false, confirmStatus: 'idle' }}
+        onVerbToggleNumber={noop}
+        onVerbToggleTense={noop}
+        onVerbToggleAspect={noop}
+        onVerbToggleVoice={noop}
+        onVerbToggleProVerb={noop}
+        onVerbConfirm={noop}
+      />,
+    );
+    for (const label of ['비교급', '의문대명사', 'What 감탄', '긍정명령', '병렬', '혼합가정법', '도치', '어구 삽입', '부연 설명']) {
+      expect(screen.getByRole('button', { name: label })).toBeTruthy();
+    }
+    fireEvent.click(screen.getByRole('button', { name: '비교급' }));
+    expect(onEtcCommit).toHaveBeenCalledExactlyOnceWith('비교', '비교급');
   });
 });
