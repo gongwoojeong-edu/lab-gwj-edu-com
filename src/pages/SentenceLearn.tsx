@@ -1303,16 +1303,16 @@ const SentenceLearn = () => {
   return (
     <div className="min-h-screen bg-gradient-to-b from-background via-background to-secondary/30">
       <header className="sticky top-0 z-30 backdrop-blur-md bg-background/70 border-b border-border">
-        <div className="max-w-5xl mx-auto px-5 py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 min-w-0 flex-1">
+        <div className="max-w-5xl mx-auto px-3 sm:px-5 py-2 sm:py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 min-w-0 basis-full sm:basis-auto flex-1">
             <Button variant="ghost" size="sm" onClick={() => navigate("/learn")} className="shrink-0">
               <ArrowLeft className="w-4 h-4 mr-1" />
               <span className="hidden sm:inline">홈</span>
             </Button>
             <div className="min-w-0 flex-1">
-              <div className="text-xs text-muted-foreground flex items-center gap-1.5">
+              <div className="text-xs text-muted-foreground flex items-center gap-1.5 min-w-0 overflow-hidden whitespace-nowrap">
                 {sourceLabel && (
-                  <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[10px] font-bold">
+                  <span className="truncate min-w-0 max-w-[45%] px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[10px] font-bold">
                     {sourceLabel}
                   </span>
                 )}
@@ -1349,7 +1349,7 @@ const SentenceLearn = () => {
               </div>
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center justify-end gap-2 w-full sm:w-auto shrink-0">
             <TeacherSkipButton
               label="선생님 확인 후 문장 건너뛰기"
               onApproved={handleTeacherSkipSentence}

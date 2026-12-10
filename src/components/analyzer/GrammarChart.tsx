@@ -30,7 +30,7 @@ const NOTES: Record<string, string> = {
 };
 /** Shorter on-chart names where the row already says "절"; the accessible name keeps the full label. */
 const SHORT: Record<string, string> = { '11-5': '~ever', '13-1': '시간', '13-2': '이유', '13-3': '결과', '13-4': '양보', '13-5': '조건', '13-6': '목적' };
-const CHIP = 'h-[22px] min-h-0 rounded-full px-[5px] gap-0.5 text-xs font-medium';
+const CHIP = 'min-h-7 sm:min-h-0 h-auto sm:h-[22px] max-w-full rounded-full px-[5px] py-0.5 sm:py-0 gap-0.5 whitespace-normal text-[11px] sm:text-xs leading-tight font-medium';
 export function GrammarChart({ progress, onCommit, onVerbSelect, verbPanel, extra, onConfirm }: Props) {
   const [selected, setSelected] = useState<string | undefined>(() => progress.pos === '동사' ? 'verb' : inferGrammarId(progress));
   // A saved answer can arrive after the chart opened; show it unless the learner already picked a cell.
@@ -45,9 +45,9 @@ export function GrammarChart({ progress, onCommit, onVerbSelect, verbPanel, extr
   const matches = selected === inferGrammarId(progress);
   const summary = selected === 'verb' ? (progress.pos === '동사' ? grammarSummary(progress) : undefined) : matches ? grammarSummary(progress) : undefined;
   return <div className="max-w-3xl space-y-1">
-    <div role="group" aria-label="1) 어법테이블 선택" className="grid grid-cols-[repeat(3,minmax(0,1fr))_44px] sm:grid-cols-[56px_minmax(0,1.25fr)_minmax(0,0.85fr)_minmax(0,1.1fr)_40px] border border-border rounded-lg overflow-hidden bg-card text-xs">
+    <div role="group" aria-label="1) 어법테이블 선택" className="grid grid-cols-[repeat(3,minmax(0,1fr))] sm:grid-cols-[56px_minmax(0,1.25fr)_minmax(0,0.85fr)_minmax(0,1.1fr)_40px] border border-border rounded-lg overflow-hidden bg-card text-xs">
       <div className="hidden sm:flex items-center justify-center bg-secondary/60 text-[10px] font-semibold text-muted-foreground">1) 어법</div>
-      {['명사', '형용사', '부사', '동사'].map(label => <div key={label} className="bg-secondary/60 text-center text-[11px] font-semibold text-foreground py-px border-l border-border">{label}</div>)}
+      {['명사', '형용사', '부사', '동사'].map(label => <div key={label} className={cn("bg-secondary/60 text-center text-[11px] font-semibold text-foreground py-px border-l border-border", label === "동사" && "hidden sm:block")}>{label}</div>)}
       {ROWS.map((row, rowIndex) => <div key={row.label} className="contents">
         <div className="hidden sm:flex items-center justify-center text-center text-[10px] leading-tight font-semibold text-muted-foreground bg-secondary/60 border-t border-border px-0.5">{row.label}</div>
         {row.groups.map((ids, column) => <div key={column} className="min-w-0 border-t border-l border-border p-0.5 flex flex-wrap content-start gap-0.5">
@@ -56,13 +56,13 @@ export function GrammarChart({ progress, onCommit, onVerbSelect, verbPanel, extr
             if (!item) return null;
             const on = selected === id;
             return <Button key={id} variant="outline" title={NOTES[id]} aria-label={`${id} ${item.label}`} aria-pressed={on} className={cn(CHIP, on && 'border-primary bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground')} onClick={() => select(id)}>
-              <span className={cn('text-[10px] tabular-nums', on ? 'text-primary-foreground/80' : 'text-primary')}>{id}</span><span>{SHORT[id] ?? item.label}</span>
+              <span className={cn('text-[10px] tabular-nums', on ? 'text-primary-foreground/80' : 'text-primary')}>{id}</span><span className="min-w-0 break-words">{SHORT[id] ?? item.label}</span>
             </Button>;
           })}
         </div>)}
-        {rowIndex === 0 && <div className="row-span-5 border-t border-l border-border p-0.5 flex flex-col">
+        {rowIndex === 0 && <div className="col-span-3 sm:col-span-1 sm:row-span-5 border-t border-l border-border p-0.5 flex flex-col">
           <Button variant="outline" aria-label="동사 선택" aria-pressed={selected === 'verb'} className={cn('w-full flex-1 h-auto min-h-0 whitespace-normal rounded-md px-0.5 text-xs font-medium leading-tight', selected === 'verb' && 'border-primary bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground')} onClick={() => { setSelected('verb'); onVerbSelect(); }}>
-            수<br />시제<br />태
+            <span className="sm:hidden">동사 · 수 · 시제 · 태</span><span className="hidden sm:inline">수<br />시제<br />태</span>
           </Button>
         </div>}
       </div>)}
@@ -75,9 +75,9 @@ export function GrammarChart({ progress, onCommit, onVerbSelect, verbPanel, extr
           : selected === 'verb' ? <MainElementStep options={[]} active="V" />
           : <MainElementStep options={[]} hint="먼저 위 표에서 칸을 고르세요." />}
       </div>
-      {onConfirm && <div className="ml-auto flex items-center gap-2">
-        <p className={cn('text-xs', summary ? 'font-bold text-primary' : 'text-muted-foreground')} role="status">{summary ? `✓ 선택됨: ${summary}` : selected ? '아직 선택이 끝나지 않았습니다.' : '아직 고른 것이 없습니다.'}</p>
-        <Button size="sm" className="h-7 px-4" disabled={!summary} onClick={onConfirm}>확인</Button>
+      {onConfirm && <div className="w-full sm:w-auto ml-auto flex items-center justify-between gap-2 border-t sm:border-t-0 border-border pt-1.5 sm:pt-0">
+        <p className={cn('min-w-0 break-words text-xs', summary ? 'font-bold text-primary' : 'text-muted-foreground')} role="status">{summary ? `✓ 선택됨: ${summary}` : selected ? '아직 선택이 끝나지 않았습니다.' : '아직 고른 것이 없습니다.'}</p>
+        <Button size="sm" className="h-8 sm:h-7 shrink-0 px-4" disabled={!summary} onClick={onConfirm}>확인</Button>
       </div>}
     </div>
   </div>;

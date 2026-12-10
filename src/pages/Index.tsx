@@ -58,11 +58,6 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerTitle,
-} from "@/components/ui/drawer";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -610,7 +605,6 @@ const Index = ({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [progressMap, setProgressMap] = useState<Record<string, WordProgress>>({});
   const [studentSaveBusy, setStudentSaveBusy] = useState(false);
-  const [drawerOpen, setDrawerOpen] = useState(false);
   // 데스크톱에서 분석 패널 강제 숨김/복구 토글 (`?` 단축키 / 플로팅 버튼)
   const [analysisPanelHidden, setAnalysisPanelHidden] = useState(false);
 
@@ -1141,11 +1135,6 @@ const Index = ({
     return () => cancelAnimationFrame(id);
   }, [sentence.id, modifierMap, referentMap, completedSelectionMap, progressMap]);
 
-  // 모바일에서 단어 선택 시 Drawer open
-  useEffect(() => {
-    if (isMobile && selectedId) setDrawerOpen(true);
-  }, [isMobile, selectedId]);
-
   const analyzableIds = useMemo(() => {
     const tokenIds = sentence.tokens
       .filter((t): t is Extract<typeof sentence.tokens[number], { type: "analyzable" }> => t.type === "analyzable")
@@ -1652,7 +1641,6 @@ const Index = ({
     setSelectedWordIndices([]);
     setSelectedId(null);
     setDragStart(null);
-    setDrawerOpen(false);
   };
 
   const shouldPersistClauseSelection = () => {
@@ -1784,8 +1772,7 @@ const Index = ({
       setSelectedId(null);
       setSelectedWordIndices([]);
       setDragStart(null);
-      setDrawerOpen(false);
-    }
+      }
 
     // 클라우드 저장분도 함께 삭제 — 로컬만 지우면 다음 로드 때 복원되어
     // "지우개가 안 되는" 것처럼 보이는 문제가 생긴다.
@@ -2446,7 +2433,6 @@ const Index = ({
     setProgressMap({});
     setCompletedSelectionMap({});
     setUserLinkedOwnerSet(new Set());
-    setDrawerOpen(false);
     setEraserMode(false);
     setPendingModifierSource(null);
     setPendingReferentSource(null);
@@ -2501,8 +2487,28 @@ const Index = ({
     if (answerInputMode) stagePatch(id, { pos: "기타" });
   };
 
-  const inlinePanelOpen = !isMobile && !analysisPanelHidden && !!selectedId;
+  const inlinePanelOpen = !analysisPanelHidden && !!selectedId;
   const sentenceSectionRef = useRef<HTMLElement | null>(null);
+  const [pinnedHeaderHeight, setPinnedHeaderHeight] = useState(64);
+  const [pinnedSourceHeight, setPinnedSourceHeight] = useState(0);
+  useEffect(() => {
+    const section = sentenceSectionRef.current;
+    if (!section || !inlinePanelOpen || !isMobile) return;
+    const measure = () => setPinnedSourceHeight(Math.ceil(section.getBoundingClientRect().height));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(section);
+    return () => observer.disconnect();
+  }, [inlinePanelOpen, isMobile]);
+  useEffect(() => {
+    const header = document.querySelector(embedMode ? 'header' : 'nav.glass-panel');
+    if (!header) return;
+    const measure = () => setPinnedHeaderHeight(Math.ceil(header.getBoundingClientRect().height));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, [embedMode]);
   const inlinePanelRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!inlinePanelOpen) return;
@@ -2510,7 +2516,7 @@ const Index = ({
     const first = activeSelectionIndices[0];
     if (first !== undefined) tokenRefs.current.get(first)?.scrollIntoView?.({ block: "nearest" });
     // The chart opens one render later; wait for it before bringing the selector into view.
-    const timer = window.setTimeout(() => inlinePanelRef.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }), 60);
+    const timer = window.setTimeout(() => inlinePanelRef.current?.scrollIntoView?.({ block: isMobile ? "start" : "nearest", behavior: "smooth" }), 60);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inlinePanelOpen, selectedId]);
@@ -2951,7 +2957,7 @@ const Index = ({
       </AlertDialog>
 
       {/* 데스크톱: 분석 패널이 숨겨진 경우 우측 하단 플로팅 복구 버튼 */}
-      {!isMobile && analysisPanelHidden && (
+      {analysisPanelHidden && (
         <Tooltip>
           <TooltipTrigger asChild>
             <button
@@ -3126,11 +3132,12 @@ const Index = ({
 
         <section
           ref={sentenceSectionRef}
+          style={inlinePanelOpen ? { top: pinnedHeaderHeight } : undefined}
           className={cn(
             "glass-panel rounded-2xl p-4 lg:p-6 relative overflow-hidden",
             eraserMode && "ring-2 ring-destructive/40",
             // 선택표를 고르는 동안 원문이 화면 위에 남도록 고정. 긴 지문은 카드 안에서 세로로 넘겨 본다.
-            inlinePanelOpen && "sticky top-16 z-20 bg-background max-h-[42dvh] overflow-y-auto overscroll-contain",
+            inlinePanelOpen && "sticky top-16 z-20 bg-background max-h-[32dvh] sm:max-h-[42dvh] overflow-y-auto overscroll-contain",
           )}
         >
           <div className="absolute top-0 left-0 w-full h-0.5 bg-secondary">
@@ -3772,9 +3779,10 @@ const Index = ({
           />
         </section>
 
-        {/* 데스크톱: 선택표는 원문을 가리지 않도록 원문 바로 아래에 펼친다 */}
+        {/* 모든 화면에서 선택표는 원문 바로 아래에 펼친다. */}
         {inlinePanelOpen && (
-          <div ref={inlinePanelRef} className={cn("scroll-mb-4", isAdmin && "scroll-mb-24")}>
+          <div ref={inlinePanelRef} className={cn("min-w-0 scroll-mb-4", isMobile && "sticky z-10 overflow-y-auto overscroll-contain", isAdmin && "scroll-mb-24")}
+            style={isMobile ? { top: pinnedHeaderHeight + pinnedSourceHeight + 8, maxHeight: `calc(100dvh - ${pinnedHeaderHeight + pinnedSourceHeight}px - 1.5rem)`, scrollMarginTop: pinnedHeaderHeight + pinnedSourceHeight + 8 } : undefined}>
             <AnswerInputModeProvider value={answerInputMode}>
               <AnalysisPanel {...panelProps} />
             </AnswerInputModeProvider>
@@ -3987,27 +3995,8 @@ const Index = ({
           </div>
         </div>
         )}
+      {isMobile && inlinePanelOpen && <div aria-hidden className="h-[50dvh] shrink-0" />}
       </main>
-      )}
-
-      {/* Mobile: bottom-sheet drawer */}
-      {isMobile && (
-        <Drawer
-          open={drawerOpen}
-          onOpenChange={(open) => {
-            setDrawerOpen(open);
-            if (!open) setSelectedId(null);
-          }}
-        >
-          <DrawerContent className="max-h-[88dvh]">
-            <DrawerTitle className="sr-only">단어 분석</DrawerTitle>
-            <div className="px-3 pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-2 overflow-y-auto max-h-[calc(88dvh-1.5rem)]">
-              <AnswerInputModeProvider value={answerInputMode}>
-                <AnalysisPanel {...panelProps} />
-              </AnswerInputModeProvider>
-            </div>
-          </DrawerContent>
-        </Drawer>
       )}
 
       {!embedMode && (

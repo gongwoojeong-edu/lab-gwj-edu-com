@@ -595,7 +595,7 @@ export const AnalysisPanel = ({
       </>} /> : null;
 
   return (
-    <aside className="glass-panel rounded-xl px-2.5 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">
+    <aside className="min-w-0 glass-panel rounded-xl px-2.5 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">
       {/* 정답 저장/취소 컨트롤은 화면 상단 헤더(정답 초기화 옆)로 이동됨 */}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         {/* Selected word — 항상 노출, 미선택 시 placeholder */}
@@ -612,7 +612,7 @@ export const AnalysisPanel = ({
         {onGrammarCommit ? <>
           {(['grammar', 'extra'] as const).map(menu => {
             const open = menu === 'grammar' ? selectionMenu === 'grammar' : isEtc && selectionMenu !== 'grammar';
-            return <Button key={menu} variant={open ? 'default' : 'outline'} disabled={!hasSelection} aria-expanded={open} className="h-7 gap-1.5 px-2.5 text-xs" onClick={() => {
+            return <Button key={menu} variant={open ? 'default' : 'outline'} disabled={!hasSelection} aria-expanded={open} className="h-auto min-h-8 sm:min-h-7 max-w-full whitespace-normal gap-1.5 px-2.5 py-1 text-xs" onClick={() => {
               setSelectionMenu(selectionMenu === menu ? null : menu);
               if (menu === 'extra' && (!isEtc || etc.roleStatus === 'correct')) onExtraAdd?.();
             }}>{menu === 'grammar' ? <Table2 className="h-3.5 w-3.5" /> : <Layers className="h-3.5 w-3.5" />}{menu === 'grammar' ? '1·2) 어법테이블 · 문장성분' : '3) 기타 분석'}</Button>;

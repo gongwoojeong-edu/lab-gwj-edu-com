@@ -31,3 +31,5 @@
 - Require a fresh per-item referent review in TeacherApprovalDialog for each opened submission; loading failures block grading so approval cannot bypass unread referents. Class completion remains a coaching resubmission, not final grading.
 - Unit print requests reuse UnitWorkbookPreviewDialog and bookshelf builders via requestWorkbook.ts; log printing and finish the request only after the print window opens so formats and print status stay consistent.
 - Referent AI judgments: pronoun_referent_ai_reviews via review-referents, run after submit, cached per approval (key: answers+sentence+context); admin key wins. Student precheck returns wrong indices only, never answers.
+
+- Keep mobile analysis inline to avoid source overlap.
