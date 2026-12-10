@@ -1,3 +1,4 @@
+import { PunctuationMarkSummary } from "@/components/learning/PunctuationMarkSummary";
 import { PronounReferentReview } from "@/components/learning/PronounReferentReview";
 import { TranslationAiReviewPanel } from "@/components/learning/TranslationAiReviewPanel";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
@@ -1073,6 +1074,7 @@ export const TeacherApprovalDialog = ({
               </div>
             )}
             {skipPin && studentUserId && <TranslationAiReviewPanel approvalId={approvalId} />}
+            {studentUserId && <PunctuationMarkSummary key={`punct-${reviewKey}`} studentUserId={studentUserId} sentenceId={sentenceId} english={shownEnglish ?? ""} />}
             {studentUserId && (
               <PronounReferentReview key={reviewKey} studentUserId={studentUserId} sentenceId={sentenceId} english={shownEnglish ?? ""} onReviewChange={onReferentReviewChange} approvalId={approvalId} onInsertMemo={(t) => setMemo(m => m.other.includes(t) ? m : { ...m, other: m.other ? `${m.other}\n${t}` : t })} />
             )}

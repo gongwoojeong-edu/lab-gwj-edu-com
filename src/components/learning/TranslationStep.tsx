@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Card } from "@/components/ui/card";
@@ -7,9 +7,11 @@ import { fetchTranslation, upsertTranslation } from "@/integrations/supabase/sto
 import { toast } from "@/hooks/use-toast";
 import { stripKoreanFromEnglishSource } from "@/lib/sentenceSource";
 import { UnknownWordActivity } from "@/components/learning/UnknownWordActivity";
-import { PronounReferentInput } from "@/components/learning/PronounReferentInput";
-import { describeAnswer, missingReferents, shouldBlockForWrongReferents, splitWords, type ReferentAnswer } from "@/lib/pronounReferents";
-import { fetchReferents, fetchRequiredReferentIndices, precheckReferents, saveReferents } from "@/lib/pronounReferentStore";
+import { WordReferentChoices } from "@/components/learning/WordReferentChoices";
+import { WordReferentPopover } from "@/components/learning/WordReferentPopover";
+import { cn } from "@/lib/utils";
+import { STAFF_REFERENT_WORDS, describeAnswer, isAnswerComplete, missingReferents, referentCandidates, shouldBlockForWrongReferents, splitWords, type ReferentAnswer } from "@/lib/pronounReferents";
+import { deleteReferentAnswer, fetchPreviousSentence, fetchReferents, fetchRequiredReferentIndices, precheckReferents, saveReferentAnswer, saveReferents } from "@/lib/pronounReferentStore";
 import { supabase } from "@/integrations/supabase/client";
 
 interface Props {
@@ -18,6 +20,8 @@ interface Props {
   onSubmitted: (submittedText: string) => void;
   /** 재학습(다시하기) 진입 시 true — 이전에 제출한 해석을 불러와 그대로 고쳐 쓸 수 있게 한다. */
   redoMode?: boolean;
+  /** 정답 등록(마스터): the·such 같은 단어에도 지시어 선택지를 연다. */
+  masterMode?: boolean;
 }
 
 /**
@@ -26,7 +30,7 @@ interface Props {
  *  - 이전 제출이 있으면 "제출됨" 뱃지만 표시하고, [이전 제출 보기/숨기기] 버튼으로만 노출.
  *  - textarea 는 항상 빈 상태로 시작 → 학생이 새로 작성.
  */
-export const TranslationStep = ({ sentenceId, englishSentence, onSubmitted, redoMode = false }: Props) => {
+export const TranslationStep = ({ sentenceId, englishSentence, onSubmitted, redoMode = false, masterMode = false }: Props) => {
   const [text, setText] = useState("");
   const [previousText, setPreviousText] = useState<string | null>(null);
   const [showPrevious, setShowPrevious] = useState(false);
@@ -35,9 +39,17 @@ export const TranslationStep = ({ sentenceId, englishSentence, onSubmitted, redo
   const [saving, setSaving] = useState(false);
   const safeEnglishSentence = stripKoreanFromEnglishSource(englishSentence);
   const [referents, setReferents] = useState<ReferentAnswer[]>([]);
-  // 지시어는 분석 단계에서 고른다. 여기서는 빠진 항목이 있을 때(분석을 건너뛴 과제 등)만 입력칸을 연다.
+  // 지시어는 이 단계에서 원문의 단어를 눌러 그 자리에서 고른다 (고르는 즉시 저장).
   const [requiredRefs, setRequiredRefs] = useState<number[]>([]);
-  const [needReferentInput, setNeedReferentInput] = useState(false);
+  const [referentLoadFailed, setReferentLoadFailed] = useState(false);
+  const [popupWord, setPopupWord] = useState<number | null>(null);
+  const [pendingWord, setPendingWord] = useState<number | null>(null);
+  /** 바로 앞 문장: undefined = 불러오는 중, null = 없음 */
+  const [previousSentence, setPreviousSentence] = useState<string | null | undefined>(undefined);
+  const wordRefs = useRef<Map<number, HTMLElement>>(new Map());
+  const rawWords = useMemo(() => safeEnglishSentence.trim().split(/\s+/).filter(Boolean), [safeEnglishSentence]);
+  const cleanWords = useMemo(() => splitWords(safeEnglishSentence), [safeEnglishSentence]);
+  const candidateSet = useMemo(() => new Set(referentCandidates(safeEnglishSentence, requiredRefs).map((c) => c.index)), [safeEnglishSentence, requiredRefs]);
   const missing = missingReferents(safeEnglishSentence, referents, requiredRefs);
   const [wrongRefs, setWrongRefs] = useState<number[]>([]);
   const [refRetries, setRefRetries] = useState(0);
@@ -54,9 +66,15 @@ export const TranslationStep = ({ sentenceId, englishSentence, onSubmitted, redo
     setWrongRefs([]);
     setRefRetries(0);
     setRequiredRefs([]);
-    setNeedReferentInput(false);
+    setReferentLoadFailed(false);
+    setPopupWord(null);
+    setPendingWord(null);
+    setPreviousSentence(undefined);
     let alive = true;
-    // 분석 단계에서 고른 지시어를 불러온다. 빠진 것이 있거나 불러오지 못하면 여기서 입력하게 한다.
+    fetchPreviousSentence(sentenceId)
+      .then((prev) => { if (alive) setPreviousSentence(prev ? stripKoreanFromEnglishSource(prev) : null); })
+      .catch(() => { if (alive) setPreviousSentence(null); });
+    // 이미 고른 지시어를 불러온다. 불러오는 사이 고른 답은 덮어쓰지 않는다.
     supabase.auth.getUser().then(async ({ data }) => {
       const uid = data.user?.id;
       if (!uid) return;
@@ -66,10 +84,12 @@ export const TranslationStep = ({ sentenceId, englishSentence, onSubmitted, redo
       try {
         const rows = await fetchReferents(uid, sentenceId);
         if (!alive) return;
-        setReferents((cur) => (cur.length ? cur : rows));
-        if (missingReferents(stripKoreanFromEnglishSource(englishSentence), rows, required).length) setNeedReferentInput(true);
+        setReferents((cur) => [...rows.filter((r) => !cur.some((c) => c.wordIndex === r.wordIndex)), ...cur].sort((x, y) => x.wordIndex - y.wordIndex));
       } catch {
-        if (alive) setNeedReferentInput(true);
+        if (alive) {
+          setReferentLoadFailed(true);
+          toast({ title: "지시어를 불러오지 못했어요", description: "밑줄 친 단어를 눌러 다시 골라 주세요.", variant: "destructive" });
+        }
       }
     });
     if (!redoMode) {
@@ -100,6 +120,33 @@ export const TranslationStep = ({ sentenceId, englishSentence, onSubmitted, redo
     };
   }, [sentenceId, redoMode]);
 
+  const referentOffered = (i: number) =>
+    candidateSet.has(i) || referents.some((a) => a.wordIndex === i) || (masterMode && STAFF_REFERENT_WORDS.has((cleanWords[i] ?? "").toLowerCase()));
+  const saveWordReferent = (a: ReferentAnswer) => {
+    setReferents((prev) => [...prev.filter((x) => x.wordIndex !== a.wordIndex), a].sort((x, y) => x.wordIndex - y.wordIndex));
+    setWrongRefs((prev) => prev.filter((i) => i !== a.wordIndex));
+    setPopupWord(null);
+    supabase.auth.getUser()
+      .then(({ data }) => { if (!data.user) throw new Error("로그인이 필요해요"); return saveReferentAnswer(data.user.id, sentenceId, a); })
+      .then(() => toast({ title: "👉 지시어 저장됨", description: describeAnswer(a, cleanWords) }))
+      .catch(() => toast({ title: "지시어를 저장하지 못했어요", description: "네트워크 상태를 확인한 뒤 다시 골라 주세요.", variant: "destructive" }));
+  };
+  const clearWordReferent = (wordIndex: number) => {
+    setReferents((prev) => prev.filter((x) => x.wordIndex !== wordIndex));
+    supabase.auth.getUser()
+      .then(({ data }) => { if (!data.user) throw new Error("로그인이 필요해요"); return deleteReferentAnswer(data.user.id, sentenceId, wordIndex); })
+      .catch(() => toast({ title: "지시어를 지우지 못했어요", description: "네트워크 상태를 확인한 뒤 다시 시도해 주세요.", variant: "destructive" }));
+  };
+  const handleWordClick = (i: number) => {
+    if (pendingWord !== null) {
+      if (i !== pendingWord) saveWordReferent({ wordIndex: pendingWord, word: cleanWords[pendingWord], kind: "in_sentence", targetIndex: i });
+      setPendingWord(null);
+      return;
+    }
+    if (referentOffered(i)) setPopupWord(i);
+  };
+  const referentDone = referents.filter((a) => candidateSet.has(a.wordIndex) && isAnswerComplete(a) && !wrongRefs.includes(a.wordIndex)).length;
+  const popupAnswer = popupWord === null ? undefined : referents.find((a) => a.wordIndex === popupWord);
 
   const handleSubmit = async () => {
     if (!text.trim()) {
@@ -107,8 +154,7 @@ export const TranslationStep = ({ sentenceId, englishSentence, onSubmitted, redo
       return;
     }
     if (missing.length) {
-      setNeedReferentInput(true);
-      toast({ title: "대명사 지시어를 모두 처리하세요", description: missing.map((m) => m.word).join(", "), variant: "destructive" });
+      toast({ title: "밑줄 친 단어를 눌러 지시어를 모두 골라 주세요", description: missing.map((m) => m.word).join(", "), variant: "destructive" });
       return;
     }
     setSaving(true);
@@ -118,7 +164,6 @@ export const TranslationStep = ({ sentenceId, englishSentence, onSubmitted, redo
       const wrong = await precheckReferents(sentenceId, referents);
       if (shouldBlockForWrongReferents(wrong, refRetries)) {
         setWrongRefs(wrong);
-        setNeedReferentInput(true);
         setRefRetries((n) => n + 1);
         const names = referents.filter((r) => wrong.includes(r.wordIndex)).map((r) => r.word).join(", ");
         toast({ title: "대명사 지시어를 다시 골라 보세요", description: `틀린 것 같은 대명사: ${names}`, variant: "destructive" });
@@ -142,7 +187,55 @@ export const TranslationStep = ({ sentenceId, englishSentence, onSubmitted, redo
     <Card className="p-4 space-y-3">
       <div className="space-y-1">
         <div className="text-xs text-muted-foreground">원문</div>
-        <div className="text-base font-medium leading-relaxed">{safeEnglishSentence}</div>
+        <div className="flex flex-wrap gap-x-1.5 gap-y-1 text-base font-medium leading-relaxed" aria-label="원문">
+          {rawWords.map((w, i) => {
+            const answer = referents.find((a) => a.wordIndex === i);
+            const done = isAnswerComplete(answer) && !wrongRefs.includes(i);
+            const needs = candidateSet.has(i) || wrongRefs.includes(i);
+            if (pendingWord === null && !referentOffered(i)) return <span key={i}>{w}</span>;
+            return (
+              <button
+                key={i}
+                type="button"
+                ref={(el) => { if (el) wordRefs.current.set(i, el); else wordRefs.current.delete(i); }}
+                disabled={pendingWord === i}
+                onClick={() => handleWordClick(i)}
+                className={cn(
+                  "rounded px-0.5 hover:bg-accent disabled:bg-muted",
+                  done ? "shadow-[inset_0_-2px_0_hsl(var(--primary)/0.55)]" : needs ? "shadow-[inset_0_-3px_0_hsl(var(--destructive))]" : "",
+                )}
+              >
+                {w}
+              </button>
+            );
+          })}
+        </div>
+        {pendingWord !== null ? (
+          <div className="inline-flex items-center gap-2 rounded-lg border border-border bg-muted px-3 py-1.5 text-[11px] font-bold">
+            👉 ‘{cleanWords[pendingWord]}’이(가) 가리키는 단어를 원문에서 누르세요
+            <button type="button" className="text-[10px] font-semibold underline underline-offset-2" onClick={() => { setPopupWord(pendingWord); setPendingWord(null); }}>취소</button>
+          </div>
+        ) : candidateSet.size > 0 && (
+          <p role="status" className={cn("text-[11px] font-bold", referentDone === candidateSet.size ? "text-primary" : "text-destructive")}>
+            👉 지시어 {referentDone}/{candidateSet.size} — 밑줄 친 단어를 누르면 그 자리에서 지시어를 고를 수 있어요 (필수)
+          </p>
+        )}
+        {referentLoadFailed && <p className="text-[11px] text-destructive">이전에 고른 지시어를 불러오지 못했어요. 밑줄 친 단어를 눌러 다시 골라 주세요.</p>}
+        {popupWord !== null && pendingWord === null && (
+          <WordReferentPopover key={popupWord} anchor={wordRefs.current.get(popupWord) ?? null} onClose={() => setPopupWord(null)}>
+            <WordReferentChoices
+              wordIndex={popupWord}
+              word={cleanWords[popupWord] ?? ""}
+              answer={popupAnswer}
+              targetWord={popupAnswer?.targetIndex != null ? cleanWords[popupAnswer.targetIndex] : undefined}
+              required={candidateSet.has(popupWord)}
+              previousSentence={previousSentence}
+              onPickInSentence={() => { setPendingWord(popupWord); setPopupWord(null); }}
+              onChange={saveWordReferent}
+              onClear={() => { clearWordReferent(popupWord); setPopupWord(null); }}
+            />
+          </WordReferentPopover>
+        )}
       </div>
       <UnknownWordActivity key={sentenceId} sentenceId={sentenceId} englishSentence={safeEnglishSentence} />
       <div className="space-y-2">
@@ -184,13 +277,6 @@ export const TranslationStep = ({ sentenceId, englishSentence, onSubmitted, redo
           rows={3}
           aria-label="한글해석 입력"
         />
-        {needReferentInput
-          ? <PronounReferentInput english={safeEnglishSentence} answers={referents} onChange={setReferents} required={requiredRefs} />
-          : referents.length > 0 && (
-            <p className="text-xs text-muted-foreground">
-              분석 단계에서 고른 지시어: {referents.map((r) => describeAnswer(r, splitWords(safeEnglishSentence))).join(" · ")}
-            </p>
-          )}
         {wrongRefs.length > 0 && (
           <p className="text-[11px] text-destructive text-right">
             다시 골라야 할 대명사: {referents.filter((r) => wrongRefs.includes(r.wordIndex)).map((r) => r.word).join(", ")}
@@ -198,7 +284,7 @@ export const TranslationStep = ({ sentenceId, englishSentence, onSubmitted, redo
         )}
         {missing.length > 0 && text.trim() && (
           <p className="text-[11px] text-destructive text-right">
-            남은 대명사: {missing.map((m) => m.word).join(", ")}
+            지시어를 골라야 할 단어: {missing.map((m) => m.word).join(", ")}
           </p>
         )}
         {submitted && !text.trim() && !loading && (

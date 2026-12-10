@@ -34,7 +34,7 @@ export async function saveReferents(userId: string, sentenceId: string, answers:
   if (error) throw error;
 }
 
-/** 분석 단계: 단어 하나의 지시어만 저장 (다른 단어의 답은 건드리지 않는다) */
+/** 단어 하나의 지시어만 저장 (다른 단어의 답은 건드리지 않는다) */
 export async function saveReferentAnswer(userId: string, sentenceId: string, a: ReferentAnswer): Promise<void> {
   const { error } = await supabase.from("pronoun_referents").upsert({
     user_id: userId, sentence_id: sentenceId, word_index: a.wordIndex, word: a.word, kind: a.kind,
@@ -91,4 +91,15 @@ export async function precheckReferents(sentenceId: string, answers: ReferentAns
 export async function requestReferentAiReview(approvalId: string): Promise<void> {
   const { error } = await supabase.functions.invoke("review-referents", { body: { approvalId } });
   if (error) throw error;
+}
+
+/** 같은 유닛의 바로 앞 문장 원문 (문장 밖 지시어를 찾을 때 보여 준다). 없으면 null */
+export async function fetchPreviousSentence(sentenceId: string): Promise<string | null> {
+  const { data: cur, error } = await supabase.from("textbook_passages").select("unit_id, passage_no").eq("code", sentenceId).maybeSingle();
+  if (error) throw error;
+  if (!cur?.unit_id || cur.passage_no == null) return null;
+  const { data: prev, error: pErr } = await supabase.from("textbook_passages").select("english")
+    .eq("unit_id", cur.unit_id).lt("passage_no", cur.passage_no).order("passage_no", { ascending: false }).limit(1);
+  if (pErr) throw pErr;
+  return prev?.[0]?.english?.trim() || null;
 }

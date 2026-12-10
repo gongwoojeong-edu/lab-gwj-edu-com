@@ -194,6 +194,8 @@ const SentenceLearn = () => {
   const [translationText, setTranslationText] = useState<string>("");
   const [analysisGrade, setAnalysisGrade] = useState<{ rate: number; passed: boolean; diffs: OwnerDiffEntry[]; hasMaster: boolean } | null>(null);
   const [analysisRate, setAnalysisRate] = useState(0);
+  /** 분석 화면에서 아직 성격을 고르지 않은 문장부호 개수 (0이어야 해석으로 넘어간다) */
+  const [punctuationMissing, setPunctuationMissing] = useState(0);
   const [analysisHasMaster, setAnalysisHasMaster] = useState(false);
   const [analysisMasterLoaded, setAnalysisMasterLoaded] = useState(false);
   // C — 클라우드 hydrate 실패 시 학생에게 노출할 상태 (무음 실패 방지).
@@ -251,6 +253,7 @@ const SentenceLearn = () => {
   const requiredGateActive = requiredTotal > 0;
   const canAdvanceToTranslation =
     analysisMasterLoaded &&
+    punctuationMissing === 0 &&
     (analysisDone ||
       (requiredGateActive
         ? requiredDone >= requiredTotal
@@ -1728,7 +1731,7 @@ const SentenceLearn = () => {
                   embedMode
                   studentMode={true}
                   masterRegistrationMode={masterMode}
-                  referentEnglish={sentence.english}
+                  onPunctuationStatus={setPunctuationMissing}
                   embedSentenceId={sentence.id}
                   reloadNonce={hydrationReloadNonce}
                   onHydrationError={(info) => {
@@ -1772,6 +1775,8 @@ const SentenceLearn = () => {
                       : analysisHasMaster
                         ? "분석을 충분히 진행했어요. 한글 해석으로 넘어가세요."
                         : "분석을 30% 이상 완료했어요. 선생님 정답 등록 후 자동 채점됩니다."
+                    : punctuationMissing > 0
+                      ? `✒ 밑줄 친 문장부호(콤마·세미콜론·큰따옴표)의 성격을 모두 골라야 넘어갈 수 있어요. (남은 ${punctuationMissing}개)`
                     : requiredGateActive
                       ? `⭐ 선생님이 지정한 필수 분석 지점을 모두 분석해야 넘어갈 수 있어요. (필수 ${requiredDone}/${requiredTotal})`
                       : `분석을 30% 이상 완료하면 한글 해석으로 넘어갈 수 있어요. (${Math.round(analysisRate * 100)}% · ${analysisCounts.filled}/${analysisCounts.total})`}
@@ -1918,6 +1923,7 @@ const SentenceLearn = () => {
             <TranslationStep
               sentenceId={sentence.id}
               englishSentence={sentence.english}
+              masterMode={masterMode}
               redoMode={
                 masterMode ||
                 !!redoRequestedAt ||

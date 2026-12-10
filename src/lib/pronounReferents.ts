@@ -1,5 +1,5 @@
 /**
- * 대명사 지시어 규칙 (해석 단계 필수 입력).
+ * 대명사 지시어 규칙 (해석 단계에서 단어를 눌러 필수 선택).
  * 학생은 대명사 후보마다 셋 중 하나를 고른다:
  *  - in_sentence: 같은 문장의 단어를 가리킴
  *  - outside: 문장 밖 지시어를 영어로 직접 적음
@@ -10,6 +10,9 @@ export const PRONOUN_WORDS = new Set([
   "this", "that", "these", "those", "he", "him", "his", "himself",
   "she", "her", "hers", "herself", "one", "ones",
 ]);
+
+/** 정답 등록(마스터) 때 대명사 역할을 할 수 있어 선택지를 여는 단어 — 원장이 지정하면 학생에게 필수가 된다. */
+export const STAFF_REFERENT_WORDS = new Set(["the", "such", "both", "each", "some", "others", "another", "all", "none"]);
 
 export const NON_PRONOUN_TYPES = [
   "가주어", "비인칭주어", "강조구문", "접속사", "관계대명사", "지시형용사", "기타",
@@ -65,26 +68,6 @@ export function referentCandidates(english: string, required: number[] = []): { 
 export function missingReferents(english: string, answers: ReferentAnswer[], required: number[] = []): { index: number; word: string }[] {
   const byIdx = new Map(answers.map((a) => [a.wordIndex, a]));
   return referentCandidates(english, required).filter((c) => !isAnswerComplete(byIdx.get(c.index)));
-}
-
-/**
- * 분석 화면의 단어 조각(문장부호가 따로 떨어진 단위) → 지시어 기록이 쓰는 띄어쓰기 기준 단어 위치.
- * 두 원문이 글자 단위로 맞지 않으면 null — 잘못된 단어에 지시어가 붙지 않도록 기능을 끈다.
- */
-export function mapUnitsToWordIndex(units: string[], english: string): number[] | null {
-  const words = english.trim().split(/\s+/).filter(Boolean);
-  const out: number[] = [];
-  let wi = 0;
-  let consumed = "";
-  for (const unit of units) {
-    if (wi >= words.length) return null;
-    const next = consumed + unit.replace(/\s+/g, "");
-    if (!words[wi].startsWith(next)) return null;
-    out.push(wi);
-    consumed = next;
-    if (consumed === words[wi]) { wi++; consumed = ""; }
-  }
-  return wi === words.length && consumed === "" ? out : null;
 }
 
 /** 승인 전 검토: 조회 성공 후 모든 항목을 선생님이 확인해야 한다. */

@@ -1,0 +1,33 @@
+import { describe, it, expect } from "vitest";
+import { PUNCTUATION_KINDS, describePunctuation, mapPunctuationToUnits, missingPunctuation, scanPunctuation } from "@/lib/punctuationMarks";
+
+describe("문장부호 성격", () => {
+  it("콤마·세미콜론·큰따옴표 선택지는 원장이 정한 그대로다", () => {
+    expect(PUNCTUATION_KINDS[","]).toEqual(["부사 콤마", "부연(삽입)", "동격", "병렬(나열)"]);
+    expect(PUNCTUATION_KINDS[";"]).toEqual(["순접", "역접"]);
+    expect(PUNCTUATION_KINDS['"']).toEqual(["인용", "강조", "비유"]);
+  });
+  it("콤마·세미콜론·큰따옴표만 대상이고 따옴표 한 쌍은 한 번, 숫자 사이 콤마는 제외한다", () => {
+    const t = scanPunctuation('He paid 1,000 won; however, she said, “No.” Why?');
+    expect(t.map((x) => x.mark)).toEqual([";", ",", ",", '"']);
+    expect(t.map((x) => x.after)).toEqual(["won", "however", "said", "said"]);
+    expect(t[3].closeCharIndex).toBeGreaterThan(t[3].charIndex);
+  });
+  it("모두 골라야 넘어갈 수 있고, 다른 부호의 성격은 인정하지 않는다", () => {
+    const t = scanPunctuation("The plan failed; however, they stayed.");
+    expect(missingPunctuation(t, []).length).toBe(2);
+    expect(missingPunctuation(t, [{ markIndex: 0, mark: ";", kind: "역접" }]).map((x) => x.mark)).toEqual([","]);
+    expect(missingPunctuation(t, [{ markIndex: 0, mark: ";", kind: "역접" }, { markIndex: 1, mark: ",", kind: "순접" }]).length).toBe(1);
+    expect(missingPunctuation(t, [{ markIndex: 0, mark: ";", kind: "역접" }, { markIndex: 1, mark: ",", kind: "부사 콤마" }])).toEqual([]);
+    expect(describePunctuation(t[1], [{ markIndex: 1, mark: ",", kind: "부사 콤마" }])).toBe("콤마 (however 뒤) → 부사 콤마");
+  });
+  it("분석 화면 조각에 부호를 붙이고, 원문과 어긋나면 기능을 끈다", () => {
+    const text = 'She said, "Go."';
+    const units = ["She", "said", ",", '"', "Go", ".", '"'].map((x) => ({ text: x, clickable: !/[A-Za-z]/.test(x) }));
+    const m = mapPunctuationToUnits(text, units);
+    expect(m.targets.map((x) => x.mark)).toEqual([",", '"']);
+    expect([...m.byUnit.keys()]).toEqual([2, 3, 6]);
+    expect(m.byUnit.get(6)?.[0].markIndex).toBe(m.byUnit.get(3)?.[0].markIndex);
+    expect(mapPunctuationToUnits(text, [{ text: "They", clickable: false }]).targets).toEqual([]);
+  });
+});

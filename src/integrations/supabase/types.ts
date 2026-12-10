@@ -869,6 +869,37 @@ export type Database = {
         }
         Relationships: []
       }
+      punctuation_marks: {
+        Row: {
+          id: string
+          kind: string
+          mark: string
+          mark_index: number
+          sentence_id: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          kind: string
+          mark: string
+          mark_index: number
+          sentence_id: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          id?: string
+          kind?: string
+          mark?: string
+          mark_index?: number
+          sentence_id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       referent_relations: {
         Row: {
           created_at: string

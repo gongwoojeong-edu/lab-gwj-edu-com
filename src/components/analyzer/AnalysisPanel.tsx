@@ -116,7 +116,6 @@ interface AnalysisPanelProps {
   /** Called when the learner presses 확인 on the grammar chart. */
   onSelectionConfirm?: () => void;
   /** Mobile only: referent choices for the selected word, shown inside the drawer. */
-  referentSlot?: React.ReactNode;
   extraLayers?: { id: string; label: string }[];
   onLayerSelect?: (id: string) => void;
   onLayerDelete?: (id: string) => void;
@@ -423,7 +422,6 @@ export const AnalysisPanel = ({
   onGrammarCommit,
   onExtraAdd,
   onSelectionConfirm,
-  referentSlot,
   extraLayers = [],
   onLayerSelect,
   onLayerDelete,
@@ -616,7 +614,6 @@ export const AnalysisPanel = ({
           </div>
         </div>
 
-        {referentSlot && <div className="rounded-md border border-border p-2">{referentSlot}</div>}
         {/* LAYER 01 — 품사 (항상 활성, 완료 후에도 재선택 허용) */}
         {onGrammarCommit ? <div className="flex flex-wrap gap-2">
           {(['grammar', 'extra'] as const).map(menu => {

@@ -37,10 +37,10 @@ import {
 } from "@/data/sentences";
 import { loadSentenceByCode, stripKoreanFromEnglishSource } from "@/lib/sentenceSource";
 import { supabase } from "@/integrations/supabase/client";
-import { describeAnswer, isAnswerComplete, mapUnitsToWordIndex, referentCandidates, splitWords, type ReferentAnswer } from "@/lib/pronounReferents";
-import { deleteReferentAnswer, fetchReferents, fetchRequiredReferentIndices, saveReferentAnswer } from "@/lib/pronounReferentStore";
-import { WordReferentChoices } from "@/components/analyzer/WordReferentChoices";
-import { WordReferentPopover } from "@/components/analyzer/WordReferentPopover";
+import { mapPunctuationToUnits, missingPunctuation, isPunctuationAnswered, PUNCTUATION_NAMES, type PunctuationAnswer } from "@/lib/punctuationMarks";
+import { fetchPunctuationMarks, savePunctuationMark } from "@/lib/punctuationMarkStore";
+import { PunctuationChoices } from "@/components/analyzer/PunctuationChoices";
+import { WordReferentPopover } from "@/components/learning/WordReferentPopover";
 import {
   GWJ_ACADEMY_NAME,
   GWJ_SYNTAX_PRODUCT_NAME,
@@ -462,7 +462,8 @@ interface IndexProps {
   studentMode?: boolean;
   masterRegistrationMode?: boolean;
   /** 지시어 기록이 쓰는 원문. 주어지면 분석 단계에서 단어 근처 지시어 선택을 켠다. */
-  referentEnglish?: string;
+  /** 아직 성격을 고르지 않은 문장부호 개수 통지 (0이어야 해석 단계로 넘어간다). */
+  onPunctuationStatus?: (missing: number) => void;
   /** 분석 진행률(0~1) 변화 콜백 — 외부 게이트에서 사용. meta.hasMaster 로 라벨 결정 */
   onAnalysisProgress?: (
     rate: number,
@@ -521,7 +522,7 @@ const Index = ({
   hintWrongOwnerIds,
   studentMode = false,
   masterRegistrationMode = false,
-  referentEnglish,
+  onPunctuationStatus,
   onAnalysisProgress,
   hydrateUserId,
   compareMode = false,
@@ -945,92 +946,57 @@ const Index = ({
     return out;
   }, [sentence]);
 
-  const isPunct = (w: string) => /^[\.,;:!?"'()\[\]{}]+$/.test(w);
+  const isPunct = (w: string) => /^[\.,;:!?"'“”…—–()\[\]{}]+$/.test(w);
 
-  // ===== 단어 근처 지시어 선택 (pronoun_referents — 해석 제출·승인창과 같은 기록) =====
-  const referentEnglishClean = useMemo(() => (referentEnglish ? stripKoreanFromEnglishSource(referentEnglish) : ""), [referentEnglish]);
-  const unitWordIndex = useMemo(
-    () => (referentEnglishClean ? mapUnitsToWordIndex(wordUnits.map((u) => u.word), referentEnglishClean) : null),
-    [wordUnits, referentEnglishClean],
+  // ===== 문장부호 성격 (콤마·세미콜론·큰따옴표 — 분석 단계 필수 선택) =====
+  const punctuationEnabled = studentMode && !compareMode && !hydrateUserId;
+  const punctuation = useMemo(
+    () => mapPunctuationToUnits(
+      sentence.tokens.map((t) => t.text).join(""),
+      wordUnits.map((u) => ({ text: u.word, clickable: !u.tokenId && isPunct(u.word) })),
+    ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sentence, wordUnits],
   );
-  const referentWords = useMemo(() => splitWords(referentEnglishClean), [referentEnglishClean]);
-  const referentEnabled = studentMode && !compareMode && !hydrateUserId && !!unitWordIndex;
-  const [referentUid, setReferentUid] = useState<string | null>(null);
-  const [wordReferents, setWordReferents] = useState<ReferentAnswer[]>([]);
-  const [requiredReferentIdx, setRequiredReferentIdx] = useState<number[]>([]);
-  const [referentPopupUnit, setReferentPopupUnit] = useState<number | null>(null);
-  const [pendingWordReferentUnit, setPendingWordReferentUnit] = useState<number | null>(null);
+  const [punctAnswers, setPunctAnswers] = useState<PunctuationAnswer[]>([]);
+  const [punctPopupUnit, setPunctPopupUnit] = useState<number | null>(null);
   useEffect(() => {
-    setWordReferents([]);
-    setRequiredReferentIdx([]);
-    setReferentPopupUnit(null);
-    setPendingWordReferentUnit(null);
-    if (!referentEnabled) return;
+    setPunctAnswers([]);
+    setPunctPopupUnit(null);
+    if (!punctuationEnabled || punctuation.targets.length === 0) return;
     let alive = true;
     void (async () => {
-      const { data } = await supabase.auth.getUser();
-      const uid = data.user?.id;
-      if (!uid || !alive) return;
-      setReferentUid(uid);
-      const required = await fetchRequiredReferentIndices(sentence.id);
-      if (!alive) return;
-      setRequiredReferentIdx(required);
       try {
-        const rows = await fetchReferents(uid, sentence.id);
+        const { data } = await supabase.auth.getUser();
+        if (!data.user || !alive) return;
+        const rows = await fetchPunctuationMarks(data.user.id, sentence.id);
         // 불러오는 사이 이미 고른 답은 덮어쓰지 않는다.
-        if (alive) setWordReferents((prev) => [...rows.filter((r) => !prev.some((p) => p.wordIndex === r.wordIndex)), ...prev].sort((x, y) => x.wordIndex - y.wordIndex));
+        if (alive) setPunctAnswers((prev) => [...rows.filter((r) => !prev.some((p) => p.markIndex === r.markIndex)), ...prev]);
       } catch {
-        if (alive) toast({ variant: "destructive", title: "지시어를 불러오지 못했어요", description: "새로고침한 뒤 다시 확인해 주세요. 한글 해석 단계에서도 입력할 수 있습니다." });
+        if (alive) toast({ variant: "destructive", title: "문장부호 선택을 불러오지 못했어요", description: "밑줄 친 문장부호를 눌러 다시 골라 주세요." });
       }
     })();
     return () => { alive = false; };
-  }, [sentence.id, referentEnabled, reloadNonce]);
-  const referentCandidateSet = useMemo(
-    () => new Set(referentCandidates(referentEnglishClean, requiredReferentIdx).map((c) => c.index)),
-    [referentEnglishClean, requiredReferentIdx],
-  );
-  // 정답 등록(마스터) 때는 대명사 역할을 할 수 있는 단어에도 선택지를 열어, 원장이 지정하면 학생에게 필수가 된다.
-  const STAFF_REFERENT_WORDS = useMemo(() => new Set(["the", "such", "both", "each", "some", "others", "another", "all", "none"]), []);
-  const referentOfferedAt = (unitIdx: number): boolean => {
-    if (!referentEnabled || !unitWordIndex) return false;
-    const wi = unitWordIndex[unitIdx];
-    if (referentCandidateSet.has(wi) || wordReferents.some((a) => a.wordIndex === wi)) return true;
-    return masterRegistrationMode && STAFF_REFERENT_WORDS.has((referentWords[wi] ?? "").toLowerCase());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sentence.id, punctuationEnabled, reloadNonce]);
+  const punctMissingCount = punctuationEnabled ? missingPunctuation(punctuation.targets, punctAnswers).length : 0;
+  const onPunctuationStatusRef = useRef(onPunctuationStatus);
+  onPunctuationStatusRef.current = onPunctuationStatus;
+  useEffect(() => { onPunctuationStatusRef.current?.(punctMissingCount); }, [punctMissingCount, sentence.id]);
+  const savePunctAnswer = (a: PunctuationAnswer) => {
+    const before = punctAnswers;
+    const next = [...punctAnswers.filter((x) => x.markIndex !== a.markIndex), a];
+    setPunctAnswers(next);
+    // 이 자리의 부호를 다 골랐으면 선택지를 접어 문장을 가리지 않는다.
+    if (punctPopupUnit !== null && (punctuation.byUnit.get(punctPopupUnit) ?? []).every((t) => isPunctuationAnswered(t, next))) setPunctPopupUnit(null);
+    supabase.auth.getUser()
+      .then(({ data }) => { if (!data.user) throw new Error("로그인이 필요해요"); return savePunctuationMark(data.user.id, sentence.id, a); })
+      .then(() => toast({ title: "✒ 문장부호 저장됨", description: `${PUNCTUATION_NAMES[a.mark as keyof typeof PUNCTUATION_NAMES]} → ${a.kind}` }))
+      .catch(() => {
+        setPunctAnswers(before);
+        toast({ variant: "destructive", title: "문장부호 선택을 저장하지 못했어요", description: "네트워크 상태를 확인한 뒤 다시 골라 주세요." });
+      });
   };
-  /** 로그인 정보가 아직 도착하지 않았어도 고른 답을 버리지 않는다. */
-  const resolveReferentUid = async (): Promise<string> => {
-    if (referentUid) return referentUid;
-    const { data } = await supabase.auth.getUser();
-    if (!data.user) throw new Error("로그인이 필요해요");
-    setReferentUid(data.user.id);
-    return data.user.id;
-  };
-  const saveWordReferent = (a: ReferentAnswer) => {
-    setWordReferents((prev) => [...prev.filter((x) => x.wordIndex !== a.wordIndex), a].sort((x, y) => x.wordIndex - y.wordIndex));
-    // 고르면 선택지를 접어 문장을 가리지 않는다 (단어를 다시 누르면 고른 내용이 보인다).
-    if (!isMobile) setReferentPopupUnit(null);
-    resolveReferentUid()
-      .then((uid) => saveReferentAnswer(uid, sentence.id, a))
-      .then(() => toast({ title: "👉 지시어 저장됨", description: describeAnswer(a, referentWords) }))
-      .catch(() => toast({ variant: "destructive", title: "지시어를 저장하지 못했어요", description: "네트워크 상태를 확인한 뒤 다시 골라 주세요." }));
-  };
-  const clearWordReferent = (wordIndex: number) => {
-    setWordReferents((prev) => prev.filter((x) => x.wordIndex !== wordIndex));
-    resolveReferentUid()
-      .then((uid) => deleteReferentAnswer(uid, sentence.id, wordIndex))
-      .catch(() => toast({ variant: "destructive", title: "지시어를 지우지 못했어요", description: "네트워크 상태를 확인한 뒤 다시 시도해 주세요." }));
-  };
-  const referentMarkClass = (unitIdx: number): string => {
-    if (!referentEnabled || !unitWordIndex) return "";
-    const wi = unitWordIndex[unitIdx];
-    const answer = wordReferents.find((a) => a.wordIndex === wi);
-    if (isAnswerComplete(answer)) return "shadow-[inset_0_-2px_0_hsl(var(--primary)/0.55)]";
-    return referentCandidateSet.has(wi) ? "shadow-[inset_0_-3px_0_hsl(var(--destructive))]" : "";
-  };
-  const referentTotals = useMemo(() => {
-    const done = wordReferents.filter((a) => referentCandidateSet.has(a.wordIndex) && isAnswerComplete(a)).length;
-    return { total: referentCandidateSet.size, done };
-  }, [wordReferents, referentCandidateSet]);
 
   const [selectedWordIndices, setSelectedWordIndices] = useState<number[]>([]);
   const [completedSelectionMap, setCompletedSelectionMap] = useState<Record<string, number[]>>({});
@@ -1860,18 +1826,6 @@ const Index = ({
       return;
     }
 
-    // === [단어 근처 지시어] 문장에서 고르기 — 다음 클릭은 가리키는 단어 ===
-    if (pendingWordReferentUnit !== null) {
-      const src = unitWordIndex?.[pendingWordReferentUnit];
-      const tgt = unitWordIndex?.[idx];
-      if (src != null && tgt != null && src !== tgt) {
-        saveWordReferent({ wordIndex: src, word: referentWords[src], kind: "in_sentence", targetIndex: tgt });
-        if (isMobile) { setReferentPopupUnit(pendingWordReferentUnit); setDrawerOpen(true); }
-      }
-      setPendingWordReferentUnit(null);
-      return;
-    }
-
     // === [수식 / 지시어 대상 지정] 모드 — 다음 클릭은 target 캡처 ===
     if (pendingModifierSource || pendingReferentSource) {
       const tid = wordUnits[idx]?.tokenId;
@@ -1940,7 +1894,7 @@ const Index = ({
     // === 일반 모드 — 단일 토큰 선택으로 새 분석/다층 분석 진입 ===
     // 완료 owner 위에서도 owner 전체를 selection으로 잡지 않고 단일 토큰만 선택
     // → 기존 owner는 보존된 채 그 위에 새 layer 분석 가능
-    setReferentPopupUnit(referentOfferedAt(idx) ? idx : null);
+    setPunctPopupUnit(null);
     setDragStart(idx);
     setSelectedWordIndices([idx]);
     // 다층 분석 보장: 클릭한 단일 토큰이 이미 완료된 단일 owner(progressMap)면
@@ -1959,7 +1913,6 @@ const Index = ({
   const handleWordMouseEnter = (idx: number) => {
     if (dragStart === null) return;
     if (isPunct(wordUnits[idx].word)) return;
-    if (idx !== dragStart) setReferentPopupUnit(null);
     const lo = Math.min(dragStart, idx);
     const hi = Math.max(dragStart, idx);
     setSelectedWordIndices((prev) => {
@@ -2548,28 +2501,7 @@ const Index = ({
     if (answerInputMode) stagePatch(id, { pos: "기타" });
   };
 
-  const referentChoicesNode = (() => {
-    if (!referentEnabled || !unitWordIndex || referentPopupUnit === null) return null;
-    const unit = referentPopupUnit;
-    const wi = unitWordIndex[unit];
-    const answer = wordReferents.find((a) => a.wordIndex === wi);
-    return (
-      <WordReferentChoices
-        key={wi}
-        wordIndex={wi}
-        word={referentWords[wi] ?? wordUnits[unit]?.word ?? ""}
-        answer={answer}
-        targetWord={answer?.targetIndex != null ? referentWords[answer.targetIndex] : undefined}
-        required={referentCandidateSet.has(wi)}
-        onPickInSentence={() => { setPendingWordReferentUnit(unit); if (isMobile) setDrawerOpen(false); }}
-        onChange={saveWordReferent}
-        onClear={() => clearWordReferent(wi)}
-      />
-    );
-  })();
-
   const panelProps = {
-    referentSlot: isMobile ? referentChoicesNode : null,
     selectionId: selectedId ?? undefined,
     grammarId: progress.grammarId,
     onGrammarCommit: handleGrammarCommit,
@@ -3231,22 +3163,14 @@ const Index = ({
               </button>
             </div>
           )}
-          {referentEnabled && referentTotals.total > 0 && pendingWordReferentUnit === null && (
-            <p role="status" className={cn("mb-2 text-[11px] font-bold font-kr", referentTotals.done === referentTotals.total ? "text-primary" : "text-destructive")}>
-              👉 지시어 {referentTotals.done}/{referentTotals.total} — 밑줄 친 단어를 누르면 그 자리에서 지시어를 고를 수 있어요 (필수)
+          {punctuationEnabled && punctuation.targets.length > 0 && (
+            <p role="status" className={cn("mb-2 text-[11px] font-bold font-kr", punctMissingCount === 0 ? "text-primary" : "text-destructive")}>
+              ✒ 문장부호 {punctuation.targets.length - punctMissingCount}/{punctuation.targets.length} — 밑줄 친 문장부호를 누르면 그 자리에서 성격을 고를 수 있어요 (필수)
             </p>
           )}
-          {pendingWordReferentUnit !== null && (
-            <div className="mb-2 px-3 py-1.5 rounded-lg bg-muted border border-border text-[11px] font-bold font-kr text-foreground inline-flex items-center gap-2">
-              👉 ‘{wordUnits[pendingWordReferentUnit]?.word}’이(가) 가리키는 단어를 누르세요
-              <button type="button" onClick={() => { setPendingWordReferentUnit(null); if (isMobile) setDrawerOpen(true); }} className="text-[10px] underline underline-offset-2 font-semibold">
-                취소
-              </button>
-            </div>
-          )}
-          {!isMobile && referentChoicesNode && pendingWordReferentUnit === null && referentPopupUnit !== null && (
-            <WordReferentPopover key={referentPopupUnit} anchor={tokenRefs.current.get(referentPopupUnit) ?? null} onClose={() => setReferentPopupUnit(null)}>
-              {referentChoicesNode}
+          {punctuationEnabled && punctPopupUnit !== null && punctuation.byUnit.has(punctPopupUnit) && (
+            <WordReferentPopover key={punctPopupUnit} label="문장부호 성격 선택" anchor={tokenRefs.current.get(punctPopupUnit) ?? null} onClose={() => setPunctPopupUnit(null)}>
+              <PunctuationChoices targets={punctuation.byUnit.get(punctPopupUnit) ?? []} answers={punctAnswers} onChange={savePunctAnswer} />
             </WordReferentPopover>
           )}
           {pendingReferentSource && (
@@ -3298,6 +3222,29 @@ const Index = ({
               if (punct) {
                 const fillBg = showTeacherAnnotations && sharedWithPrev && sharedWithNext;
                 const masterFillBg = showMasterGuide && masterSharedWithPrev && masterSharedWithNext;
+                const marksHere = punctuationEnabled ? punctuation.byUnit.get(idx) : undefined;
+                if (marksHere) {
+                  const marksDone = marksHere.every((t) => isPunctuationAnswered(t, punctAnswers));
+                  return (
+                    <span
+                      key={idx}
+                      ref={setTokenRef(idx)}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`문장부호 ${word} ${marksDone ? "성격 선택됨" : "성격 고르기"}`}
+                      onClick={() => setPunctPopupUnit(idx)}
+                      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setPunctPopupUnit(idx); } }}
+                      className={cn(
+                        "text-base font-bold self-end leading-tight px-1.5 py-0.5 mx-0.5 rounded cursor-pointer hover:bg-accent",
+                        marksDone
+                          ? "text-primary shadow-[inset_0_-2px_0_hsl(var(--primary)/0.55)]"
+                          : "text-destructive shadow-[inset_0_-3px_0_hsl(var(--destructive))]",
+                      )}
+                    >
+                      {word}
+                    </span>
+                  );
+                }
                 return (
                   <span
                     key={idx}
@@ -3522,7 +3469,6 @@ const Index = ({
                       idiomMark && "py-0.5",
                       // 결함 #5: S/V 본문 단어 색 강조
                       wordTextColorClass,
-                      referentMarkClass(idx),
                       hintWrongOwnerIds && ownerId && hintWrongOwnerIds.has(ownerId) &&
                         "ring-2 ring-amber-500/60 ring-offset-1 rounded-md bg-amber-500/5",
                       isMasterGuideHere &&
@@ -3933,7 +3879,7 @@ const Index = ({
               </div>
               <button
                 type="button"
-                disabled={!canAdvanceToTranslation}
+                disabled={!canAdvanceToTranslation || punctMissingCount > 0}
                 onClick={() => setLearningStep("translation")}
                 className="px-4 py-1.5 rounded-md text-xs font-semibold bg-primary text-primary-foreground disabled:opacity-40 disabled:cursor-not-allowed font-kr"
               >

@@ -1,0 +1,23 @@
+import { Check } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { PUNCTUATION_KINDS, PUNCTUATION_NAMES, type PunctuationAnswer, type PunctuationTarget } from '@/lib/punctuationMarks';
+
+/** Nature choices for the punctuation mark(s) on one clicked unit, shown next to it in the analysis step. */
+export function PunctuationChoices({ targets, answers, onChange }: { targets: PunctuationTarget[]; answers: PunctuationAnswer[]; onChange: (answer: PunctuationAnswer) => void }) {
+  return <div className="space-y-3 font-kr">
+    {targets.map(t => {
+      const chosen = answers.find(a => a.markIndex === t.markIndex && a.mark === t.mark)?.kind;
+      return <div key={t.markIndex} className="space-y-1.5">
+        <div className="flex items-center gap-2">
+          <p className="text-sm font-bold text-foreground">{PUNCTUATION_NAMES[t.mark]} 성격</p>
+          <span className="text-[11px] text-muted-foreground">{t.after ? `‘${t.after}’ 뒤 · ` : ''}꼭 골라야 해요</span>
+          {chosen && <Check className="ml-auto h-4 w-4 text-primary" aria-label="문장부호 완료" />}
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {PUNCTUATION_KINDS[t.mark].map((kind, i) => <Button key={kind} size="sm" className="h-8" variant={chosen === kind ? 'default' : 'outline'} aria-pressed={chosen === kind}
+            onClick={() => onChange({ markIndex: t.markIndex, mark: t.mark, kind })}>{i + 1}) {kind}</Button>)}
+        </div>
+      </div>;
+    })}
+  </div>;
+}
