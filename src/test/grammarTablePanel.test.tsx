@@ -36,7 +36,7 @@ describe('단계별 어법 선택 저장', () => {
   });
 });
 describe('선택표 기타 버튼', () => {
-  it('명사·형용사·부사·동사 옆에 기타 버튼이 있고 클릭 시 별도 층을 추가한다', () => {
+  it('기타 분석 추가는 기존 품사를 바꾸지 않고 별도 층을 추가한다', () => {
     const onPosChange = vi.fn();
     const onExtraAdd = vi.fn();
     const noop = () => {};
@@ -45,6 +45,7 @@ describe('선택표 기타 버튼', () => {
         selectedWord="and"
         selectionId="w1"
         onExtraAdd={onExtraAdd}
+        onGrammarCommit={vi.fn()}
         answer={null}
         pos="명사"
         posStatus="correct"
@@ -75,9 +76,7 @@ describe('선택표 기타 버튼', () => {
         onVerbConfirm={noop}
       />,
     );
-    const buttons = ['명사', '형용사', '부사', '동사', '기타'].map((label) => screen.getByRole('button', { name: new RegExp(label) }));
-    expect(buttons).toHaveLength(5);
-    fireEvent.click(buttons[4]!);
+    fireEvent.click(screen.getByRole('button', { name: '기타 분석 추가' }));
     expect(onExtraAdd).toHaveBeenCalledTimes(1);
     expect(onPosChange).not.toHaveBeenCalled();
   });

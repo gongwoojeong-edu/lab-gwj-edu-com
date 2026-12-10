@@ -1,8 +1,9 @@
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
-import { Check, X, Lock, Trash2 } from "lucide-react";
+import { Check, X, Lock, Trash2, Table2, Layers } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GrammarTablePanel } from "./GrammarTablePanel";
+import { GrammarChart } from "./GrammarChart";
 import type { GrammarChoice } from "@/lib/grammarTable";
 import { createContext, useContext, useEffect, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -478,6 +479,7 @@ export const AnalysisPanel = ({
   const answerInputMode = useAnswerInputMode();
   const isMobile = useIsMobile();
   const hasSelection = !!selectedWord;
+  const [selectionMenu, setSelectionMenu] = useState<'grammar' | 'extra' | null>(null);
 
   // ALWAYS-ON 정책: selection 이 없어도 메뉴/지우개/관용구 카드는 항상 노출.
   // 원본 answer 의 pos 는 표시에 사용하지 않는다 (AI 추론 0%).
@@ -574,6 +576,14 @@ export const AnalysisPanel = ({
     return null;
   };
 
+  const renderChart = () => onGrammarCommit ? <>
+    <GrammarChart key={selectionId} progress={{ pos: currentPos, grammarId, ...(isNoun ? noun : isAdj ? adj : isAdv ? adv : {}) }}
+      onCommit={onGrammarCommit} onVerbSelect={() => onPosChange('동사')}
+      verbPanel={<VerbPanel verb={verb} onVerbToggleNumber={onVerbToggleNumber} onVerbToggleTense={onVerbToggleTense} onVerbToggleAspect={onVerbToggleAspect} onVerbToggleVoice={onVerbToggleVoice} onVerbToggleProVerb={onVerbToggleProVerb} onVerbConfirm={onVerbConfirm} />} />
+    {isNoun && <RelationSection variant="referent" isPending={referentSectionProps.isPendingReferent} hasTarget={referentSectionProps.hasReferentTarget} currentTargetLabel={referentSectionProps.currentReferentTargetLabel} onAssign={onAssignReferentTarget} onClear={onClearReferentTarget} onCancel={onCancelPendingReferent} />}
+    {(isAdj || isAdv) && <RelationSection variant="modifier" isPending={modifierSectionProps.isPendingModifier} hasTarget={modifierSectionProps.hasModifierTarget} currentTargetLabel={modifierSectionProps.currentModifierTargetLabel} onAssign={onAssignModifierTarget} onClear={onClearModifierTarget} onCancel={onCancelPendingModifier} />}
+  </> : null;
+
   return (
     <aside className="glass-panel rounded-xl px-3 py-1.5 max-h-[calc(100dvh-4rem)] overflow-y-auto pb-[env(safe-area-inset-bottom)]">
       {/* 정답 저장/취소 컨트롤은 화면 상단 헤더(정답 초기화 옆)로 이동됨 */}
@@ -599,7 +609,20 @@ export const AnalysisPanel = ({
         </div>
 
         {/* LAYER 01 — 품사 (항상 활성, 완료 후에도 재선택 허용) */}
-        <div className="flex items-center gap-1 flex-wrap">
+        {onGrammarCommit ? <div className="flex flex-wrap gap-2">
+          {(['grammar', 'extra'] as const).map(menu => {
+            const trigger = <Button variant="outline" disabled={!hasSelection} className="h-9 gap-2 text-xs" onClick={() => {
+              if (isMobile) setSelectionMenu(selectionMenu === menu ? null : menu);
+              if (menu === 'extra' && (!isEtc || etc.roleStatus === 'correct')) onExtraAdd?.();
+            }}>{menu === 'grammar' ? <Table2 className="h-4 w-4" /> : <Layers className="h-4 w-4" />}{menu === 'grammar' ? '어법테이블 선택' : '기타 분석 추가'}</Button>;
+            return isMobile ? <div key={menu}>{trigger}</div> : <Popover key={menu}>
+              <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+              <PopoverContent align="center" side="top" collisionPadding={12} className={cn('p-3 z-[60] max-h-[80dvh] overflow-y-auto', menu === 'grammar' ? 'w-[min(94vw,850px)]' : 'w-[min(92vw,380px)]')}>
+                {menu === 'grammar' ? renderChart() : isEtc ? renderSubPanel() : null}
+              </PopoverContent>
+            </Popover>;
+          })}
+        </div> : <div className="flex items-center gap-1 flex-wrap">
           {POS_LIST.map(({ key, circle, label }) => {
             const isSelected = pos === key;
             const isCorrect = isSelected && posCorrect;
@@ -652,10 +675,10 @@ export const AnalysisPanel = ({
 
             return <div key={key}>{trigger}</div>;
           })}
-        </div>
+        </div>}
       </div>
 
-      {isMobile && hasSelection && <div className="mt-3 border-t border-border pt-3">{renderSubPanel()}</div>}
+      {isMobile && hasSelection && (onGrammarCommit ? (selectionMenu || isEtc) && <div className="mt-3 border-t border-border pt-3">{selectionMenu === 'grammar' ? renderChart() : renderSubPanel()}</div> : <div className="mt-3 border-t border-border pt-3">{renderSubPanel()}</div>)}
       {extraLayers.length > 0 && <div className="flex flex-wrap gap-1 mt-2 border-t border-border pt-2">
         {extraLayers.map(layer => <div key={layer.id} className="inline-flex items-center gap-1">
           <Button variant={selectionId === layer.id ? "secondary" : "ghost"} size="sm" className="text-xs h-7" onClick={() => onLayerSelect?.(layer.id)}>{layer.label}</Button>

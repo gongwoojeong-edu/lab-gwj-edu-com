@@ -2861,10 +2861,10 @@ const Index = ({
       </AlertDialog>
 
       {/* Desktop: fixed top-right panel */}
-      {!analysisPanelHidden && (
+      {!isMobile && !analysisPanelHidden && (
         <div
           className={cn(
-            "hidden lg:flex flex-col fixed top-[64px] right-4 z-30",
+            "flex flex-col fixed top-[64px] right-4 z-30",
             "w-[min(30vw,420px)]",
             // 내용 높이만큼만 차지하고, 길어지면 스크롤. 빈 패널이 지문을 가리지 않도록 bottom 고정 제거.
             isAdmin ? "max-h-[calc(100vh-64px-5rem)]" : "max-h-[calc(100vh-64px-1rem)]",
@@ -2882,14 +2882,14 @@ const Index = ({
       )}
 
       {/* 데스크톱: 분석 패널이 숨겨진 경우 우측 하단 플로팅 복구 버튼 */}
-      {analysisPanelHidden && (
+      {!isMobile && analysisPanelHidden && (
         <Tooltip>
           <TooltipTrigger asChild>
             <button
               type="button"
               onClick={() => setAnalysisPanelHidden(false)}
               className={cn(
-                "hidden lg:flex fixed right-4 z-40 items-center gap-2 px-3 py-2 rounded-full bg-primary text-primary-foreground shadow-lg hover:bg-primary/90 transition-colors",
+                "flex fixed right-4 z-40 items-center gap-2 px-3 py-2 rounded-full bg-primary text-primary-foreground shadow-lg hover:bg-primary/90 transition-colors",
                 isAdmin ? "bottom-20" : "bottom-4",
               )}
               aria-label="분석 패널 열기"

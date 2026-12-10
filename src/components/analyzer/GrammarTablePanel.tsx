@@ -6,11 +6,12 @@ import { grammarEntries, grammarEntry, grammarVariants, grammarElementOptions, i
 
 interface Props {
   pos: GrammarPos;
+  initialId?: string;
   progress: FlatGrammarProgress;
   onCommit: (choice: GrammarChoice) => void;
 }
-export function GrammarTablePanel({ pos, progress, onCommit }: Props) {
-  const [id, setId] = useState<string | undefined>(() => inferGrammarId(progress));
+export function GrammarTablePanel({ pos, initialId, progress, onCommit }: Props) {
+  const [id, setId] = useState<string | undefined>(() => initialId ?? inferGrammarId(progress));
   const [variant, setVariant] = useState<string | undefined>(() => inferGrammarVariant(progress));
   const entry = id ? grammarEntry(id) : undefined;
   const variants = id ? grammarVariants(id) : [];
