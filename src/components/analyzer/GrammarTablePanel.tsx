@@ -13,12 +13,17 @@ interface Props {
   onCommit: (choice: GrammarChoice) => void;
 }
 const ELEMENT_NAME = ELEMENT_LABEL;
+const ELEMENT_SHORT: Partial<Record<MainElement, string>> = { '전치사의 o': '전치사 O', 'to V의 o': 'to V O', 'V-ing의 o': 'V-ing O' };
 /** Step 2: the S·V·O·C skeleton row, always visible so learners see the step even when it is automatic. */
 export function MainElementStep({ options, active, hint, onPick, children }: { options: MainElement[]; active?: string | null; hint?: string; onPick?: (el: SelectableElement) => void; children?: ReactNode }) {
-  return <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-    <p className="text-xs font-bold text-foreground">2) 문장성분 선택</p>
-    {(Object.keys(ELEMENT_NAME) as MainElement[]).map(el => <Button key={el} variant="outline" size="sm" disabled={!options.includes(el) && active !== el} aria-pressed={active === el} className={cn('h-7 px-2.5 text-xs', active === el && 'border-primary bg-primary/10 text-primary disabled:opacity-100')} onClick={() => { if (el !== 'V' && options.includes(el)) onPick?.(el); }}>{el.includes('의 o') ? el : `${el} ${ELEMENT_NAME[el]}`} </Button>)}
-    {children}
+  return <div className="min-w-0 w-full space-y-1">
+    <div className="flex min-w-0 items-center gap-1.5">
+      <p className="shrink-0 whitespace-nowrap text-xs font-bold text-foreground">2) 문장성분 선택</p>
+      <div role="group" aria-label="문장성분" tabIndex={0} className="flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-x-auto overscroll-x-contain py-1">
+        {(Object.keys(ELEMENT_NAME) as MainElement[]).map(el => <Button key={el} variant="outline" size="sm" title={`${el} · ${ELEMENT_NAME[el]}`} aria-label={el.includes('의 o') ? el : `${el} ${ELEMENT_NAME[el]}`} disabled={!options.includes(el) && active !== el} aria-pressed={active === el} className={cn('h-7 shrink-0 whitespace-nowrap px-2 text-xs', active === el && 'border-primary bg-primary/10 text-primary disabled:opacity-100')} onClick={() => { if (el !== 'V' && options.includes(el)) onPick?.(el); }}>{ELEMENT_SHORT[el] ?? el}</Button>)}
+        {children}
+      </div>
+    </div>
     {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
   </div>;
 }
@@ -50,7 +55,7 @@ export function GrammarTablePanel({ pos, initialId, chart, progress, onCommit }:
   const needsVariant = variants.length > 0 && !variant;
   const elementOptions = grammarElementOptions(entry);
   const isComplete = progress.grammarId === id || inferGrammarId(progress) === id && !!progress.role;
-  if (chart) return <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+  if (chart) return <div className="flex min-w-0 w-full flex-wrap items-center gap-x-3 gap-y-1">
     {variants.length > 0 && <div className="flex flex-wrap items-center gap-1.5">
       <span className="text-xs font-bold text-foreground">{entry.id} {entry.label} 형태</span>
       {variants.map(v => <Button key={v} variant={variant === v ? 'secondary' : 'outline'} size="sm" className="h-7 px-2.5 text-xs" aria-pressed={variant === v} onClick={() => { setVariant(v); if (entry.pos === '부사') commit(entry.id, undefined, v); }}>{v}</Button>)}

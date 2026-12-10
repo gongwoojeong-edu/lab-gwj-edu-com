@@ -70,7 +70,7 @@ export function GrammarChart({ progress, onCommit, onVerbSelect, verbPanel, extr
     {selected === 'verb' && <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><p className="text-xs font-bold text-foreground">동사 · 수 시제 태</p>{verbPanel}</div>}
     {extra}
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 w-full basis-full">
         {entry ? <GrammarTablePanel key={entry.id} chart pos={entry.pos} initialId={entry.id} progress={matches ? progress : { pos: entry.pos }} onCommit={onCommit} />
           : selected === 'verb' ? <MainElementStep options={[]} active="V" />
           : <MainElementStep options={[]} hint="먼저 위 표에서 칸을 고르세요." />}
