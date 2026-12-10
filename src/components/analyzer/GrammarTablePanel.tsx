@@ -1,16 +1,30 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ArrowLeft, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { grammarEntries, grammarEntry, grammarVariants, grammarElementOptions, inferGrammarId, inferGrammarVariant, makeGrammarChoice, type FlatGrammarProgress, type GrammarChoice, type GrammarPos } from '@/lib/grammarTable';
+import { grammarEntries, grammarEntry, grammarVariants, grammarElementOptions, inferGrammarId, inferGrammarVariant, makeGrammarChoice, type FlatGrammarProgress, type GrammarChoice, type GrammarPos, type MainElement } from '@/lib/grammarTable';
 
 interface Props {
   pos: GrammarPos;
   initialId?: string;
+  /** Rendered under the clickable chart: no back button, explicit step-2 element row. */
+  chart?: boolean;
   progress: FlatGrammarProgress;
   onCommit: (choice: GrammarChoice) => void;
 }
-export function GrammarTablePanel({ pos, initialId, progress, onCommit }: Props) {
+const ELEMENT_NAME = { S: '주어', V: '동사', O: '목적어', C: '보어' } as const;
+/** Step 2: the S·V·O·C skeleton row, always visible so learners see the step even when it is automatic. */
+export function MainElementStep({ options, active, hint, onPick, children }: { options: MainElement[]; active?: string | null; hint?: string; onPick?: (el: 'S' | 'O' | 'C') => void; children?: ReactNode }) {
+  return <div className="space-y-1.5">
+    <p className="text-sm font-bold text-foreground">2) 문장성분 선택 <span className="text-xs font-normal text-muted-foreground">뼈대 S · V · O · C</span></p>
+    <div className="flex flex-wrap items-center gap-1.5">
+      {(['S', 'V', 'O', 'C'] as const).map(el => <Button key={el} variant="outline" size="sm" disabled={!options.includes(el) && active !== el} aria-pressed={active === el} className={cn('h-8 px-3', active === el && 'border-primary bg-primary/10 text-primary disabled:opacity-100')} onClick={() => { if (el !== 'V' && options.includes(el)) onPick?.(el); }}>{el} {ELEMENT_NAME[el]}</Button>)}
+      {children}
+    </div>
+    {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+  </div>;
+}
+export function GrammarTablePanel({ pos, initialId, chart, progress, onCommit }: Props) {
   const [id, setId] = useState<string | undefined>(() => initialId ?? inferGrammarId(progress));
   const [variant, setVariant] = useState<string | undefined>(() => inferGrammarVariant(progress));
   const entry = id ? grammarEntry(id) : undefined;
@@ -38,6 +52,17 @@ export function GrammarTablePanel({ pos, initialId, progress, onCommit }: Props)
   const needsVariant = variants.length > 0 && !variant;
   const elementOptions = grammarElementOptions(entry);
   const isComplete = progress.grammarId === id || inferGrammarId(progress) === id && !!progress.role;
+  if (chart) return <div className="space-y-2">
+    {variants.length > 0 && <div className="flex flex-wrap items-center gap-1.5">
+      <span className="text-xs font-bold text-foreground">{entry.id} {entry.label} 형태</span>
+      {variants.map(v => <Button key={v} variant={variant === v ? 'secondary' : 'outline'} size="sm" className="h-8" aria-pressed={variant === v} onClick={() => { setVariant(v); if (entry.pos === '부사') commit(entry.id, undefined, v); }}>{v}</Button>)}
+    </div>}
+    <MainElementStep options={needsVariant ? [] : elementOptions} active={isComplete ? progress.element : undefined}
+      hint={needsVariant ? '먼저 형태를 고르세요.' : entry.id === '3' ? '보어 자리이므로 C로 자동 지정됩니다.' : elementOptions.length === 0 ? `${entry.pos === '부사' ? '부사' : '명사'} 수식어라 뼈대 성분이 아닙니다.` : undefined}
+      onPick={el => commit(entry.id, el, variant)}>
+      {!needsVariant && entry.pos === '형용사' && !['2', '3'].includes(entry.id) && <Button variant="outline" size="sm" className={cn('h-8', progress.element === 'M' && isComplete && 'border-primary bg-primary/10 text-primary')} aria-pressed={progress.element === 'M' && isComplete} onClick={() => commit(entry.id, undefined, variant)}>수식으로 완료</Button>}
+    </MainElementStep>
+  </div>;
   return <div className="space-y-3">
     <div className="flex items-center gap-2">
       <Button variant="ghost" size="icon" aria-label="어법테이블 위치 다시 선택" title="어법테이블 위치 다시 선택" onClick={() => { setId(undefined); setVariant(undefined); }}><ArrowLeft className="h-4 w-4" /></Button>

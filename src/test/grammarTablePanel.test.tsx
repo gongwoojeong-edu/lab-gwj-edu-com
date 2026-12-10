@@ -76,7 +76,7 @@ describe('선택표 기타 버튼', () => {
         onVerbConfirm={noop}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: '기타 분석 추가' }));
+    fireEvent.click(screen.getByRole('button', { name: '3) 기타 분석' }));
     expect(onExtraAdd).toHaveBeenCalledTimes(1);
     expect(onPosChange).not.toHaveBeenCalled();
   });

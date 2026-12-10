@@ -26,4 +26,17 @@ describe('전체 어법표 직접 선택', () => {
     fireEvent.click(screen.getByRole('button', { name: 'C 보어' }));
     expect(onCommit).toHaveBeenCalledExactlyOnceWith({ grammarId: '9', pos: '형용사', form: 'V-ing/PP', element: 'C', role: 'p.p.' });
   });
+  it('문장성분 단계는 항상 보이고, 수식어·동사에서는 고를 수 없다', () => {
+    const onCommit = vi.fn();
+    render(<GrammarChart progress={{}} onCommit={onCommit} onVerbSelect={vi.fn()} verbPanel={null} />);
+    expect(screen.getByText(/2\) 문장성분 선택/)).toBeTruthy();
+    for (const name of ['S 주어', 'V 동사', 'O 목적어', 'C 보어']) expect(screen.getByRole('button', { name })).toHaveProperty('disabled', true);
+    fireEvent.click(screen.getByRole('button', { name: '1 명사' }));
+    expect(screen.getByRole('button', { name: 'S 주어' })).toHaveProperty('disabled', false);
+    expect(screen.getByRole('button', { name: 'V 동사' })).toHaveProperty('disabled', true);
+    fireEvent.click(screen.getByRole('button', { name: '4 부사' }));
+    expect(screen.getByRole('button', { name: 'S 주어' })).toHaveProperty('disabled', true);
+    fireEvent.click(screen.getByRole('button', { name: '동사 선택' }));
+    expect(screen.getByRole('button', { name: 'V 동사' }).getAttribute('aria-pressed')).toBe('true');
+  });
 });
