@@ -706,7 +706,7 @@ const ownerIdToSpanRange = (ownerId: string): [number, number] | null => {
   const SEP = "::";
   if (!(ownerId.startsWith("span" + SEP) || ownerId.startsWith("__span__" + SEP))) return null;
   const parts = ownerId.split(SEP);
-  const range = parts[parts.length - 1];
+  const range = parts[2];
   const [s, e] = range.split("-").map((n) => parseInt(n, 10));
   if (!Number.isFinite(s) || !Number.isFinite(e)) return null;
   return [s, e];

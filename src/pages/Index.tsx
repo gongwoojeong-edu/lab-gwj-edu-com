@@ -1,3 +1,4 @@
+import { makeGrammarChoice, nextExtraOwnerId, type GrammarChoice } from "@/lib/grammarTable";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -146,6 +147,7 @@ import {
 } from "@/integrations/supabase/storage";
 
 type WordProgress = {
+  grammarId?: string;
   pos: POS | null;
   posStatus: StepStatus;
   noun: NounProgress;
@@ -216,6 +218,7 @@ const emptyProgress = (): WordProgress => ({
 
   const progressToCloudPatch = (wp: WordProgress): Record<string, unknown> => {
     const base: Record<string, unknown> = { pos: wp.pos };
+    if (wp.grammarId) base.grammarId = wp.grammarId;
     if (wp.pos === "명사") {
       if (wp.noun.form) base.form = wp.noun.form;
       if (wp.noun.element) base.element = wp.noun.element;
@@ -452,6 +455,7 @@ interface IndexProps {
    * - 마스터키가 있으면 owner 위치만 옅은 음영으로 힌트 (정답 내용은 숨김)
    */
   studentMode?: boolean;
+  masterRegistrationMode?: boolean;
   /** 분석 진행률(0~1) 변화 콜백 — 외부 게이트에서 사용. meta.hasMaster 로 라벨 결정 */
   onAnalysisProgress?: (
     rate: number,
@@ -509,6 +513,7 @@ const Index = ({
   onAnalysisDone,
   hintWrongOwnerIds,
   studentMode = false,
+  masterRegistrationMode = false,
   onAnalysisProgress,
   hydrateUserId,
   compareMode = false,
@@ -952,7 +957,7 @@ const Index = ({
   useEffect(() => {
     if (!customAnswers || Object.keys(customAnswers).length === 0) return;
     // 선생님/원장 학습 시 마스터 목록이 도착하기 전에 복원하면 정답이 잠깐 노출된다.
-    if (studentMode && !compareMode && ctxIsAdmin && !masterHydrated) return;
+    if (studentMode && !masterRegistrationMode && !compareMode && ctxIsAdmin && !masterHydrated) return;
 
     const hydratedProgress: Record<string, WordProgress> = {};
     const hydratedSel: Record<string, number[]> = {};
@@ -961,7 +966,7 @@ const Index = ({
       // 선생님/원장 계정이 직접 학습할 때는 본인 owner_progress = 마스터키(정답)이므로
       // 학습 모드에서 복원하면 정답이 그대로 노출된다 → 마스터 owner는 건너뛴다.
       // (일반 학생은 ctxIsAdmin=false 이므로 본인 분석이 그대로 복원된다.)
-      if (studentMode && !compareMode && ctxIsAdmin && masterOwnerIds.has(ownerId)) return;
+      if (studentMode && !masterRegistrationMode && !compareMode && ctxIsAdmin && masterOwnerIds.has(ownerId)) return;
       if (ownerId.startsWith(`${SPAN_PREFIX}${OWNER_KEY_SEPARATOR}`)) {
         const parts = ownerId.split(OWNER_KEY_SEPARATOR);
         if (parts[1] !== sentence.id) return;
@@ -998,6 +1003,7 @@ const Index = ({
       const pos = p.pos as POS | undefined;
       if (!pos) return;
       const wp = emptyProgress();
+      if (typeof p.grammarId === "string") wp.grammarId = p.grammarId;
       wp.pos = pos;
       wp.posStatus = "correct";
       if (pos === "명사") {
@@ -1046,7 +1052,7 @@ const Index = ({
       Object.keys(hydratedProgress).forEach((id) => finalizedOwnersRef.current.add(id));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [customAnswers, sentence.id, wordUnits, studentMode, compareMode, ctxIsAdmin, masterHydrated, masterOwnerIds]);
+  }, [customAnswers, sentence.id, wordUnits, studentMode, masterRegistrationMode, compareMode, ctxIsAdmin, masterHydrated, masterOwnerIds]);
 
   // === SVG overlay 좌표 측정용 refs ===
   const sentenceContainerRef = useRef<HTMLDivElement | null>(null);
@@ -1627,7 +1633,7 @@ const Index = ({
       });
     }
 
-    clearActiveSelection();
+    if (!options?.progressPatch?.grammarId && !tokenId.includes("::extra-")) clearActiveSelection();
   };
 
   // 선택된 인덱스들에서 분석 패널의 selectedId를 결정
@@ -1698,7 +1704,7 @@ const Index = ({
     if (pendingReferentSource === ownerId) setPendingReferentSource(null);
 
     // 관용구 잔상 제거 — owner의 단어 인덱스 범위와 겹치는 idiom을 모두 삭제
-    const ownerIndices = completedSelectionMap[ownerId];
+    const ownerIndices = ownerId.includes("::extra-") ? undefined : completedSelectionMap[ownerId];
     let removedIdioms: { indices: number[] }[] = [];
     if (ownerIndices && ownerIndices.length > 0) {
       const sentIdioms = idiomMap[sentence.id] ?? [];
@@ -2017,6 +2023,7 @@ const Index = ({
       updateProgress(selectedId, (prev) => ({
         ...prev,
         pos: p,
+        grammarId: undefined,
         posStatus: "correct",
         noun: emptyNoun(),
         adj: emptyAdj(),
@@ -2031,12 +2038,13 @@ const Index = ({
     updateProgress(selectedId, (prev) => ({
       ...prev,
       pos: p,
+      grammarId: undefined,
       posStatus: "correct",
-      noun: prev.noun,
-      adj: prev.adj,
-      adv: prev.adv,
-      etc: prev.etc,
-      verb: prev.verb,
+      noun: emptyNoun(),
+      adj: emptyAdj(),
+      adv: emptyAdv(),
+      etc: emptyEtc(),
+      verb: emptyVerb(),
       completed: false,
     }));
   };
@@ -2385,7 +2393,48 @@ const Index = ({
   };
   void _resetForNewSentence;
 
+  const handleGrammarCommit = (choice: GrammarChoice) => {
+    if (!selectedId) return;
+    const validated = makeGrammarChoice(choice.grammarId,
+      choice.element === "S" || choice.element === "O" || choice.element === "C" ? choice.element : undefined,
+      choice.grammarId === "10" ? choice.role.replace("분사구문 ", "") : choice.role);
+    if (!validated) return;
+    if (answerInputMode) stagePatch(selectedId, { ...choice, element: choice.element ?? null });
+    updateProgress(selectedId, prev => {
+      const next = { ...prev, grammarId: choice.grammarId, pos: choice.pos, posStatus: "correct" as const, completed: true };
+      if (choice.pos === "명사") next.noun = { ...emptyNoun(), form: choice.form as NounForm, element: choice.element ?? null, role: choice.role, formStatus: "correct", elementStatus: "correct", roleStatus: "correct" };
+      if (choice.pos === "형용사") next.adj = { ...emptyAdj(), form: choice.form as AdjForm, element: choice.element === "C" ? "C" : "M", role: choice.role, formStatus: "correct", elementStatus: "correct", roleStatus: "correct" };
+      if (choice.pos === "부사") next.adv = { ...emptyAdv(), form: choice.form as AdvForm, role: choice.role, formStatus: "correct", roleStatus: "correct" };
+      return next;
+    });
+  };
+  const selectAnalysisLayer = (id: string) => {
+    const indices = completedSelectionMap[id] ?? activeSelectionIndices;
+    setSelectedId(id);
+    setSelectedWordIndices(indices);
+    setDragStart(null);
+  };
+  const addExtraLayer = () => {
+    const id = nextExtraOwnerId(sentence.id, activeSelectionIndices, [...Object.keys(progressMap), ...Object.keys(customAnswers), ...Object.keys(pendingPatchMap)]);
+    if (!id) return;
+    setSelectedWordIndices([...activeSelectionIndices]);
+    setSelectedId(id);
+    setDragStart(null);
+    setProgressMap(prev => ({ ...prev, [id]: { ...emptyProgress(), pos: "기타", posStatus: "correct" } }));
+    if (answerInputMode) stagePatch(id, { pos: "기타" });
+  };
+
   const panelProps = {
+    selectionId: selectedId ?? undefined,
+    grammarId: progress.grammarId,
+    onGrammarCommit: handleGrammarCommit,
+    onExtraAdd: addExtraLayer,
+    extraLayers: Object.entries(completedSelectionMap)
+      .filter(([, indices]) => indices.length === activeSelectionIndices.length && indices.every(i => activeSelectionIndices.includes(i)))
+      .filter(([id]) => progressMap[id]?.completed)
+      .map(([id]) => ({ id, label: buildSubBadgeLabel(progressMap[id]) ?? "분석" })),
+    onLayerSelect: selectAnalysisLayer,
+    onLayerDelete: eraseOwner,
     selectedWord:
       activeSelectionIndices.length > 0
         ? activeSelectionIndices.map((index) => wordUnits[index]?.word).filter(Boolean).join(" ")
@@ -2411,6 +2460,11 @@ const Index = ({
     etc: progress.etc,
     onEtcKindChange: handleEtcKind,
     onEtcRoleChange: handleEtcRole,
+    onEtcCommit: (kind: EtcKind, role: string) => {
+      if (!selectedId) return;
+      if (answerInputMode) stagePatch(selectedId, { pos: "기타", kind, role });
+      updateProgress(selectedId, prev => ({ ...prev, pos: "기타", posStatus: "correct", etc: { kind, role, kindStatus: "correct", roleStatus: "correct" }, completed: true }));
+    },
     verb: progress.verb,
     onVerbToggleNumber: handleVerbNumber,
     onVerbToggleTense: handleVerbTense,
@@ -2503,6 +2557,7 @@ const Index = ({
   const completedOwnersByIndex = useMemo(() => {
     const m: Record<number, string[]> = {};
     Object.entries(completedSelectionMap).forEach(([ownerId, indices]) => {
+      if (!progressMap[ownerId]?.completed) return;
       indices.forEach((index) => {
         if (!m[index]) m[index] = [];
         m[index].push(ownerId);
@@ -2516,13 +2571,14 @@ const Index = ({
       );
     });
     return m;
-  }, [completedSelectionMap]);
+  }, [completedSelectionMap, progressMap]);
 
   // 가장 안쪽(좁은) owner — 부속 배지/한글 라벨용
   const innerOwnerByIndex = useMemo(() => {
     const m: Record<number, string | undefined> = {};
     Object.entries(completedOwnersByIndex).forEach(([k, owners]) => {
-      m[Number(k)] = owners[owners.length - 1];
+      const base = owners.filter(id => !id.includes("::extra-"));
+      m[Number(k)] = base[base.length - 1];
     });
     return m;
   }, [completedOwnersByIndex]);
@@ -2530,7 +2586,7 @@ const Index = ({
   const outerOwnerByIndex = useMemo(() => {
     const m: Record<number, string | undefined> = {};
     Object.entries(completedOwnersByIndex).forEach(([k, owners]) => {
-      m[Number(k)] = owners[0];
+      m[Number(k)] = owners.find(id => !id.includes("::extra-"));
     });
     return m;
   }, [completedOwnersByIndex]);
@@ -3277,7 +3333,7 @@ const Index = ({
                     isParallelHere && "parallel-box parallel-box-start parallel-box-end",
                     clauseUnderlineClass,
                   )}
-                  style={wordLayerBg ? { backgroundImage: wordLayerBg } : undefined}
+                  style={{ backgroundImage: wordLayerBg, marginTop: (ownersHere.filter(id => id.includes("::extra-")).length) * 16 }}
                 >
                   {bracketRole && outerIsFirstLocal && (
                     <span
@@ -3327,6 +3383,11 @@ const Index = ({
                         : undefined
                     }
                   >
+                    {showTeacherAnnotations && ownersHere.filter(id => id.includes("::extra-") && progressMap[id]?.completed && idx === findAnchorIdx(completedSelectionMap[id] ?? [], progressMap[id])).map(id => (
+                      <span key={id} className="sub-badge-row" style={{ top: `${-18 - (layerNumOf(id) - 1) * 16}px` }}>
+                        <Button variant="secondary" size="sm" className="h-4 px-1 text-[10px]" onMouseDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); selectAnalysisLayer(id); }}>{buildSubBadgeLabel(progressMap[id])}</Button>
+                      </span>
+                    ))}
                     {requiredIdxSet.has(idx) && (
                       <span
                         className="absolute -top-2.5 -right-1.5 text-[10px] leading-none text-red-500 pointer-events-none z-10"

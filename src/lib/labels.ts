@@ -1,3 +1,4 @@
+import { grammarEntry, inferGrammarId } from "@/lib/grammarTable";
 // ============================================================
 // labels.ts — 관리자가 분석 메뉴에서 클릭한 문자열만 가지고
 // 부배지(품사 라벨)와 SVOC 배지를 만드는 유틸.
@@ -14,6 +15,7 @@ import type {
 import type { POS, SentenceElement } from "@/data/sentences";
 
 export interface OwnerProgress {
+  grammarId?: string;
   pos: POS | null;
   noun: NounProgress;
   adj: AdjProgress;
@@ -29,6 +31,12 @@ export interface OwnerProgress {
  */
 export const buildSubBadgeLabel = (p: OwnerProgress | undefined | null): string | undefined => {
   if (!p || !p.pos) return undefined;
+  const details = p.pos === "명사" ? p.noun : p.pos === "형용사" ? p.adj : p.adv;
+  if (p.pos !== "동사" && p.pos !== "기타") {
+    const id = inferGrammarId({ pos: p.pos, grammarId: p.grammarId, ...details });
+    const entry = id ? grammarEntry(id) : undefined;
+    if (entry) return `${entry.id} ${entry.label}`;
+  }
 
   if (p.pos === "명사") {
     const { form, role, element } = p.noun;

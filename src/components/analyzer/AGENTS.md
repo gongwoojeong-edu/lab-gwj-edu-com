@@ -1,0 +1,4 @@
+# Analysis selection
+- Define numbered grammar choices and legacy aliases in `src/lib/grammarTable.ts`; the learner and master editor must commit each complete choice atomically so form and role cannot race.
+- Store independent extra annotations as `span::<sentence>::<range>::extra-N` owner rows; preserve the range at segment 2 so hydration, grading and workbook readers share the original scope.
+- Extra annotations must not replace base owners, change clause depth, or delete another owner's idioms; mobile selectors render inside the analysis drawer to avoid nested-popover dismissal.

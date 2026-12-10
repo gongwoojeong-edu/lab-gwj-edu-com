@@ -1727,6 +1727,7 @@ const SentenceLearn = () => {
                 <Index
                   embedMode
                   studentMode={true}
+                  masterRegistrationMode={masterMode}
                   embedSentenceId={sentence.id}
                   reloadNonce={hydrationReloadNonce}
                   onHydrationError={(info) => {

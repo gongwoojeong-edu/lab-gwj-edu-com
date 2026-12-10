@@ -1,5 +1,9 @@
+import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
-import { Check, X, Lock } from "lucide-react";
+import { Check, X, Lock, Plus, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { GrammarTablePanel } from "./GrammarTablePanel";
+import type { GrammarChoice } from "@/lib/grammarTable";
 import { createContext, useContext, useEffect, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
@@ -103,6 +107,13 @@ export interface VerbProgress {
 
 interface AnalysisPanelProps {
   selectedWord: string | null;
+  selectionId?: string;
+  grammarId?: string;
+  onGrammarCommit?: (choice: GrammarChoice) => void;
+  onExtraAdd?: () => void;
+  extraLayers?: { id: string; label: string }[];
+  onLayerSelect?: (id: string) => void;
+  onLayerDelete?: (id: string) => void;
   answer: WordAnswer | null;
 
   pos: POS | null;
@@ -133,6 +144,7 @@ interface AnalysisPanelProps {
   etc: EtcProgress;
   onEtcKindChange: (k: EtcKind) => void;
   onEtcRoleChange: (r: string) => void;
+  onEtcCommit?: (kind: EtcKind, role: string) => void;
 
   verb: VerbProgress;
   onVerbToggleNumber: (n: VerbNumber) => void;
@@ -189,7 +201,6 @@ const POS_LIST: { key: POS; circle: string; label: string }[] = [
   { key: "형용사", circle: "ⓐ", label: "형용사" },
   { key: "부사", circle: "ⓓ", label: "부사" },
   { key: "동사", circle: "ⓥ", label: "동사" },
-  { key: "기타", circle: "ⓔ", label: "기타" },
 ];
 
 // ============================================================
@@ -396,6 +407,13 @@ const StatusPill = ({ status }: { status: StepStatus }) => {
 
 export const AnalysisPanel = ({
   selectedWord,
+  selectionId,
+  grammarId,
+  onGrammarCommit,
+  onExtraAdd,
+  extraLayers = [],
+  onLayerSelect,
+  onLayerDelete,
   answer,
   pos,
   posStatus,
@@ -420,6 +438,7 @@ export const AnalysisPanel = ({
   etc,
   onEtcKindChange,
   onEtcRoleChange,
+  onEtcCommit,
   verb,
   onVerbToggleNumber,
   onVerbToggleTense,
@@ -452,6 +471,7 @@ export const AnalysisPanel = ({
   onDiscardAnswer,
 }: AnalysisPanelProps) => {
   const answerInputMode = useAnswerInputMode();
+  const isMobile = useIsMobile();
   const hasSelection = !!selectedWord;
 
   // ALWAYS-ON 정책: selection 이 없어도 메뉴/지우개/관용구 카드는 항상 노출.
@@ -485,19 +505,15 @@ export const AnalysisPanel = ({
   };
 
   const renderSubPanel = () => {
-    if (isNoun)
-      return (
-        <NounPanel
-          answer={(answer as NounAnswer | null) ?? undefined}
-          noun={noun}
-          onNounFormChange={onNounFormChange}
-          onNounElementChange={onNounElementChange}
-          onNounRoleChange={onNounRoleChange}
-          onNounElementRole={onNounElementRole}
-          onClauseDepthChange={onNounClauseDepthChange}
-          referent={referentSectionProps}
-        />
-      );
+    if ((isNoun || isAdj || isAdv) && onGrammarCommit) {
+      const details = isNoun ? noun : isAdj ? adj : adv;
+      return <>
+        <GrammarTablePanel key={`${selectionId}-${currentPos}`} pos={isNoun ? "명사" : isAdj ? "형용사" : "부사"}
+          progress={{ pos: currentPos, grammarId, ...details }} onCommit={onGrammarCommit} />
+        {isNoun && <RelationSection variant="referent" isPending={referentSectionProps.isPendingReferent} hasTarget={referentSectionProps.hasReferentTarget} currentTargetLabel={referentSectionProps.currentReferentTargetLabel} onAssign={onAssignReferentTarget} onClear={onClearReferentTarget} onCancel={onCancelPendingReferent} />}
+        {(isAdj || isAdv) && <RelationSection variant="modifier" isPending={modifierSectionProps.isPendingModifier} hasTarget={modifierSectionProps.hasModifierTarget} currentTargetLabel={modifierSectionProps.currentModifierTargetLabel} onAssign={onAssignModifierTarget} onClear={onClearModifierTarget} onCancel={onCancelPendingModifier} />}
+      </>;
+    }
     if (isVerb)
       return (
         <VerbPanel
@@ -541,6 +557,7 @@ export const AnalysisPanel = ({
           etc={etc}
           onEtcKindChange={onEtcKindChange}
           onEtcRoleChange={onEtcRoleChange}
+          onEtcCommit={onEtcCommit}
           idiomEnabled={!!idiomEnabled}
           idiomSurface={selectedWord ?? ""}
           idiomExistingMeaning={idiomExistingMeaning}
@@ -580,7 +597,7 @@ export const AnalysisPanel = ({
             const disabled = !hasSelection;
 
             const trigger = (
-              <button
+              <Button variant="outline"
                 type="button"
                 onClick={() => {
                   if (disabled) return;
@@ -598,10 +615,10 @@ export const AnalysisPanel = ({
               >
                 <span className="font-mono text-[13px] leading-none">{circle}</span>
                 <span>{label}</span>
-              </button>
+              </Button>
             );
 
-            if (hasSelection && isSelected && (isNoun || isVerb || isAdj || isAdv || isEtc)) {
+            if (!isMobile && hasSelection && isSelected && (isNoun || isVerb || isAdj || isAdv || isEtc)) {
               return (
                 <Popover key={key} defaultOpen>
                   <PopoverTrigger asChild>{trigger}</PopoverTrigger>
@@ -623,12 +640,20 @@ export const AnalysisPanel = ({
           })}
         </div>
 
+        {onExtraAdd && <Button variant="outline" size="sm" disabled={!hasSelection} onClick={onExtraAdd}><Plus className="h-3 w-3 mr-1" />기타 추가</Button>}
+        {isEtc && !isMobile && <Popover key={selectionId} defaultOpen><PopoverTrigger asChild><Button variant="secondary" size="sm">기타</Button></PopoverTrigger><PopoverContent side="bottom" className="w-[min(92vw,380px)] p-3 z-[60] max-h-[80dvh] overflow-y-auto">{renderSubPanel()}</PopoverContent></Popover>}
         <div className="ml-auto">
           <StatusPill status={posStatus} />
         </div>
       </div>
 
-      {/* 수식/지시어 UI는 NounPanel/AdjPanel 내부 Layer 3 하단으로 이동됨 */}
+      {isMobile && hasSelection && <div className="mt-3 border-t border-border pt-3">{renderSubPanel()}</div>}
+      {extraLayers.length > 0 && <div className="flex flex-wrap gap-1 mt-2 border-t border-border pt-2">
+        {extraLayers.map(layer => <div key={layer.id} className="inline-flex items-center gap-1">
+          <Button variant={selectionId === layer.id ? "secondary" : "ghost"} size="sm" className="text-xs h-7" onClick={() => onLayerSelect?.(layer.id)}>{layer.label}</Button>
+          {layer.id.includes("::extra-") && <Button variant="ghost" size="icon" className="h-7 w-7" title={`${layer.label} 삭제`} aria-label={`${layer.label} 삭제`} onClick={() => onLayerDelete?.(layer.id)}><Trash2 className="h-3 w-3" /></Button>}
+        </div>)}
+      </div>}
 
     </aside>
   );
@@ -1552,6 +1577,7 @@ interface EtcPanelProps {
   etc: EtcProgress;
   onEtcKindChange: (k: EtcKind) => void;
   onEtcRoleChange: (r: string) => void;
+  onEtcCommit?: (kind: EtcKind, role: string) => void;
   // 관용구 통합
   idiomEnabled: boolean;
   idiomSurface: string;
@@ -1566,6 +1592,7 @@ const EtcPanel = ({
   etc,
   onEtcKindChange,
   onEtcRoleChange,
+  onEtcCommit,
   idiomEnabled,
   idiomSurface,
   idiomExistingMeaning,
@@ -1579,6 +1606,7 @@ const EtcPanel = ({
 
   // 한 번 클릭으로 kind + role 동시 설정
   const handlePick = (kind: EtcKind, value: string) => {
+    if (onEtcCommit) { onEtcCommit(kind, value); return; }
     if (etc.kind !== kind) onEtcKindChange(kind);
     // kind change가 비동기일 수 있어, 다음 tick에 role 설정
     setTimeout(() => onEtcRoleChange(value), 0);

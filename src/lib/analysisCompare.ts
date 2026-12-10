@@ -1,3 +1,4 @@
+import { compareGrammarAnswers } from "@/lib/grammarTable";
 // ============================================================
 // analysisCompare.ts — 마스터키 vs 학생 답안 시각 비교용 헬퍼
 // 기존 analysisGrading.ts 의 detailsEqual 규칙을 재사용해
@@ -40,7 +41,7 @@ export const ownerIdToSurface = (
   const parts = ownerId.split(SEP);
   // span::{sentenceId}::{start}-{end}
   if (parts[0] === "span" || parts[0] === "__span__") {
-    const range = parts[parts.length - 1];
+    const range = parts[2];
     const [s, e] = range.split("-").map((n) => parseInt(n, 10));
     if (!Number.isFinite(s) || !Number.isFinite(e)) return ownerId;
     const slice = units.slice(s, e + 1).map((u) => u.word).filter(Boolean);
@@ -88,6 +89,10 @@ export interface CompareDiffResult {
 const norm = (v: unknown): string => (v === null || v === undefined ? "" : String(v));
 
 interface AnyProgress {
+  grammarId?: string;
+  form?: string | null;
+  element?: string | null;
+  role?: string | null;
   pos: string | null;
   noun?: { form?: string | null; element?: string | null; role?: string | null; subrole?: string | null };
   adj?: { form?: string | null; element?: string | null; role?: string | null };
@@ -103,6 +108,8 @@ interface AnyProgress {
 }
 
 const detailsEqual = (a: AnyProgress, b: AnyProgress): boolean => {
+  const tableMatch = compareGrammarAnswers(a, b);
+  if (tableMatch !== undefined) return tableMatch;
   if (norm(a.pos) !== norm(b.pos)) return false;
   switch (a.pos) {
     case "noun":

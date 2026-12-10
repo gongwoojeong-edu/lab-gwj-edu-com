@@ -1,3 +1,4 @@
+import { compareGrammarAnswers } from "@/lib/grammarTable";
 // ============================================================
 // analysisGrading.ts — 학생 owner_progress vs 원장(admin) 마스터키 비교
 // ============================================================
@@ -5,6 +6,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { getCurrentUserId } from "@/lib/authState";
 
 interface AnyProgress {
+  grammarId?: string;
+  form?: string | null;
+  element?: string | null;
+  role?: string | null;
   pos: string | null;
   /** 마스터키(정답 입력 모드)에서 선생님이 지정한 "필수 분석 지점" 플래그 */
   required?: boolean;
@@ -81,6 +86,8 @@ export const statusLabel = (
   ({ pass: "PASS", fail: "미통", hold: "보류", pending: "진행중" } as const)[s];
 
 const detailsEqual = (a: AnyProgress, b: AnyProgress): boolean => {
+  const tableMatch = compareGrammarAnswers(a, b);
+  if (tableMatch !== undefined) return tableMatch;
   if (norm(a.pos) !== norm(b.pos)) return false;
   switch (a.pos) {
     case "noun":
