@@ -3165,7 +3165,7 @@ const Index = ({
           )}
           {punctuationEnabled && punctuation.targets.length > 0 && (
             <p role="status" className={cn("mb-2 text-[11px] font-bold font-kr", punctMissingCount === 0 ? "text-primary" : "text-destructive")}>
-              ✒ 문장부호 {punctuation.targets.length - punctMissingCount}/{punctuation.targets.length} — 밑줄 친 문장부호를 누르면 그 자리에서 성격을 고를 수 있어요 (필수)
+              ★ 문장부호 {punctuation.targets.length - punctMissingCount}/{punctuation.targets.length}
             </p>
           )}
           {punctuationEnabled && punctPopupUnit !== null && punctuation.byUnit.has(punctPopupUnit) && (
@@ -3235,12 +3235,14 @@ const Index = ({
                       onClick={() => setPunctPopupUnit(idx)}
                       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setPunctPopupUnit(idx); } }}
                       className={cn(
-                        "text-base font-bold self-end leading-tight px-1.5 py-0.5 mx-0.5 rounded cursor-pointer hover:bg-accent",
-                        marksDone
-                          ? "text-primary shadow-[inset_0_-2px_0_hsl(var(--primary)/0.55)]"
-                          : "text-destructive shadow-[inset_0_-3px_0_hsl(var(--destructive))]",
+                        "relative text-base font-bold text-foreground self-end leading-tight px-1.5 py-0.5 mx-0.5 rounded cursor-pointer hover:bg-accent",
                       )}
                     >
+                      <span
+                        aria-hidden="true"
+                        title={marksDone ? "문장부호 성격 선택됨" : "필수 문장부호 성격 선택"}
+                        className={cn("absolute -top-3 left-1/2 -translate-x-1/2 text-[10px] leading-none pointer-events-none", marksDone ? "text-primary" : "text-destructive")}
+                      >★</span>
                       {word}
                     </span>
                   );
@@ -3501,7 +3503,7 @@ const Index = ({
                     ))}
                     {requiredIdxSet.has(idx) && (
                       <span
-                        className="absolute -top-2.5 -right-1.5 text-[10px] leading-none text-red-500 pointer-events-none z-10"
+                        className="absolute -top-3 left-1/2 -translate-x-1/2 text-[10px] leading-none text-destructive pointer-events-none z-10"
                         title="선생님 지정 필수 분석 지점"
                       >
                         ★

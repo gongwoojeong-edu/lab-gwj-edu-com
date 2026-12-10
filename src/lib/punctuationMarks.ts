@@ -6,7 +6,7 @@
 export type PunctMark = "," | ";" | '"';
 
 export const PUNCTUATION_KINDS: Record<PunctMark, readonly string[]> = {
-  ",": ["부사 콤마", "부연(삽입)", "동격", "병렬(나열)"],
+  ",": ["부사 콤마", "부연(삽입)", "동격", "병렬(나열)", "계속적용법"],
   ";": ["순접", "역접"],
   '"': ["인용", "강조", "비유"],
 };

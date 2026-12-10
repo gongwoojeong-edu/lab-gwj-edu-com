@@ -3,9 +3,15 @@ import { PUNCTUATION_KINDS, describePunctuation, mapPunctuationToUnits, missingP
 
 describe("문장부호 성격", () => {
   it("콤마·세미콜론·큰따옴표 선택지는 원장이 정한 그대로다", () => {
-    expect(PUNCTUATION_KINDS[","]).toEqual(["부사 콤마", "부연(삽입)", "동격", "병렬(나열)"]);
+    expect(PUNCTUATION_KINDS[","]).toEqual(["부사 콤마", "부연(삽입)", "동격", "병렬(나열)", "계속적용법"]);
     expect(PUNCTUATION_KINDS[";"]).toEqual(["순접", "역접"]);
     expect(PUNCTUATION_KINDS['"']).toEqual(["인용", "강조", "비유"]);
+  });
+  it("콤마의 계속적용법 선택은 필수 성격 선택을 완료한다", () => {
+    const targets = scanPunctuation("They visited the museum, where they learned.");
+    const answers = [{ markIndex: 0, mark: ",", kind: "계속적용법" }];
+    expect(missingPunctuation(targets, answers)).toEqual([]);
+    expect(describePunctuation(targets[0], answers)).toBe("콤마 (museum 뒤) → 계속적용법");
   });
   it("콤마·세미콜론·큰따옴표만 대상이고 따옴표 한 쌍은 한 번, 숫자 사이 콤마는 제외한다", () => {
     const t = scanPunctuation('He paid 1,000 won; however, she said, “No.” Why?');
