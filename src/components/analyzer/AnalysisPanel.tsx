@@ -303,21 +303,21 @@ const FORM_ONLY_ROLES: Partial<Record<NounForm, RoleOption[]>> = {
 const ADJ_ROLES_BY_FORM: Record<AdjForm, RoleOption[]> = {
   "형용사": ["형용사", "a주격보어", "a목적격보어", "a명사수식"],
   "to V": ["to 명사뒤수식"],
-  "V-ing/PP": [
-    { header: "ing", items: ["명사앞수식", "명사뒤수식", "주격보어", "목적격보어"] },
-    { header: "pp", items: ["명사앞수식", "명사뒤수식", "주격보어", "목적격보어"] },
-  ],
-  "접SV": [
-    {
-      header: "관대",
-      items: ["주격", "목적격", "소유격", "전+RP", "계속적"],
-    },
-    {
-      header: "관부",
-      items: ["where", "when", "why", "how", "that", "계속적"],
-    },
-  ],
+  // 어법테이블 ⑨: V-ing(~하는) / p.p.(~된)
+  "V-ing/PP": ["V-ing", "p.p."],
+  // 어법테이블 ⑫: 관계대명사 / 관계부사
+  "접SV": ["관계대명사", "관계부사"],
   "전N": ["형용사 전치사구"],
+};
+
+/** 어법테이블 간소화 이전에 저장된 세부역할을 현재 버튼 이름으로 읽는다(표시용). */
+export const currentAdjRoleName = (role: string | null | undefined): string | null => {
+  if (!role) return null;
+  if (role.startsWith("관대 ")) return "관계대명사";
+  if (role.startsWith("관부 ")) return "관계부사";
+  if (/^ing ?명사|^ing (주격|목적격)보어/.test(role)) return "V-ing";
+  if (/^pp ?명사|^pp (주격|목적격)보어/.test(role)) return "p.p.";
+  return role;
 };
 
 // 형용사: element 단계 스킵하는 form (전N은 자동 M, 접SV는 자동 M, to V는 자동 M)
@@ -937,7 +937,7 @@ const NounPanel = ({
                   buttons.push({ element: inferElement(opt), role: opt, display: opt });
                 }
               });
-              buttons.push({ element: "M", role: null, display: "수식어" });
+              // 어법테이블 ⑤⑧⑪: 주어·목적어·보어만 (수식어 버튼 없음)
             } else {
               ELEMENTS.forEach(({ key: elKey, label: elLabel }) => {
                 const common = COMMON_ROLES_BY_ELEMENT[elKey] ?? [];
@@ -1210,7 +1210,7 @@ const AdjPanel = ({
                     const sel =
                       adj.form === form &&
                       ((b.element != null && adj.element === b.element && adj.role === b.role) ||
-                        (b.element == null && adj.role === b.role));
+                        (b.element == null && currentAdjRoleName(adj.role) === b.role));
                     const ok = sel && done;
                     const ng = sel && (roleStatus === "wrong" || elementStatus === "wrong");
                     return (
