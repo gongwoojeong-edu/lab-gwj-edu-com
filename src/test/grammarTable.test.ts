@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { grammarEntries, makeGrammarChoice, inferGrammarId, compareGrammarAnswers, nextExtraOwnerId } from '@/lib/grammarTable';
+import { grammarEntries, makeGrammarChoice, inferGrammarId, compareGrammarAnswers, nextExtraOwnerId, grammarSelectedElement, grammarSummary } from '@/lib/grammarTable';
 
 describe('어법테이블 위치와 주요 문장성분', () => {
   it('명사는 1·5·8·11-1~11-5 순서만 사용한다', () => {
@@ -71,5 +71,25 @@ describe('기타 층의 문장 범위 호환', () => {
     const second = nextExtraOwnerId('S1',[2,3,4],first ? [first] : []);
     expect(first?.split('::')[2]).toBe('2-4');
     expect(second).toBe('span::S1::2-4::extra-2');
+  });
+});
+
+ describe('세부 문장성분 저장·복원·채점', () => {
+  it.each([
+    ['I.O', 'O', '간접목적어'], ['D.O', 'O', '직접목적어'],
+    ['S.C', 'C', '주격보어'], ['O.C', 'C', '목적격보어'],
+    ['전치사의 o', 'O', '전치사의o'], ['to V의 o', 'O', 'to V의o'], ['V-ing의 o', 'O', 'V-ing의o'],
+  ] as const)('%s는 정확한 역할을 보존해 복원한다', (selected, base, role) => {
+    const choice = makeGrammarChoice('1', selected);
+    expect(choice).toMatchObject({ element: base, role });
+    expect(grammarSelectedElement(choice ?? {})).toBe(selected);
+    expect(grammarSummary(choice ?? {})).toContain(selected);
+    expect(compareGrammarAnswers(choice ?? {}, choice ?? {})).toBe(true);
+    expect(compareGrammarAnswers(choice ?? {}, makeGrammarChoice('1', base) ?? {})).toBe(false);
+  });
+  it('간접·직접목적어와 주격·목적격보어를 구분한다', () => {
+    expect(compareGrammarAnswers(makeGrammarChoice('1', 'I.O') ?? {}, makeGrammarChoice('1', 'D.O') ?? {})).toBe(false);
+    expect(compareGrammarAnswers(makeGrammarChoice('3', 'S.C') ?? {}, makeGrammarChoice('3', 'O.C') ?? {})).toBe(false);
+    expect(makeGrammarChoice('3', 'S.C')).toMatchObject({ element: 'C', role: '형용사(주격보어)' });
   });
 });

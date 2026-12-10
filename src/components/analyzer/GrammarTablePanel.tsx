@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { ArrowLeft, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { grammarEntries, grammarEntry, grammarVariants, grammarElementOptions, inferGrammarId, inferGrammarVariant, makeGrammarChoice, type FlatGrammarProgress, type GrammarChoice, type GrammarPos, type MainElement } from '@/lib/grammarTable';
+import { grammarEntries, grammarEntry, grammarVariants, grammarElementOptions, inferGrammarId, inferGrammarVariant, makeGrammarChoice, type FlatGrammarProgress, type GrammarChoice, type GrammarPos, type MainElement, type SelectableElement, ELEMENT_LABEL, grammarSelectedElement } from '@/lib/grammarTable';
 
 interface Props {
   pos: GrammarPos;
@@ -12,12 +12,12 @@ interface Props {
   progress: FlatGrammarProgress;
   onCommit: (choice: GrammarChoice) => void;
 }
-const ELEMENT_NAME = { S: '주어', V: '동사', O: '목적어', C: '보어' } as const;
+const ELEMENT_NAME = ELEMENT_LABEL;
 /** Step 2: the S·V·O·C skeleton row, always visible so learners see the step even when it is automatic. */
-export function MainElementStep({ options, active, hint, onPick, children }: { options: MainElement[]; active?: string | null; hint?: string; onPick?: (el: 'S' | 'O' | 'C') => void; children?: ReactNode }) {
+export function MainElementStep({ options, active, hint, onPick, children }: { options: MainElement[]; active?: string | null; hint?: string; onPick?: (el: SelectableElement) => void; children?: ReactNode }) {
   return <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
     <p className="text-xs font-bold text-foreground">2) 문장성분 선택</p>
-    {(['S', 'V', 'O', 'C'] as const).map(el => <Button key={el} variant="outline" size="sm" disabled={!options.includes(el) && active !== el} aria-pressed={active === el} className={cn('h-7 px-2.5 text-xs', active === el && 'border-primary bg-primary/10 text-primary disabled:opacity-100')} onClick={() => { if (el !== 'V' && options.includes(el)) onPick?.(el); }}>{el} {ELEMENT_NAME[el]}</Button>)}
+    {(Object.keys(ELEMENT_NAME) as MainElement[]).map(el => <Button key={el} variant="outline" size="sm" disabled={!options.includes(el) && active !== el} aria-pressed={active === el} className={cn('h-7 px-2.5 text-xs', active === el && 'border-primary bg-primary/10 text-primary disabled:opacity-100')} onClick={() => { if (el !== 'V' && options.includes(el)) onPick?.(el); }}>{el.includes('의 o') ? el : `${el} ${ELEMENT_NAME[el]}`} </Button>)}
     {children}
     {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
   </div>;
@@ -27,7 +27,7 @@ export function GrammarTablePanel({ pos, initialId, chart, progress, onCommit }:
   const [variant, setVariant] = useState<string | undefined>(() => inferGrammarVariant(progress));
   const entry = id ? grammarEntry(id) : undefined;
   const variants = id ? grammarVariants(id) : [];
-  const commit = (nextId: string, element?: 'S' | 'O' | 'C', nextVariant?: string) => {
+  const commit = (nextId: string, element?: SelectableElement, nextVariant?: string) => {
     const choice = makeGrammarChoice(nextId, element, nextVariant);
     if (choice) onCommit(choice);
   };
@@ -55,8 +55,8 @@ export function GrammarTablePanel({ pos, initialId, chart, progress, onCommit }:
       <span className="text-xs font-bold text-foreground">{entry.id} {entry.label} 형태</span>
       {variants.map(v => <Button key={v} variant={variant === v ? 'secondary' : 'outline'} size="sm" className="h-7 px-2.5 text-xs" aria-pressed={variant === v} onClick={() => { setVariant(v); if (entry.pos === '부사') commit(entry.id, undefined, v); }}>{v}</Button>)}
     </div>}
-    <MainElementStep options={needsVariant ? [] : elementOptions} active={isComplete ? progress.element : undefined}
-      hint={needsVariant ? '먼저 형태를 고르세요.' : entry.id === '3' ? '보어 자리이므로 C로 자동 지정됩니다.' : elementOptions.length === 0 ? `${entry.pos === '부사' ? '부사' : '명사'} 수식어라 뼈대 성분이 아닙니다.` : undefined}
+    <MainElementStep options={needsVariant ? [] : elementOptions} active={isComplete ? grammarSelectedElement(progress) : undefined}
+      hint={needsVariant ? '먼저 형태를 고르세요.' : elementOptions.length === 0 ? `${entry.pos === '부사' ? '부사' : '명사'} 수식어라 뼈대 성분이 아닙니다.` : undefined}
       onPick={el => commit(entry.id, el, variant)}>
       {!needsVariant && entry.pos === '형용사' && !['2', '3'].includes(entry.id) && <Button variant="outline" size="sm" className={cn('h-7 px-2.5 text-xs', progress.element === 'M' && isComplete && 'border-primary bg-primary/10 text-primary')} aria-pressed={progress.element === 'M' && isComplete} onClick={() => commit(entry.id, undefined, variant)}>수식으로 완료</Button>}
     </MainElementStep>
@@ -73,7 +73,7 @@ export function GrammarTablePanel({ pos, initialId, chart, progress, onCommit }:
     {!needsVariant && elementOptions.length > 0 && <div className="space-y-2">
       <p className="text-xs font-bold text-muted-foreground">주요 문장성분</p>
       <div className="flex flex-wrap gap-2">
-        {elementOptions.map(el => <Button key={el} variant="outline" size="sm" aria-pressed={progress.element === el && isComplete} className={cn(progress.element === el && isComplete && 'border-primary text-primary')} onClick={() => commit(entry.id, el as 'S' | 'O' | 'C', variant)}>{el} {{ S: '주어', O: '목적어', C: '보어', V: '동사' }[el]}</Button>)}
+        {elementOptions.map(el => <Button key={el} variant="outline" size="sm" aria-pressed={grammarSelectedElement(progress) === el && isComplete} className={cn(grammarSelectedElement(progress) === el && isComplete && 'border-primary text-primary')} onClick={() => commit(entry.id, el as SelectableElement, variant)}>{el.includes('의 o') ? el : `${el} ${ELEMENT_NAME[el]}`}</Button>)}
         {entry.pos === '형용사' && !['2','3'].includes(entry.id) && <Button variant="outline" size="sm" aria-pressed={progress.element === 'M' && isComplete} onClick={() => commit(entry.id, undefined, variant)}>수식으로 완료</Button>}
       </div>
     </div>}

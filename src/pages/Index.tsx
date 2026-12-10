@@ -1,4 +1,4 @@
-import { makeGrammarChoice, nextExtraOwnerId, type GrammarChoice } from "@/lib/grammarTable";
+import { makeGrammarChoice, grammarSelectedElement, inferGrammarVariant, nextExtraOwnerId, type GrammarChoice } from "@/lib/grammarTable";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -2443,8 +2443,8 @@ const Index = ({
   const handleGrammarCommit = (choice: GrammarChoice) => {
     if (!selectedId) return;
     const validated = makeGrammarChoice(choice.grammarId,
-      choice.element === "S" || choice.element === "O" || choice.element === "C" ? choice.element : undefined,
-      choice.grammarId === "10" ? choice.role.replace("분사구문 ", "") : choice.role);
+      grammarSelectedElement(choice) === "V" ? undefined : grammarSelectedElement(choice) as Exclude<ReturnType<typeof grammarSelectedElement>, "V">,
+      inferGrammarVariant(choice));
     if (!validated) return;
     if (answerInputMode) stagePatch(selectedId, { ...choice, element: choice.element ?? null });
     updateProgress(selectedId, prev => {

@@ -128,3 +128,16 @@ describe('선택표 기타 버튼', () => {
     expect(onEtcCommit).toHaveBeenCalledExactlyOnceWith('비교', '비교급');
   });
 });
+
+describe('세부 성분 선택 전달', () => {
+  it.each([
+    ['I.O 간접목적어', '간접목적어'], ['D.O 직접목적어', '직접목적어'],
+    ['S.C 주격보어', '주격보어'], ['O.C 목적격보어', '목적격보어'],
+    ['전치사의 o', '전치사의o'], ['to V의 o', 'to V의o'], ['V-ing의 o', 'V-ing의o'],
+  ])('%s 선택은 구체적인 역할로 저장한다', (button, role) => {
+    const onCommit = vi.fn();
+    render(<GrammarTablePanel chart initialId="1" pos="명사" progress={{}} onCommit={onCommit} />);
+    fireEvent.click(screen.getByRole('button', { name: button }));
+    expect(onCommit).toHaveBeenCalledWith(expect.objectContaining({ grammarId: '1', role }));
+  });
+});

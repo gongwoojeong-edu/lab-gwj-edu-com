@@ -1,7 +1,18 @@
 import type { POS, NounForm, AdjForm, AdvForm } from '@/data/sentences';
 
 export type GrammarPos = Exclude<POS, '동사' | '기타'>;
-export type MainElement = 'S' | 'V' | 'O' | 'C';
+export const ELEMENT_LABEL = { S: '주어', V: '동사', O: '목적어', C: '보어', 'I.O': '간접목적어', 'D.O': '직접목적어', 'S.C': '주격보어', 'O.C': '목적격보어', '전치사의 o': '전치사의 목적어', 'to V의 o': 'to V의 목적어', 'V-ing의 o': 'V-ing의 목적어' } as const;
+export type MainElement = keyof typeof ELEMENT_LABEL;
+export type SelectableElement = Exclude<MainElement, 'V'>;
+const OBJECT_ELEMENTS: SelectableElement[] = ['I.O', 'D.O', '전치사의 o', 'to V의 o', 'V-ing의 o'];
+const COMPLEMENT_ELEMENTS: SelectableElement[] = ['C', 'S.C', 'O.C'];
+export function grammarSelectedElement(p: FlatGrammarProgress): MainElement | undefined {
+  const role = p.role ?? '';
+  for (const el of [...OBJECT_ELEMENTS, 'S.C', 'O.C'] as SelectableElement[]) {
+    if (role.includes(ELEMENT_LABEL[el]) || role.replace(/\s/g, '').includes(el.replace(/\s/g, ''))) return el;
+  }
+  return p.element && p.element in ELEMENT_LABEL ? p.element as MainElement : undefined;
+}
 export interface GrammarEntry {
   id: string;
   label: string;
@@ -53,26 +64,28 @@ export const GRAMMAR_TABLE: readonly GrammarEntry[] = [
 export const grammarEntries = (pos: GrammarPos) => GRAMMAR_TABLE.filter(e => e.pos === pos);
 export const grammarEntry = (id: string) => GRAMMAR_TABLE.find(e => e.id === id);
 export const grammarElementOptions = (entry: GrammarEntry): MainElement[] =>
-  entry.pos === '명사' ? ['S', 'O', 'C'] : entry.pos === '형용사' && entry.id !== '2' ? ['C'] : [];
+  entry.pos === '명사' ? ['S', 'O', 'I.O', 'D.O', ...COMPLEMENT_ELEMENTS, '전치사의 o', 'to V의 o', 'V-ing의 o'] : entry.pos === '형용사' && entry.id !== '2' ? [...COMPLEMENT_ELEMENTS] : [];
 export const grammarVariants = (id: string): string[] =>
   id === '9' ? ['V-ing', 'p.p.'] : id === '10' ? ['V-ing', 'p.p.'] :
   id === '7' ? ['목적', '감정의원인', '판단의근거', '결과'] : [];
-const ELEMENT_LABEL = { S: '주어', O: '목적어', C: '보어' } as const;
-export function makeGrammarChoice(id: string, element?: 'S' | 'O' | 'C', variant?: string): GrammarChoice | null {
+export function makeGrammarChoice(id: string, element?: SelectableElement, variant?: string): GrammarChoice | null {
   const entry = grammarEntry(id);
   if (!entry) return null;
   if (entry.pos === '명사' && (!element || !grammarElementOptions(entry).includes(element))) return null;
-  if (entry.pos !== '명사' && element && element !== 'C') return null;
+  if (element && !grammarElementOptions(entry).includes(element)) return null;
   if ((entry.pos === '부사' || id === '2') && element) return null;
   const variants = grammarVariants(id);
   if (variants.length && (!variant || !variants.includes(variant))) return null;
-  const el = entry.pos === '명사' ? element : id === '3' ? 'C' : entry.pos === '형용사' ? element ?? 'M' : undefined;
+  const baseElement = element === 'S' ? 'S' : element && COMPLEMENT_ELEMENTS.includes(element) ? 'C' : element ? 'O' : undefined;
+  const el = entry.pos === '명사' ? baseElement : id === '3' ? 'C' : entry.pos === '형용사' ? baseElement ?? 'M' : undefined;
   let role = entry.role ?? variant ?? entry.label;
   if (entry.pos === '명사' && element) {
     const stem = id === '1' ? '' : id === '5' ? 'toV' : id === '8' ? '동명사' : entry.role;
     role = stem ? `${stem}(${ELEMENT_LABEL[element]})` : ELEMENT_LABEL[element];
   }
   if (id === '3') role = '형용사';
+  if (element === 'S.C' || element === 'O.C') role = entry.pos === '명사' ? role : `${role}(${ELEMENT_LABEL[element]})`;
+  if (element && ['전치사의 o', 'to V의 o', 'V-ing의 o'].includes(element)) role = element.replace('의 o', '의o');
   if (id === '10') role = `분사구문 ${variant}`;
   return { grammarId: id, pos: entry.pos, form: entry.form, element: el, role };
 }
@@ -109,6 +122,8 @@ export function inferGrammarVariant(p: FlatGrammarProgress): string | undefined 
 }
 export function sameGrammarSelection(a: FlatGrammarProgress, b: FlatGrammarProgress): boolean {
   if (a.pos !== b.pos || inferGrammarId(a) !== inferGrammarId(b)) return false;
+  const detailed = (p: FlatGrammarProgress) => !!p.grammarId && !['S', 'O', 'C', 'V', undefined].includes(grammarSelectedElement(p));
+  if ((detailed(a) || detailed(b)) && grammarSelectedElement(a) !== grammarSelectedElement(b)) return false;
   // Non-skeleton objects remain distinct from the new main O.
   if ([a, b].some(p => /전치사의o|to V의o|V-ing의o|의미상주어/.test(p.role ?? ''))) return a.role === b.role && a.element === b.element;
   if ((a.element ?? '') !== (b.element ?? '')) return false;
@@ -157,6 +172,7 @@ export function grammarSummary(p: FlatGrammarProgress): string | undefined {
   const entry = id ? grammarEntry(id) : undefined;
   if (!entry || !(p.grammarId === id || p.role)) return undefined;
   const variant = inferGrammarVariant(p);
-  const el = p.element && p.element in ELEMENT_LABEL ? `${p.element} ${ELEMENT_LABEL[p.element as 'S' | 'O' | 'C']}` : '수식어';
+  const selected = grammarSelectedElement(p);
+  const el = selected ? (selected.includes('의 o') ? selected : `${selected} ${ELEMENT_LABEL[selected]}`) : '수식어';
   return [`${entry.id} ${entry.label}`, variant, el].filter(Boolean).join(' · ');
 }
