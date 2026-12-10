@@ -62,6 +62,9 @@ p.class-review-original {
     --element-m-bg: 260 10% 95%;
 
     /* Idiom / Phrase layer — soft green, SVOC와 시각적으로 충돌하지 않도록 채도 낮춤 */
+    /* 지금 분석 중인 단어 — 분석 완료(보라)와 구분되는 노랑 */
+    --selecting: 45 100% 62%;
+    --selecting-border: 32 95% 44%;
     --idiom-bg: 145 50% 90%;
     --idiom-border: 145 55% 55%;
     --idiom-fg: 145 60% 25%;
@@ -131,6 +134,8 @@ p.class-review-original {
     --input: 260 20% 20%;
     --ring: 280 70% 65%;
 
+    --selecting: 42 90% 38%;
+    --selecting-border: 45 100% 62%;
     --idiom-bg: 145 35% 22%;
     --idiom-border: 145 40% 38%;
     --idiom-fg: 145 50% 80%;

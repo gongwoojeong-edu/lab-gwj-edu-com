@@ -3600,7 +3600,8 @@ const Index = ({
                         isCompleted && !isSelected && isClauseSelection &&
                           "text-foreground/80",
                         // 선택된 인덱스 하이라이트
-                        isSelected && "bg-primary/25",
+                        // 지금 분석 중인 단어 — 분석 완료(보라)와 헷갈리지 않게 노랑 + 굵은 밑줄
+                        isSelected && "bg-selecting border-b-2 border-selecting-border font-bold",
                       )}
                     >
                       {word}
@@ -3684,7 +3685,7 @@ const Index = ({
                   key={`sp-${idx}`}
                   className={cn(
                     "inline-flex items-end self-end leading-none",
-                    spacerSelectedBridge && "bg-primary/25",
+                    spacerSelectedBridge && "bg-selecting border-b-2 border-selecting-border",
                     spacerCompletedBridge && "bg-primary/[0.07] border-b border-primary/20",
                     masterSpacerBridge && "bg-primary/[0.05] border-b border-primary/15",
                     clauseSpacerUnderline,
