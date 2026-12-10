@@ -978,7 +978,7 @@ const Index = ({
     })();
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sentence.id, punctuationEnabled, reloadNonce]);
+  }, [sentence.id, punctuationEnabled, punctuation.targets.length, reloadNonce]);
   const punctMissingCount = punctuationEnabled ? missingPunctuation(punctuation.targets, punctAnswers).length : 0;
   const onPunctuationStatusRef = useRef(onPunctuationStatus);
   onPunctuationStatusRef.current = onPunctuationStatus;
