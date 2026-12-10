@@ -3,20 +3,22 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import {
-  NON_PRONOUN_TYPES, isAnswerComplete, pronounCandidates, splitWords, type ReferentAnswer,
+  NON_PRONOUN_TYPES, isAnswerComplete, referentCandidates, splitWords, type ReferentAnswer,
 } from "@/lib/pronounReferents";
 
 interface Props {
   english: string;
   answers: ReferentAnswer[];
   onChange: (next: ReferentAnswer[]) => void;
+  /** 원장이 지시어를 등록한 단어 위치 (대명사 역할의 the 등) */
+  required?: number[];
 }
 
 /** 해석칸 아래: 대명사마다 지시어(문장 안 / 문장 밖 영어 / 대명사 아님) 필수 입력 */
-export const PronounReferentInput = ({ english, answers, onChange }: Props) => {
+export const PronounReferentInput = ({ english, answers, onChange, required }: Props) => {
   const words = useMemo(() => english.trim().split(/\s+/).filter(Boolean), [english]);
   const clean = useMemo(() => splitWords(english), [english]);
-  const cands = useMemo(() => pronounCandidates(english), [english]);
+  const cands = useMemo(() => referentCandidates(english, required), [english, required]);
   const [picking, setPicking] = useState<number | null>(null);
   useEffect(() => setPicking(null), [english]);
   if (cands.length === 0) return null;

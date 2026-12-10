@@ -48,10 +48,43 @@ export function isAnswerComplete(a: ReferentAnswer | undefined): boolean {
   return !!a.nonPronounType && (NON_PRONOUN_TYPES as readonly string[]).includes(a.nonPronounType);
 }
 
-/** 처리하지 않은 대명사 후보 (비어 있으면 제출 가능) */
-export function missingReferents(english: string, answers: ReferentAnswer[]): { index: number; word: string }[] {
+/**
+ * 지시어를 꼭 골라야 하는 단어: 대명사 + 원장이 정답에서 지시어를 등록한 단어(대명사 역할의 the 등).
+ * `required`는 원장 정답의 단어 위치만 담는다(정답 내용 없음).
+ */
+export function referentCandidates(english: string, required: number[] = []): { index: number; word: string }[] {
+  const words = splitWords(english);
+  const out = new Map(pronounCandidates(english).map((c) => [c.index, c]));
+  for (const index of required) {
+    if (Number.isInteger(index) && words[index] && !out.has(index)) out.set(index, { index, word: words[index] });
+  }
+  return [...out.values()].sort((a, b) => a.index - b.index);
+}
+
+/** 처리하지 않은 지시어 후보 (비어 있으면 제출 가능) */
+export function missingReferents(english: string, answers: ReferentAnswer[], required: number[] = []): { index: number; word: string }[] {
   const byIdx = new Map(answers.map((a) => [a.wordIndex, a]));
-  return pronounCandidates(english).filter((c) => !isAnswerComplete(byIdx.get(c.index)));
+  return referentCandidates(english, required).filter((c) => !isAnswerComplete(byIdx.get(c.index)));
+}
+
+/**
+ * 분석 화면의 단어 조각(문장부호가 따로 떨어진 단위) → 지시어 기록이 쓰는 띄어쓰기 기준 단어 위치.
+ * 두 원문이 글자 단위로 맞지 않으면 null — 잘못된 단어에 지시어가 붙지 않도록 기능을 끈다.
+ */
+export function mapUnitsToWordIndex(units: string[], english: string): number[] | null {
+  const words = english.trim().split(/\s+/).filter(Boolean);
+  const out: number[] = [];
+  let wi = 0;
+  let consumed = "";
+  for (const unit of units) {
+    if (wi >= words.length) return null;
+    const next = consumed + unit.replace(/\s+/g, "");
+    if (!words[wi].startsWith(next)) return null;
+    out.push(wi);
+    consumed = next;
+    if (consumed === words[wi]) { wi++; consumed = ""; }
+  }
+  return wi === words.length && consumed === "" ? out : null;
 }
 
 /** 승인 전 검토: 조회 성공 후 모든 항목을 선생님이 확인해야 한다. */

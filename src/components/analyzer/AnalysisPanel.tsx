@@ -115,6 +115,8 @@ interface AnalysisPanelProps {
   onExtraAdd?: () => void;
   /** Called when the learner presses 확인 on the grammar chart. */
   onSelectionConfirm?: () => void;
+  /** Mobile only: referent choices for the selected word, shown inside the drawer. */
+  referentSlot?: React.ReactNode;
   extraLayers?: { id: string; label: string }[];
   onLayerSelect?: (id: string) => void;
   onLayerDelete?: (id: string) => void;
@@ -421,6 +423,7 @@ export const AnalysisPanel = ({
   onGrammarCommit,
   onExtraAdd,
   onSelectionConfirm,
+  referentSlot,
   extraLayers = [],
   onLayerSelect,
   onLayerDelete,
@@ -586,7 +589,6 @@ export const AnalysisPanel = ({
       onCommit={onGrammarCommit} onVerbSelect={() => onPosChange('동사')} onConfirm={() => { setSelectionMenu(null); onSelectionConfirm?.(); }}
       verbPanel={<VerbPanel compact verb={verb} onVerbToggleNumber={onVerbToggleNumber} onVerbToggleTense={onVerbToggleTense} onVerbToggleAspect={onVerbToggleAspect} onVerbToggleVoice={onVerbToggleVoice} onVerbToggleProVerb={onVerbToggleProVerb} onVerbConfirm={onVerbConfirm} />}
       extra={<>
-    {isNoun && <RelationSection variant="referent" isPending={referentSectionProps.isPendingReferent} hasTarget={referentSectionProps.hasReferentTarget} currentTargetLabel={referentSectionProps.currentReferentTargetLabel} onAssign={onAssignReferentTarget} onClear={onClearReferentTarget} onCancel={onCancelPendingReferent} />}
     {(isAdj || isAdv) && <RelationSection variant="modifier" isPending={modifierSectionProps.isPendingModifier} hasTarget={modifierSectionProps.hasModifierTarget} currentTargetLabel={modifierSectionProps.currentModifierTargetLabel} onAssign={onAssignModifierTarget} onClear={onClearModifierTarget} onCancel={onCancelPendingModifier} />}
       </>} /> : null;
 
@@ -614,6 +616,7 @@ export const AnalysisPanel = ({
           </div>
         </div>
 
+        {referentSlot && <div className="rounded-md border border-border p-2">{referentSlot}</div>}
         {/* LAYER 01 — 품사 (항상 활성, 완료 후에도 재선택 허용) */}
         {onGrammarCommit ? <div className="flex flex-wrap gap-2">
           {(['grammar', 'extra'] as const).map(menu => {
@@ -629,7 +632,7 @@ export const AnalysisPanel = ({
             </Popover>;
           })}
           {hasSelection && <p role="status" className={cn('basis-full text-xs font-kr', chartSummary ? 'font-bold text-primary' : 'text-muted-foreground')}>
-            {chartSummary ? `✓ 선택됨: ${chartSummary}${isNoun && referentSectionProps.hasReferentTarget ? ` · 지시어 ${referentSectionProps.currentReferentTargetLabel ?? ''}` : ''}` : '아직 선택 전입니다. 어법테이블에서 골라 주세요.'}
+            {chartSummary ? `✓ 선택됨: ${chartSummary}` : '아직 선택 전입니다. 어법테이블에서 골라 주세요.'}
           </p>}
         </div> : <div className="flex items-center gap-1 flex-wrap">
           {POS_LIST.map(({ key, circle, label }) => {

@@ -8,8 +8,8 @@ import { toast } from "@/hooks/use-toast";
 import { stripKoreanFromEnglishSource } from "@/lib/sentenceSource";
 import { UnknownWordActivity } from "@/components/learning/UnknownWordActivity";
 import { PronounReferentInput } from "@/components/learning/PronounReferentInput";
-import { missingReferents, shouldBlockForWrongReferents, type ReferentAnswer } from "@/lib/pronounReferents";
-import { fetchReferents, precheckReferents, saveReferents } from "@/lib/pronounReferentStore";
+import { describeAnswer, missingReferents, shouldBlockForWrongReferents, splitWords, type ReferentAnswer } from "@/lib/pronounReferents";
+import { fetchReferents, fetchRequiredReferentIndices, precheckReferents, saveReferents } from "@/lib/pronounReferentStore";
 import { supabase } from "@/integrations/supabase/client";
 
 interface Props {
@@ -35,7 +35,10 @@ export const TranslationStep = ({ sentenceId, englishSentence, onSubmitted, redo
   const [saving, setSaving] = useState(false);
   const safeEnglishSentence = stripKoreanFromEnglishSource(englishSentence);
   const [referents, setReferents] = useState<ReferentAnswer[]>([]);
-  const missing = missingReferents(safeEnglishSentence, referents);
+  // 지시어는 분석 단계에서 고른다. 여기서는 빠진 항목이 있을 때(분석을 건너뛴 과제 등)만 입력칸을 연다.
+  const [requiredRefs, setRequiredRefs] = useState<number[]>([]);
+  const [needReferentInput, setNeedReferentInput] = useState(false);
+  const missing = missingReferents(safeEnglishSentence, referents, requiredRefs);
   const [wrongRefs, setWrongRefs] = useState<number[]>([]);
   const [refRetries, setRefRetries] = useState(0);
 
@@ -50,20 +53,31 @@ export const TranslationStep = ({ sentenceId, englishSentence, onSubmitted, redo
     setReferents([]);
     setWrongRefs([]);
     setRefRetries(0);
-    if (!redoMode) {
-      setLoading(false);
-      return;
-    }
+    setRequiredRefs([]);
+    setNeedReferentInput(false);
     let alive = true;
-    // 이전 제출본 조회가 늦거나 실패해도 학생이 새 답안을 입력하는 작업은 막지 않는다.
-    setLoading(false);
-    supabase.auth.getUser().then(({ data }) => {
+    // 분석 단계에서 고른 지시어를 불러온다. 빠진 것이 있거나 불러오지 못하면 여기서 입력하게 한다.
+    supabase.auth.getUser().then(async ({ data }) => {
       const uid = data.user?.id;
       if (!uid) return;
-      fetchReferents(uid, sentenceId)
-        .then((rows) => { if (alive) setReferents((cur) => (cur.length ? cur : rows)); })
-        .catch(() => { /* 이전 지시어를 못 불러와도 새로 입력 가능 */ });
+      const required = await fetchRequiredReferentIndices(sentenceId);
+      if (!alive) return;
+      setRequiredRefs(required);
+      try {
+        const rows = await fetchReferents(uid, sentenceId);
+        if (!alive) return;
+        setReferents((cur) => (cur.length ? cur : rows));
+        if (missingReferents(stripKoreanFromEnglishSource(englishSentence), rows, required).length) setNeedReferentInput(true);
+      } catch {
+        if (alive) setNeedReferentInput(true);
+      }
     });
+    if (!redoMode) {
+      setLoading(false);
+      return () => { alive = false; };
+    }
+    // 이전 제출본 조회가 늦거나 실패해도 학생이 새 답안을 입력하는 작업은 막지 않는다.
+    setLoading(false);
     fetchTranslation(sentenceId)
       .then((prev) => {
         if (!alive) return;
@@ -93,6 +107,7 @@ export const TranslationStep = ({ sentenceId, englishSentence, onSubmitted, redo
       return;
     }
     if (missing.length) {
+      setNeedReferentInput(true);
       toast({ title: "대명사 지시어를 모두 처리하세요", description: missing.map((m) => m.word).join(", "), variant: "destructive" });
       return;
     }
@@ -103,6 +118,7 @@ export const TranslationStep = ({ sentenceId, englishSentence, onSubmitted, redo
       const wrong = await precheckReferents(sentenceId, referents);
       if (shouldBlockForWrongReferents(wrong, refRetries)) {
         setWrongRefs(wrong);
+        setNeedReferentInput(true);
         setRefRetries((n) => n + 1);
         const names = referents.filter((r) => wrong.includes(r.wordIndex)).map((r) => r.word).join(", ");
         toast({ title: "대명사 지시어를 다시 골라 보세요", description: `틀린 것 같은 대명사: ${names}`, variant: "destructive" });
@@ -168,7 +184,13 @@ export const TranslationStep = ({ sentenceId, englishSentence, onSubmitted, redo
           rows={3}
           aria-label="한글해석 입력"
         />
-        <PronounReferentInput english={safeEnglishSentence} answers={referents} onChange={setReferents} />
+        {needReferentInput
+          ? <PronounReferentInput english={safeEnglishSentence} answers={referents} onChange={setReferents} required={requiredRefs} />
+          : referents.length > 0 && (
+            <p className="text-xs text-muted-foreground">
+              분석 단계에서 고른 지시어: {referents.map((r) => describeAnswer(r, splitWords(safeEnglishSentence))).join(" · ")}
+            </p>
+          )}
         {wrongRefs.length > 0 && (
           <p className="text-[11px] text-destructive text-right">
             다시 골라야 할 대명사: {referents.filter((r) => wrongRefs.includes(r.wordIndex)).map((r) => r.word).join(", ")}

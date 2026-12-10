@@ -1728,6 +1728,7 @@ const SentenceLearn = () => {
                   embedMode
                   studentMode={true}
                   masterRegistrationMode={masterMode}
+                  referentEnglish={sentence.english}
                   embedSentenceId={sentence.id}
                   reloadNonce={hydrationReloadNonce}
                   onHydrationError={(info) => {

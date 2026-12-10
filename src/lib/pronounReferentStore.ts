@@ -34,6 +34,31 @@ export async function saveReferents(userId: string, sentenceId: string, answers:
   if (error) throw error;
 }
 
+/** 분석 단계: 단어 하나의 지시어만 저장 (다른 단어의 답은 건드리지 않는다) */
+export async function saveReferentAnswer(userId: string, sentenceId: string, a: ReferentAnswer): Promise<void> {
+  const { error } = await supabase.from("pronoun_referents").upsert({
+    user_id: userId, sentence_id: sentenceId, word_index: a.wordIndex, word: a.word, kind: a.kind,
+    target_index: a.kind === "in_sentence" ? a.targetIndex ?? null : null,
+    outside_text: a.kind === "outside" ? a.outsideText?.trim() ?? null : null,
+    non_pronoun_type: a.kind === "non_pronoun" ? a.nonPronounType ?? null : null,
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "user_id,sentence_id,word_index" });
+  if (error) throw error;
+}
+
+export async function deleteReferentAnswer(userId: string, sentenceId: string, wordIndex: number): Promise<void> {
+  const { error } = await supabase.from("pronoun_referents").delete()
+    .eq("user_id", userId).eq("sentence_id", sentenceId).eq("word_index", wordIndex);
+  if (error) throw error;
+}
+
+/** 원장 정답에 지시어가 등록된 단어 위치만 (정답 내용은 받지 않는다). 실패하면 대명사만 필수로 둔다. */
+export async function fetchRequiredReferentIndices(sentenceId: string): Promise<number[]> {
+  const { data, error } = await supabase.rpc("pronoun_referent_required_indices", { _sentence_id: sentenceId });
+  if (error) return [];
+  return ((data ?? []) as unknown[]).map(Number).filter(Number.isInteger);
+}
+
 /** 원장(admin) 계정이 등록한 정답. 여러 명이면 먼저 나온 것 */
 export async function fetchMasterReferents(sentenceId: string): Promise<Map<number, ReferentAnswer>> {
   const { data: roles, error: rolesError } = await supabase.from("user_roles").select("user_id").eq("role", "admin");
