@@ -2504,14 +2504,15 @@ const Index = ({
   const inlinePanelOpen = !isMobile && !analysisPanelHidden && !!selectedId;
   const sentenceSectionRef = useRef<HTMLElement | null>(null);
   const inlinePanelRef = useRef<HTMLDivElement | null>(null);
-  const [pinSentence, setPinSentence] = useState(true);
   useEffect(() => {
     if (!inlinePanelOpen) return;
-    const section = sentenceSectionRef.current;
-    if (section) setPinSentence(section.offsetHeight <= window.innerHeight * 0.5);
+    // A long passage scrolls inside the pinned card: keep the picked word in view first.
+    const first = activeSelectionIndices[0];
+    if (first !== undefined) tokenRefs.current.get(first)?.scrollIntoView?.({ block: "nearest" });
     // The chart opens one render later; wait for it before bringing the selector into view.
     const timer = window.setTimeout(() => inlinePanelRef.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }), 60);
     return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inlinePanelOpen, selectedId]);
 
   const panelProps = {
@@ -3128,8 +3129,8 @@ const Index = ({
           className={cn(
             "glass-panel rounded-2xl p-4 lg:p-6 relative overflow-hidden",
             eraserMode && "ring-2 ring-destructive/40",
-            // 선택표를 고르는 동안 원문이 화면 위에 남도록 고정 (원문이 화면 절반을 넘으면 고정하지 않음)
-            inlinePanelOpen && pinSentence && "sticky top-16 z-20 bg-background",
+            // 선택표를 고르는 동안 원문이 화면 위에 남도록 고정. 긴 지문은 카드 안에서 세로로 넘겨 본다.
+            inlinePanelOpen && "sticky top-16 z-20 bg-background max-h-[42dvh] overflow-y-auto overscroll-contain",
           )}
         >
           <div className="absolute top-0 left-0 w-full h-0.5 bg-secondary">

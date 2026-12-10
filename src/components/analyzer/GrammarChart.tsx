@@ -15,18 +15,22 @@ interface Props {
   onConfirm?: () => void;
 }
 const ROWS = [
-  { label: '역할 · 품사', groups: [['1'], ['2', '3'], ['4']] },
-  { label: '동사\n준동사', groups: [['5'], ['6'], ['7']] },
-  { label: 'V-ing / p.p.', groups: [['8'], ['9'], ['10']] },
-  { label: 'S + V\n절', groups: [['11-1', '11-2', '11-3', '11-4', '11-5'], ['12-1', '12-2'], ['13-1', '13-2', '13-3', '13-4', '13-5', '13-6']] },
-  { label: '전치사 + N\n구', groups: [[], ['14'], ['15']] },
+  { label: '단어', groups: [['1'], ['2', '3'], ['4']] },
+  { label: 'to V', groups: [['5'], ['6'], ['7']] },
+  { label: 'V-ing·p.p.', groups: [['8'], ['9'], ['10']] },
+  { label: '절 (S+V)', groups: [['11-1', '11-2', '11-3', '11-4', '11-5'], ['12-1', '12-2'], ['13-1', '13-2', '13-3', '13-4', '13-5', '13-6']] },
+  { label: '구 (전+N)', groups: [[], ['14'], ['15']] },
 ];
+/** Meaning hints, shown as a tooltip so the chart stays one line per row. */
 const NOTES: Record<string, string> = {
   '1': '주어 · 목적어 · 보어 / ~것', '2': '명사 수식 / ~한', '3': '보어 / ~한', '4': '독자적 해석',
   '5': '~하는 것 · 의문사 + to V', '6': '~하는 · ~할', '7': '목적 · 원인 · 판단 · 결과',
   '8': '~하는 것 · ~하기', '9': '~하는 / ~된', '10': '~하면서 / ~된 상태에서',
   '14': '~하는 · ~에 있는', '15': '독자적 해석',
 };
+/** Shorter on-chart names where the row already says "절"; the accessible name keeps the full label. */
+const SHORT: Record<string, string> = { '11-5': '~ever', '13-1': '시간', '13-2': '이유', '13-3': '결과', '13-4': '양보', '13-5': '조건', '13-6': '목적' };
+const CHIP = 'h-[22px] min-h-0 rounded-full px-[5px] gap-0.5 text-xs font-medium';
 export function GrammarChart({ progress, onCommit, onVerbSelect, verbPanel, extra, onConfirm }: Props) {
   const [selected, setSelected] = useState<string | undefined>(() => progress.pos === '동사' ? 'verb' : inferGrammarId(progress));
   // A saved answer can arrive after the chart opened; show it unless the learner already picked a cell.
@@ -40,25 +44,25 @@ export function GrammarChart({ progress, onCommit, onVerbSelect, verbPanel, extr
   };
   const matches = selected === inferGrammarId(progress);
   const summary = selected === 'verb' ? (progress.pos === '동사' ? grammarSummary(progress) : undefined) : matches ? grammarSummary(progress) : undefined;
-  return <div className="max-w-4xl space-y-1 font-kr">
-    <div role="group" aria-label="1) 어법테이블 선택" className="grid grid-cols-[repeat(3,minmax(0,1fr))_40px] sm:grid-cols-[52px_repeat(3,minmax(0,1fr))_64px] border border-primary/40 rounded-md overflow-hidden bg-card">
-      <div className="hidden sm:flex items-center justify-center bg-primary/5 px-0.5 text-[10px] leading-tight text-center font-bold text-primary">1) 어법</div>
-      {['명사', '형용사', '부사', '동사'].map(label => <div key={label} className="bg-primary/5 text-primary text-center font-bold text-xs py-0.5 border-l border-border">{label}</div>)}
+  return <div className="max-w-3xl space-y-1">
+    <div role="group" aria-label="1) 어법테이블 선택" className="grid grid-cols-[repeat(3,minmax(0,1fr))_44px] sm:grid-cols-[56px_minmax(0,1.25fr)_minmax(0,0.85fr)_minmax(0,1.1fr)_40px] border border-border rounded-lg overflow-hidden bg-card text-xs">
+      <div className="hidden sm:flex items-center justify-center bg-secondary/60 text-[10px] font-semibold text-muted-foreground">1) 어법</div>
+      {['명사', '형용사', '부사', '동사'].map(label => <div key={label} className="bg-secondary/60 text-center text-[11px] font-semibold text-foreground py-px border-l border-border">{label}</div>)}
       {ROWS.map((row, rowIndex) => <div key={row.label} className="contents">
-        <div className="hidden sm:flex items-center justify-center whitespace-pre-line text-center text-[10px] leading-tight font-bold text-primary bg-primary/5 border-t border-border p-0.5">{row.label}</div>
-        {row.groups.map((ids, column) => <div key={column} className={cn('min-w-0 border-t border-l border-border p-0.5 grid gap-x-1 gap-y-0 content-start', ids.length > 1 && 'sm:grid-cols-2')}>
+        <div className="hidden sm:flex items-center justify-center text-center text-[10px] leading-tight font-semibold text-muted-foreground bg-secondary/60 border-t border-border px-0.5">{row.label}</div>
+        {row.groups.map((ids, column) => <div key={column} className="min-w-0 border-t border-l border-border p-0.5 flex flex-wrap content-start gap-0.5">
           {ids.map(id => {
             const item = grammarEntry(id);
             if (!item) return null;
-            return <Button key={id} variant="ghost" aria-label={`${id} ${item.label}`} aria-pressed={selected === id} className={cn('w-full h-auto min-h-0 px-1 py-0.5 flex-col items-start gap-0 whitespace-normal text-left rounded-sm', selected === id && 'bg-primary/20 ring-2 ring-inset ring-primary hover:bg-primary/25 hover:text-foreground')} onClick={() => select(id)}>
-              <span className="flex flex-wrap items-baseline gap-x-1 text-xs leading-tight font-bold"><span className="text-destructive">{id}</span><span>{item.label}</span></span>
-              {NOTES[id] && <span className="text-[10px] text-muted-foreground font-normal leading-tight">{NOTES[id]}</span>}
+            const on = selected === id;
+            return <Button key={id} variant="outline" title={NOTES[id]} aria-label={`${id} ${item.label}`} aria-pressed={on} className={cn(CHIP, on && 'border-primary bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground')} onClick={() => select(id)}>
+              <span className={cn('text-[10px] tabular-nums', on ? 'text-primary-foreground/80' : 'text-primary')}>{id}</span><span>{SHORT[id] ?? item.label}</span>
             </Button>;
           })}
         </div>)}
         {rowIndex === 0 && <div className="row-span-5 border-t border-l border-border p-0.5 flex flex-col">
-          <Button variant="ghost" aria-label="동사 선택" aria-pressed={selected === 'verb'} className={cn('w-full flex-1 h-auto whitespace-normal px-0.5 flex-col gap-1 rounded-sm text-primary', selected === 'verb' && 'bg-primary/20 ring-2 ring-inset ring-primary')} onClick={() => { setSelected('verb'); onVerbSelect(); }}>
-            <span className="text-xs font-bold leading-tight">수<br />시제<br />태</span><span className="hidden sm:block text-[10px] font-normal leading-tight text-muted-foreground">단·복수<br />현재·과거<br />능·수동</span>
+          <Button variant="outline" aria-label="동사 선택" aria-pressed={selected === 'verb'} className={cn('w-full flex-1 h-auto min-h-0 whitespace-normal rounded-md px-0.5 text-xs font-medium leading-tight', selected === 'verb' && 'border-primary bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground')} onClick={() => { setSelected('verb'); onVerbSelect(); }}>
+            수<br />시제<br />태
           </Button>
         </div>}
       </div>)}
