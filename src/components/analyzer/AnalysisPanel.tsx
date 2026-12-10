@@ -485,6 +485,10 @@ export const AnalysisPanel = ({
   const isMobile = useIsMobile();
   const hasSelection = !!selectedWord;
   const [selectionMenu, setSelectionMenu] = useState<'grammar' | 'extra' | null>(null);
+  // The selector opens under the sentence as soon as a word is picked; extra layers show their own chooser.
+  useEffect(() => {
+    setSelectionMenu(selectionId && !selectionId.includes('::extra-') ? 'grammar' : null);
+  }, [selectionId]);
 
   // ALWAYS-ON 정책: selection 이 없어도 메뉴/지우개/관용구 카드는 항상 노출.
   // 원본 answer 의 pos 는 표시에 사용하지 않는다 (AI 추론 0%).
@@ -591,47 +595,32 @@ export const AnalysisPanel = ({
       </>} /> : null;
 
   return (
-    <aside className="glass-panel rounded-xl px-3 py-1.5 max-h-[calc(100dvh-4rem)] overflow-y-auto pb-[env(safe-area-inset-bottom)]">
+    <aside className="glass-panel rounded-xl px-2.5 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">
       {/* 정답 저장/취소 컨트롤은 화면 상단 헤더(정답 초기화 옆)로 이동됨 */}
-      <div className="space-y-1.5">
-        <div className="flex items-center gap-2 justify-between">
-          {/* Selected word — 항상 노출, 미선택 시 placeholder */}
-          <div className="flex items-baseline gap-1.5 min-w-0">
-            <span className="text-[9px] font-bold text-primary-glow uppercase tracking-widest">
-              Sel
-            </span>
-            <span
-              className={cn(
-                "text-xs font-bold truncate max-w-[240px]",
-                hasSelection ? "text-foreground" : "text-muted-foreground/60 italic font-kr",
-              )}
-            >
-              {hasSelection ? `"${selectedWord}"` : "단어를 선택하세요"}
-            </span>
-          </div>
-          <div className="ml-auto shrink-0">
-            <StatusPill status={posStatus} />
-          </div>
-        </div>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        {/* Selected word — 항상 노출, 미선택 시 placeholder */}
+        <span
+          className={cn(
+            "text-sm font-bold truncate max-w-[240px]",
+            hasSelection ? "text-foreground" : "text-muted-foreground/60 italic font-kr",
+          )}
+        >
+          {hasSelection ? `"${selectedWord}"` : "단어를 선택하세요"}
+        </span>
+        <StatusPill status={posStatus} />
 
-        {/* LAYER 01 — 품사 (항상 활성, 완료 후에도 재선택 허용) */}
-        {onGrammarCommit ? <div className="flex flex-wrap gap-2">
+        {onGrammarCommit ? <>
           {(['grammar', 'extra'] as const).map(menu => {
-            const trigger = <Button variant="outline" disabled={!hasSelection} className="h-9 gap-2 text-xs" onClick={() => {
-              if (isMobile) setSelectionMenu(selectionMenu === menu ? null : menu);
+            const open = menu === 'grammar' ? selectionMenu === 'grammar' : isEtc && selectionMenu !== 'grammar';
+            return <Button key={menu} variant={open ? 'default' : 'outline'} disabled={!hasSelection} aria-expanded={open} className="h-7 gap-1.5 px-2.5 text-xs" onClick={() => {
+              setSelectionMenu(selectionMenu === menu ? null : menu);
               if (menu === 'extra' && (!isEtc || etc.roleStatus === 'correct')) onExtraAdd?.();
-            }}>{menu === 'grammar' ? <Table2 className="h-4 w-4" /> : <Layers className="h-4 w-4" />}{menu === 'grammar' ? '1·2) 어법테이블 · 문장성분' : '3) 기타 분석'}</Button>;
-            return isMobile ? <div key={menu}>{trigger}</div> : <Popover key={menu} open={selectionMenu === menu} onOpenChange={open => setSelectionMenu(open ? menu : null)}>
-              <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-              <PopoverContent align="center" side="top" collisionPadding={12} className={cn('p-1.5 z-[60] max-h-[80dvh] overflow-y-auto', menu === 'grammar' ? 'w-[min(94vw,560px)] bg-popover/60 backdrop-blur-none' : 'w-[min(92vw,380px)]')}>
-                {menu === 'grammar' ? renderChart() : isEtc ? renderSubPanel() : null}
-              </PopoverContent>
-            </Popover>;
+            }}>{menu === 'grammar' ? <Table2 className="h-3.5 w-3.5" /> : <Layers className="h-3.5 w-3.5" />}{menu === 'grammar' ? '1·2) 어법테이블 · 문장성분' : '3) 기타 분석'}</Button>;
           })}
-          {hasSelection && <p role="status" className={cn('basis-full text-xs font-kr', chartSummary ? 'font-bold text-primary' : 'text-muted-foreground')}>
-            {chartSummary ? `✓ 선택됨: ${chartSummary}` : '아직 선택 전입니다. 어법테이블에서 골라 주세요.'}
+          {hasSelection && selectionMenu !== 'grammar' && <p role="status" className={cn('min-w-0 text-xs font-kr', chartSummary ? 'font-bold text-primary' : 'text-muted-foreground')}>
+            {chartSummary ? `✓ 선택됨: ${chartSummary}` : isEtc ? '기타 분석을 골라 주세요.' : '아직 선택 전입니다. 어법테이블에서 골라 주세요.'}
           </p>}
-        </div> : <div className="flex items-center gap-1 flex-wrap">
+        </> : <div className="flex items-center gap-1 flex-wrap">
           {POS_LIST.map(({ key, circle, label }) => {
             const isSelected = pos === key;
             const isCorrect = isSelected && posCorrect;
@@ -687,8 +676,12 @@ export const AnalysisPanel = ({
         </div>}
       </div>
 
-      {isMobile && hasSelection && (onGrammarCommit ? (selectionMenu || isEtc) && <div className="mt-3 border-t border-border pt-3">{selectionMenu === 'grammar' ? renderChart() : renderSubPanel()}</div> : <div className="mt-3 border-t border-border pt-3">{renderSubPanel()}</div>)}
-      {extraLayers.length > 0 && <div className="flex flex-wrap gap-1 mt-2 border-t border-border pt-2">
+      {hasSelection && onGrammarCommit && (selectionMenu === 'grammar'
+        ? <div className="mt-1.5 border-t border-border pt-1.5">{renderChart()}</div>
+        : isEtc ? <div className="mt-1.5 max-w-md border-t border-border pt-1.5">{renderSubPanel()}</div> : null)}
+      {isMobile && hasSelection && !onGrammarCommit && <div className="mt-3 border-t border-border pt-3">{renderSubPanel()}</div>}
+      {extraLayers.length > 0 && <div className="flex flex-wrap items-center gap-1 mt-1.5 border-t border-border pt-1.5">
+        <span className="text-[11px] font-bold text-muted-foreground font-kr">이 자리의 분석</span>
         {extraLayers.map(layer => <div key={layer.id} className="inline-flex items-center gap-1">
           <Button variant={selectionId === layer.id ? "secondary" : "ghost"} size="sm" className="text-xs h-7" onClick={() => onLayerSelect?.(layer.id)}>{layer.label}</Button>
           {layer.id.includes("::extra-") && <Button variant="ghost" size="icon" className="h-7 w-7" title={`${layer.label} 삭제`} aria-label={`${layer.label} 삭제`} onClick={() => onLayerDelete?.(layer.id)}><Trash2 className="h-3 w-3" /></Button>}

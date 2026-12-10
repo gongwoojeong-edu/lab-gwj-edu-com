@@ -2501,6 +2501,19 @@ const Index = ({
     if (answerInputMode) stagePatch(id, { pos: "기타" });
   };
 
+  const inlinePanelOpen = !isMobile && !analysisPanelHidden && !!selectedId;
+  const sentenceSectionRef = useRef<HTMLElement | null>(null);
+  const inlinePanelRef = useRef<HTMLDivElement | null>(null);
+  const [pinSentence, setPinSentence] = useState(true);
+  useEffect(() => {
+    if (!inlinePanelOpen) return;
+    const section = sentenceSectionRef.current;
+    if (section) setPinSentence(section.offsetHeight <= window.innerHeight * 0.5);
+    // The chart opens one render later; wait for it before bringing the selector into view.
+    const timer = window.setTimeout(() => inlinePanelRef.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }), 60);
+    return () => window.clearTimeout(timer);
+  }, [inlinePanelOpen, selectedId]);
+
   const panelProps = {
     selectionId: selectedId ?? undefined,
     grammarId: progress.grammarId,
@@ -2728,7 +2741,6 @@ const Index = ({
         <div
           className={cn(
             "max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4",
-            !analysisPanelHidden && "lg:pr-[calc(min(30vw,420px)+2rem)]",
           )}
         >
           <div className="flex items-center gap-4 lg:gap-6">
@@ -2786,7 +2798,6 @@ const Index = ({
             <div
               className={cn(
                 "max-w-7xl mx-auto flex items-center gap-2 overflow-x-auto",
-                !analysisPanelHidden && "lg:pr-[calc(min(30vw,420px)+2rem)]",
               )}
             >
               {/* 좌측: 정답 입력 / 저장 / 초기화 */}
@@ -2938,27 +2949,6 @@ const Index = ({
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Desktop: fixed top-right panel */}
-      {!isMobile && !analysisPanelHidden && (
-        <div
-          className={cn(
-            "flex flex-col fixed top-[64px] right-4 z-30",
-            "w-[min(30vw,420px)]",
-            // 내용 높이만큼만 차지하고, 길어지면 스크롤. 빈 패널이 지문을 가리지 않도록 bottom 고정 제거.
-            isAdmin ? "max-h-[calc(100vh-64px-5rem)]" : "max-h-[calc(100vh-64px-1rem)]",
-            selectedId
-              ? "overflow-y-auto overscroll-contain rounded-2xl border border-border/60 bg-background/85 backdrop-blur-sm shadow-lg"
-              : "pointer-events-none",
-          )}
-        >
-          {selectedId && (
-            <AnswerInputModeProvider value={answerInputMode}>
-              <AnalysisPanel {...panelProps} />
-            </AnswerInputModeProvider>
-          )}
-        </div>
-      )}
-
       {/* 데스크톱: 분석 패널이 숨겨진 경우 우측 하단 플로팅 복구 버튼 */}
       {!isMobile && analysisPanelHidden && (
         <Tooltip>
@@ -3028,7 +3018,6 @@ const Index = ({
         className={cn(
           "max-w-7xl mx-auto flex flex-col gap-4",
           embedMode ? "p-0 pt-0" : "p-4 lg:p-8 pt-4 lg:pt-24",
-          !embedMode && !analysisPanelHidden && "lg:pr-[calc(min(30vw,420px)+2rem)]",
         )}
       >
         {!embedMode && (
@@ -3135,9 +3124,12 @@ const Index = ({
         )}
 
         <section
+          ref={sentenceSectionRef}
           className={cn(
             "glass-panel rounded-2xl p-4 lg:p-6 relative overflow-hidden",
             eraserMode && "ring-2 ring-destructive/40",
+            // 선택표를 고르는 동안 원문이 화면 위에 남도록 고정 (원문이 화면 절반을 넘으면 고정하지 않음)
+            inlinePanelOpen && pinSentence && "sticky top-16 z-20 bg-background",
           )}
         >
           <div className="absolute top-0 left-0 w-full h-0.5 bg-secondary">
@@ -3777,6 +3769,15 @@ const Index = ({
             style={{ background: "hsl(var(--primary-glow) / 0.2)" }}
           />
         </section>
+
+        {/* 데스크톱: 선택표는 원문을 가리지 않도록 원문 바로 아래에 펼친다 */}
+        {inlinePanelOpen && (
+          <div ref={inlinePanelRef} className={cn("scroll-mb-4", isAdmin && "scroll-mb-24")}>
+            <AnswerInputModeProvider value={answerInputMode}>
+              <AnalysisPanel {...panelProps} />
+            </AnswerInputModeProvider>
+          </div>
+        )}
 
         {/* ========== 학습 흐름 진행 바 + 단계별 카드 — embedMode에서 숨김 (외부 컨테이너에서 관리) ========== */}
         {!embedMode && (

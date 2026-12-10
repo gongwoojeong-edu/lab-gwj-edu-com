@@ -1726,7 +1726,7 @@ const SentenceLearn = () => {
                   </Button>
                 </div>
               )}
-              <div className="rounded-2xl border border-border/60 bg-card/40 overflow-hidden">
+              <div className="rounded-2xl border border-border/60 bg-card/40 overflow-clip">
                 <Index
                   embedMode
                   studentMode={true}

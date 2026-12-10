@@ -76,6 +76,9 @@ describe('선택표 기타 버튼', () => {
         onVerbConfirm={noop}
       />,
     );
+    // 단어를 고르면 선택표가 팝업 없이 패널 안에 바로 펼쳐진다 (원문을 가리지 않음).
+    expect(screen.getByRole('group', { name: '1) 어법테이블 선택' })).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '3) 기타 분석' }));
     expect(onExtraAdd).toHaveBeenCalledTimes(1);
     expect(onPosChange).not.toHaveBeenCalled();
