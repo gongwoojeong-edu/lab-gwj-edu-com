@@ -1,6 +1,36 @@
 import { describe, it, expect } from 'vitest';
-import { grammarEntries, makeGrammarChoice, inferGrammarId, compareGrammarAnswers, nextExtraOwnerId, grammarSelectedElement, grammarSummary } from '@/lib/grammarTable';
+import { allowsNoElement, isGrammarChoiceAllowed, grammarEntries, makeGrammarChoice, inferGrammarId, compareGrammarAnswers, nextExtraOwnerId, grammarSelectedElement, grammarSummary } from '@/lib/grammarTable';
 
+describe('성분 없음 지정 제한', () => {
+  it('원장 정답 편집에서는 지정할 수 있다', () => {
+    expect(allowsNoElement(null, true)).toBe(true);
+    const choice = makeGrammarChoice('1', '성분 없음');
+    expect(choice).not.toBeNull();
+    if (choice) expect(isGrammarChoiceAllowed(choice, null, true)).toBe(true);
+  });
+  it('학생은 지정이 없거나 일반 성분 정답이면 선택할 수 없다', () => {
+    const choice = makeGrammarChoice('1', '성분 없음');
+    expect(allowsNoElement(null, false)).toBe(false);
+    expect(allowsNoElement(makeGrammarChoice('1', 'S'), false)).toBe(false);
+    expect(choice).not.toBeNull();
+    if (choice) {
+      expect(isGrammarChoiceAllowed(choice, null, false)).toBe(false);
+      expect(isGrammarChoiceAllowed(choice, makeGrammarChoice('1', 'S'), false)).toBe(false);
+    }
+  });
+  it('지정된 부분도 어법과 형태가 원장 정답에 일치해야 허용된다', () => {
+    const master = makeGrammarChoice('9', '성분 없음', 'p.p.');
+    expect(allowsNoElement(master, false)).toBe(true);
+    expect(master).not.toBeNull();
+    if (master) expect(isGrammarChoiceAllowed(master, master, false)).toBe(true);
+    const wrongForm = makeGrammarChoice('9', '성분 없음', 'V-ing');
+    const wrongGrammar = makeGrammarChoice('1', '성분 없음');
+    expect(wrongForm).not.toBeNull();
+    expect(wrongGrammar).not.toBeNull();
+    if (wrongForm) expect(isGrammarChoiceAllowed(wrongForm, master, false)).toBe(false);
+    if (wrongGrammar) expect(isGrammarChoiceAllowed(wrongGrammar, master, false)).toBe(false);
+  });
+});
 describe('어법테이블 위치와 주요 문장성분', () => {
   it('제목의 성분 없음은 저장·복원되며 주어나 목적어와 구분된다', () => {
     const choice = makeGrammarChoice('1', '성분 없음');

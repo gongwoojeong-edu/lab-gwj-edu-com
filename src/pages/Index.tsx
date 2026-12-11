@@ -1,4 +1,4 @@
-import { makeGrammarChoice, grammarSelectedElement, inferGrammarVariant, nextExtraOwnerId, type GrammarChoice } from "@/lib/grammarTable";
+import { allowsNoElement, isGrammarChoiceAllowed, makeGrammarChoice, grammarSelectedElement, inferGrammarVariant, nextExtraOwnerId, type GrammarChoice } from "@/lib/grammarTable";
 import { isVerbPattern, selectVerbPattern, type VerbPattern } from '@/lib/verbPattern';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -1415,6 +1415,9 @@ const Index = ({
         : undefined
     : undefined;
   const selectedAnswer = selectedToken?.answer ?? null;
+  const editingMaster = masterRegistrationMode || !studentMode && answerInputMode;
+  const designatedMasterAnswer = selectedId && masterOwnerIds.has(selectedId) ? selectedAnswer : null;
+  const allowNoElement = allowsNoElement(designatedMasterAnswer, editingMaster);
   const progress = selectedId ? progressMap[selectedId] ?? emptyProgress() : emptyProgress();
   const activeSelectionIndices = useMemo(() => {
     if (selectedWordIndices.length > 0) {
@@ -2454,6 +2457,10 @@ const Index = ({
       grammarSelectedElement(choice) === "V" ? undefined : grammarSelectedElement(choice) as Exclude<ReturnType<typeof grammarSelectedElement>, "V">,
       inferGrammarVariant(choice));
     if (!validated) return;
+    if (!isGrammarChoiceAllowed(validated, designatedMasterAnswer, editingMaster)) {
+      toast({ title: "‘성분 없음’은 원장님 정답에 지정된 분석과 일치해야 합니다." });
+      return;
+    }
     if (answerInputMode) stagePatch(selectedId, { ...choice, element: choice.element ?? null });
     updateProgress(selectedId, prev => {
       const next = { ...prev, grammarId: choice.grammarId, pos: choice.pos, posStatus: "correct" as const, completed: true };
@@ -2532,6 +2539,7 @@ const Index = ({
   const panelProps = {
     selectionId: selectedId ?? undefined,
     grammarId: progress.grammarId,
+    allowNoElement,
     onGrammarCommit: handleGrammarCommit,
     onSelectionConfirm: confirmSelection,
     onExtraAdd: addExtraLayer,

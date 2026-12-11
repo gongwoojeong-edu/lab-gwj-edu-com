@@ -16,6 +16,14 @@ export function grammarSelectedElement(p: FlatGrammarProgress): MainElement | un
   }
   return p.element && p.element in ELEMENT_LABEL ? p.element as MainElement : undefined;
 }
+/** Offer the exception only in the key editor or on a designated master owner. */
+export function allowsNoElement(master: FlatGrammarProgress | null | undefined, editingMaster: boolean): boolean {
+  return editingMaster || !!master && grammarSelectedElement(master) === '성분 없음';
+}
+export function isGrammarChoiceAllowed(choice: GrammarChoice, master: FlatGrammarProgress | null | undefined, editingMaster: boolean): boolean {
+  if (grammarSelectedElement(choice) !== '성분 없음') return true;
+  return editingMaster || !!master && allowsNoElement(master, false) && sameGrammarSelection(choice, master);
+}
 export interface GrammarEntry {
   id: string;
   label: string;

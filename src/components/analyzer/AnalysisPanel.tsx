@@ -113,6 +113,7 @@ interface AnalysisPanelProps {
   selectedWord: string | null;
   selectionId?: string;
   grammarId?: string;
+  allowNoElement?: boolean;
   onGrammarCommit?: (choice: GrammarChoice) => void;
   onExtraAdd?: () => void;
   /** Called when the learner presses 확인 on the grammar chart. */
@@ -422,6 +423,7 @@ export const AnalysisPanel = ({
   selectedWord,
   selectionId,
   grammarId,
+  allowNoElement = false,
   onGrammarCommit,
   onExtraAdd,
   onSelectionConfirm,
@@ -528,7 +530,7 @@ export const AnalysisPanel = ({
     if ((isNoun || isAdj || isAdv) && onGrammarCommit) {
       const details = isNoun ? noun : isAdj ? adj : adv;
       return <>
-        <GrammarTablePanel key={`${selectionId}-${currentPos}`} pos={isNoun ? "명사" : isAdj ? "형용사" : "부사"}
+        <GrammarTablePanel allowNoElement={allowNoElement} key={`${selectionId}-${currentPos}`} pos={isNoun ? "명사" : isAdj ? "형용사" : "부사"}
           progress={{ pos: currentPos, grammarId, ...details }} onCommit={onGrammarCommit} />
         {isNoun && <RelationSection variant="referent" isPending={referentSectionProps.isPendingReferent} hasTarget={referentSectionProps.hasReferentTarget} currentTargetLabel={referentSectionProps.currentReferentTargetLabel} onAssign={onAssignReferentTarget} onClear={onClearReferentTarget} onCancel={onCancelPendingReferent} />}
         {(isAdj || isAdv) && <RelationSection variant="modifier" isPending={modifierSectionProps.isPendingModifier} hasTarget={modifierSectionProps.hasModifierTarget} currentTargetLabel={modifierSectionProps.currentModifierTargetLabel} onAssign={onAssignModifierTarget} onClear={onClearModifierTarget} onCancel={onCancelPendingModifier} />}
@@ -592,7 +594,7 @@ export const AnalysisPanel = ({
 
   const chartProgress = { pos: currentPos, grammarId, ...(isNoun ? noun : isAdj ? adj : isAdv ? adv : {}) };
   const chartSummary = hasSelection ? grammarSummary(chartProgress) : undefined;
-  const renderChart = () => onGrammarCommit ? <GrammarChart key={selectionId} progress={chartProgress}
+  const renderChart = () => onGrammarCommit ? <GrammarChart allowNoElement={allowNoElement} key={selectionId} progress={chartProgress}
       onCommit={onGrammarCommit} onVerbSelect={() => onPosChange('동사')} onConfirm={() => { setSelectionMenu(null); onSelectionConfirm?.(); }}
       verbPanel={<VerbPanel compact verb={verb} onVerbTogglePattern={onVerbTogglePattern} onVerbToggleNumber={onVerbToggleNumber} onVerbToggleTense={onVerbToggleTense} onVerbToggleAspect={onVerbToggleAspect} onVerbToggleVoice={onVerbToggleVoice} onVerbToggleProVerb={onVerbToggleProVerb} onVerbConfirm={onVerbConfirm} />}
       extra={<>

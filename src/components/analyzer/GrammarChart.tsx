@@ -6,6 +6,7 @@ import { GrammarTablePanel, MainElementStep } from './GrammarTablePanel';
 
 interface Props {
   progress: FlatGrammarProgress;
+  allowNoElement?: boolean;
   onCommit: (choice: GrammarChoice) => void;
   onVerbSelect: () => void;
   verbPanel: ReactNode;
@@ -31,7 +32,7 @@ const NOTES: Record<string, string> = {
 /** Shorter on-chart names where the row already says "절"; the accessible name keeps the full label. */
 const SHORT: Record<string, string> = { '11-5': '~ever', '13-1': '시간', '13-2': '이유', '13-3': '결과', '13-4': '양보', '13-5': '조건', '13-6': '목적' };
 const CHIP = 'min-h-7 sm:min-h-0 h-auto sm:h-[22px] max-w-full rounded-full px-[5px] py-0.5 sm:py-0 gap-0.5 whitespace-normal text-[11px] sm:text-xs leading-tight font-medium';
-export function GrammarChart({ progress, onCommit, onVerbSelect, verbPanel, extra, onConfirm }: Props) {
+export function GrammarChart({ progress, onCommit, onVerbSelect, verbPanel, extra, onConfirm, allowNoElement = false }: Props) {
   const [selected, setSelected] = useState<string | undefined>(() => progress.pos === '동사' ? 'verb' : inferGrammarId(progress));
   // A saved answer can arrive after the chart opened; show it unless the learner already picked a cell.
   const saved = progress.pos === '동사' ? 'verb' : inferGrammarId(progress);
@@ -71,9 +72,9 @@ export function GrammarChart({ progress, onCommit, onVerbSelect, verbPanel, extr
     {extra}
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <div className="min-w-0 w-full basis-full">
-        {entry ? <GrammarTablePanel key={entry.id} chart pos={entry.pos} initialId={entry.id} progress={matches ? progress : { pos: entry.pos }} onCommit={onCommit} />
-          : selected === 'verb' ? <MainElementStep options={[]} active="V" />
-          : <MainElementStep options={[]} hint="먼저 위 표에서 칸을 고르세요." />}
+        {entry ? <GrammarTablePanel allowNoElement={allowNoElement} key={entry.id} chart pos={entry.pos} initialId={entry.id} progress={matches ? progress : { pos: entry.pos }} onCommit={onCommit} />
+          : selected === 'verb' ? <MainElementStep allowNoElement={allowNoElement} options={[]} active="V" />
+          : <MainElementStep allowNoElement={allowNoElement} options={[]} hint="먼저 위 표에서 칸을 고르세요." />}
       </div>
       {onConfirm && <div className="w-full sm:w-auto ml-auto flex items-center justify-between gap-2 border-t sm:border-t-0 border-border pt-1.5 sm:pt-0">
         <p className={cn('min-w-0 break-words text-xs', summary ? 'font-bold text-primary' : 'text-muted-foreground')} role="status">{summary ? `✓ 선택됨: ${summary}` : selected ? '아직 선택이 끝나지 않았습니다.' : '아직 고른 것이 없습니다.'}</p>

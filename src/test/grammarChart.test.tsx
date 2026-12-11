@@ -5,7 +5,7 @@ afterEach(cleanup);
 describe('전체 어법표 직접 선택', () => {
   it('명사 어법 뒤 성분 없음을 고르면 뼈대 성분 없이 저장한다', () => {
     const onCommit = vi.fn();
-    render(<GrammarChart progress={{}} onCommit={onCommit} onVerbSelect={vi.fn()} verbPanel={null} />);
+    render(<GrammarChart allowNoElement progress={{}} onCommit={onCommit} onVerbSelect={vi.fn()} verbPanel={null} />);
     fireEvent.click(screen.getByRole('button', { name: '1 명사' }));
     fireEvent.click(screen.getByRole('button', { name: '성분 없음' }));
     expect(onCommit).toHaveBeenCalledExactlyOnceWith({ grammarId: '1', pos: '명사', form: '명사', element: undefined, role: '명사 · 성분 없음' });
