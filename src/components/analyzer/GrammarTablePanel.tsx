@@ -20,7 +20,7 @@ export function MainElementStep({ options, active, hint, onPick, children }: { o
     <div className="flex min-w-0 items-center gap-1.5">
       <p className="shrink-0 whitespace-nowrap text-xs font-bold text-foreground">2) 문장성분 선택</p>
       <div role="group" aria-label="문장성분" tabIndex={0} className="flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-x-auto overscroll-x-contain py-1">
-        {(Object.keys(ELEMENT_NAME) as MainElement[]).map(el => <Button key={el} variant="outline" size="sm" title={`${el} · ${ELEMENT_NAME[el]}`} aria-label={el.includes('의 o') ? el : `${el} ${ELEMENT_NAME[el]}`} disabled={!options.includes(el) && active !== el} aria-pressed={active === el} className={cn('h-7 shrink-0 whitespace-nowrap', BASE_ELEMENTS.includes(el) ? 'min-w-8 border-2 border-foreground/40 px-2.5 text-sm font-extrabold' : 'px-1.5 text-[11px] font-normal text-muted-foreground', active === el && 'border-primary bg-primary/10 text-primary disabled:opacity-100')} onClick={() => { if (el !== 'V' && options.includes(el)) onPick?.(el); }}>{ELEMENT_SHORT[el] ?? el}</Button>)}
+        {(Object.keys(ELEMENT_NAME) as MainElement[]).map(el => <Button key={el} variant="outline" size="sm" title={el === '성분 없음' ? '제목 등 문장성분으로 나누지 않는 표현' : `${el} · ${ELEMENT_NAME[el]}`} aria-label={el === '성분 없음' || el.includes('의 o') ? el : `${el} ${ELEMENT_NAME[el]}`} disabled={!options.includes(el) && active !== el} aria-pressed={active === el} className={cn('h-7 shrink-0 whitespace-nowrap', BASE_ELEMENTS.includes(el) ? 'min-w-8 border-2 border-foreground/40 px-2.5 text-sm font-extrabold' : 'px-1.5 text-[11px] font-normal text-muted-foreground', active === el && 'border-primary bg-primary/10 text-primary disabled:opacity-100')} onClick={() => { if (el !== 'V' && options.includes(el)) onPick?.(el); }}>{ELEMENT_SHORT[el] ?? el}</Button>)}
         {children}
       </div>
     </div>
@@ -61,7 +61,7 @@ export function GrammarTablePanel({ pos, initialId, chart, progress, onCommit }:
       {variants.map(v => <Button key={v} variant={variant === v ? 'secondary' : 'outline'} size="sm" className="h-7 px-2.5 text-xs" aria-pressed={variant === v} onClick={() => { setVariant(v); if (entry.pos === '부사') commit(entry.id, undefined, v); }}>{v}</Button>)}
     </div>}
     <MainElementStep options={needsVariant ? [] : elementOptions} active={isComplete ? grammarSelectedElement(progress) : undefined}
-      hint={needsVariant ? '먼저 형태를 고르세요.' : elementOptions.length === 0 ? `${entry.pos === '부사' ? '부사' : '명사'} 수식어라 뼈대 성분이 아닙니다.` : undefined}
+      hint={needsVariant ? '먼저 형태를 고르세요.' : undefined}
       onPick={el => commit(entry.id, el, variant)}>
       {!needsVariant && entry.pos === '형용사' && !['2', '3'].includes(entry.id) && <Button variant="outline" size="sm" className={cn('h-7 px-2.5 text-xs', progress.element === 'M' && isComplete && 'border-primary bg-primary/10 text-primary')} aria-pressed={progress.element === 'M' && isComplete} onClick={() => commit(entry.id, undefined, variant)}>수식으로 완료</Button>}
     </MainElementStep>
@@ -78,7 +78,7 @@ export function GrammarTablePanel({ pos, initialId, chart, progress, onCommit }:
     {!needsVariant && elementOptions.length > 0 && <div className="space-y-2">
       <p className="text-xs font-bold text-muted-foreground">주요 문장성분</p>
       <div className="flex flex-wrap gap-2">
-        {elementOptions.map(el => <Button key={el} variant="outline" size="sm" aria-pressed={grammarSelectedElement(progress) === el && isComplete} className={cn(grammarSelectedElement(progress) === el && isComplete && 'border-primary text-primary')} onClick={() => commit(entry.id, el as SelectableElement, variant)}>{el.includes('의 o') ? el : `${el} ${ELEMENT_NAME[el]}`}</Button>)}
+        {elementOptions.map(el => <Button key={el} variant="outline" size="sm" aria-pressed={grammarSelectedElement(progress) === el && isComplete} className={cn(grammarSelectedElement(progress) === el && isComplete && 'border-primary text-primary')} onClick={() => commit(entry.id, el as SelectableElement, variant)}>{el === '성분 없음' || el.includes('의 o') ? el : `${el} ${ELEMENT_NAME[el]}`}</Button>)}
         {entry.pos === '형용사' && !['2','3'].includes(entry.id) && <Button variant="outline" size="sm" aria-pressed={progress.element === 'M' && isComplete} onClick={() => commit(entry.id, undefined, variant)}>수식으로 완료</Button>}
       </div>
     </div>}

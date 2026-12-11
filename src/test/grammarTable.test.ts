@@ -2,6 +2,21 @@ import { describe, it, expect } from 'vitest';
 import { grammarEntries, makeGrammarChoice, inferGrammarId, compareGrammarAnswers, nextExtraOwnerId, grammarSelectedElement, grammarSummary } from '@/lib/grammarTable';
 
 describe('어법테이블 위치와 주요 문장성분', () => {
+  it('제목의 성분 없음은 저장·복원되며 주어나 목적어와 구분된다', () => {
+    const choice = makeGrammarChoice('1', '성분 없음');
+    expect(choice).toEqual({ grammarId: '1', pos: '명사', form: '명사', element: undefined, role: '명사 · 성분 없음' });
+    expect(grammarSelectedElement(JSON.parse(JSON.stringify(choice)))).toBe('성분 없음');
+    expect(compareGrammarAnswers(choice ?? {}, choice ?? {})).toBe(true);
+    expect(compareGrammarAnswers(choice ?? {}, makeGrammarChoice('1', 'S') ?? {})).toBe(false);
+  });
+  it('성분 없음도 어법 형태를 보존하고 수식어와 구분한다', () => {
+    const choice = makeGrammarChoice('9', '성분 없음', 'p.p.');
+    expect(choice?.role).toBe('p.p. · 성분 없음');
+    expect(makeGrammarChoice('9', '성분 없음')).toBeNull();
+    expect(compareGrammarAnswers({ pos: '형용사', grammarId: '9', adj: { form: 'V-ing/PP', element: 'M', role: choice?.role } }, choice ?? {})).toBe(true);
+    expect(compareGrammarAnswers(choice ?? {}, makeGrammarChoice('9', undefined, 'p.p.') ?? {})).toBe(false);
+    expect(compareGrammarAnswers(choice ?? {}, makeGrammarChoice('9', '성분 없음', 'V-ing') ?? {})).toBe(false);
+  });
   it('명사는 1·5·8·11-1~11-5 순서만 사용한다', () => {
     expect(grammarEntries('명사').map(e => e.id)).toEqual(['1','5','8','11-1','11-2','11-3','11-4','11-5']);
     expect(grammarEntries('명사').map(e => e.label)).toEqual(['명사','to V','V-ing','that','whether/if','의문사','관대 what','복합관대 ~ever']);

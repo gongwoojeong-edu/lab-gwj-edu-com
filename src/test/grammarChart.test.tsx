@@ -3,6 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GrammarChart } from '@/components/analyzer/GrammarChart';
 afterEach(cleanup);
 describe('전체 어법표 직접 선택', () => {
+  it('명사 어법 뒤 성분 없음을 고르면 뼈대 성분 없이 저장한다', () => {
+    const onCommit = vi.fn();
+    render(<GrammarChart progress={{}} onCommit={onCommit} onVerbSelect={vi.fn()} verbPanel={null} />);
+    fireEvent.click(screen.getByRole('button', { name: '1 명사' }));
+    fireEvent.click(screen.getByRole('button', { name: '성분 없음' }));
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith({ grammarId: '1', pos: '명사', form: '명사', element: undefined, role: '명사 · 성분 없음' });
+  });
   it('기존 명사 분석에서 11-2와 O를 선택하면 완성된 선택만 저장한다', () => {
     const onCommit = vi.fn();
     render(<GrammarChart progress={{ pos: '명사', grammarId: '1', element: 'S', role: '주어' }} onCommit={onCommit} onVerbSelect={vi.fn()} verbPanel={null} />);
