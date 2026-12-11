@@ -2711,6 +2711,10 @@ const Index = ({
   }, [masterRequiredIds, wordUnits]);
 
   const showMasterGuide = studentMode && !compareMode && masterOwnerIds.size > 0;
+  // Staff's own saved analysis is the answer key, so the learning view hides it after a reload; say so instead of looking erased.
+  const hiddenOwnMasterCount = studentMode && !masterRegistrationMode && !compareMode && ctxIsAdmin && masterHydrated
+    ? Object.entries(customAnswers).filter(([id, patch]) => masterOwnerIds.has(id) && !!(patch as { pos?: unknown } | null)?.pos && !progressMap[id]?.pos).length
+    : 0;
 
   // 병렬(parallel) owner 판별 — `기타 > 접속 > 병렬`
   const isParallelProgress = (p: WordProgress | undefined): boolean => {
@@ -3060,6 +3064,13 @@ const Index = ({
         )}
 
         {/* 정답 입력 모드 안내 배너 — 제거됨 (하단 토글 버튼이 ON 상태로 충분히 표시) */}
+
+        {hiddenOwnMasterCount > 0 && (
+          <div role="status" className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/40 bg-primary/5 px-3 py-1.5 text-xs text-foreground">
+            <span>💾 저장된 분석 <b>{hiddenOwnMasterCount}개</b>는 지워지지 않았습니다. 원장·선생님 계정의 분석은 <b>정답</b>으로 등록되어, 학습 화면에서는 학생처럼 가려져 보입니다.</span>
+            <Link to="?master=1" className="shrink-0 rounded-md border border-primary px-2 py-1 font-bold text-primary hover:bg-primary/10">저장된 분석 보기·수정</Link>
+          </div>
+        )}
 
         {/* 학생용 미니 툴바 — embedMode + studentMode + 비교모드 아닐 때만 */}
         {embedMode && studentMode && !compareMode && (

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { ArrowLeft, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { grammarEntries, grammarEntry, grammarVariants, grammarElementOptions, inferGrammarId, inferGrammarVariant, makeGrammarChoice, type FlatGrammarProgress, type GrammarChoice, type GrammarPos, type MainElement, type SelectableElement, ELEMENT_LABEL, grammarSelectedElement } from '@/lib/grammarTable';
+import { grammarEntries, grammarEntry, grammarVariants, grammarElementOptions, inferGrammarId, inferGrammarVariant, makeGrammarChoice, type FlatGrammarProgress, type GrammarChoice, type GrammarPos, type MainElement, type SelectableElement, ELEMENT_LABEL, BASE_ELEMENTS, grammarSelectedElement } from '@/lib/grammarTable';
 
 interface Props {
   pos: GrammarPos;
@@ -20,7 +20,7 @@ export function MainElementStep({ options, active, hint, onPick, children }: { o
     <div className="flex min-w-0 items-center gap-1.5">
       <p className="shrink-0 whitespace-nowrap text-xs font-bold text-foreground">2) 문장성분 선택</p>
       <div role="group" aria-label="문장성분" tabIndex={0} className="flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-x-auto overscroll-x-contain py-1">
-        {(Object.keys(ELEMENT_NAME) as MainElement[]).map(el => <Button key={el} variant="outline" size="sm" title={`${el} · ${ELEMENT_NAME[el]}`} aria-label={el.includes('의 o') ? el : `${el} ${ELEMENT_NAME[el]}`} disabled={!options.includes(el) && active !== el} aria-pressed={active === el} className={cn('h-7 shrink-0 whitespace-nowrap px-2 text-xs', active === el && 'border-primary bg-primary/10 text-primary disabled:opacity-100')} onClick={() => { if (el !== 'V' && options.includes(el)) onPick?.(el); }}>{ELEMENT_SHORT[el] ?? el}</Button>)}
+        {(Object.keys(ELEMENT_NAME) as MainElement[]).map(el => <Button key={el} variant="outline" size="sm" title={`${el} · ${ELEMENT_NAME[el]}`} aria-label={el.includes('의 o') ? el : `${el} ${ELEMENT_NAME[el]}`} disabled={!options.includes(el) && active !== el} aria-pressed={active === el} className={cn('h-7 shrink-0 whitespace-nowrap', BASE_ELEMENTS.includes(el) ? 'min-w-8 border-2 border-foreground/40 px-2.5 text-sm font-extrabold' : 'px-1.5 text-[11px] font-normal text-muted-foreground', active === el && 'border-primary bg-primary/10 text-primary disabled:opacity-100')} onClick={() => { if (el !== 'V' && options.includes(el)) onPick?.(el); }}>{ELEMENT_SHORT[el] ?? el}</Button>)}
         {children}
       </div>
     </div>

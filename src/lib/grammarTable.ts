@@ -1,8 +1,10 @@
 import type { POS, NounForm, AdjForm, AdvForm } from '@/data/sentences';
 
 export type GrammarPos = Exclude<POS, '동사' | '기타'>;
-export const ELEMENT_LABEL = { S: '주어', V: '동사', O: '목적어', C: '보어', 'I.O': '간접목적어', 'D.O': '직접목적어', 'S.C': '주격보어', 'O.C': '목적격보어', '전치사의 o': '전치사의 목적어', 'to V의 o': 'to V의 목적어', 'V-ing의 o': 'V-ing의 목적어' } as const;
+export const ELEMENT_LABEL = { S: '주어', V: '동사', O: '목적어', 'I.O': '간접목적어', 'D.O': '직접목적어', C: '보어', 'S.C': '주격보어', 'O.C': '목적격보어', '전치사의 o': '전치사의 목적어', 'to V의 o': 'to V의 목적어', 'V-ing의 o': 'V-ing의 목적어' } as const;
 export type MainElement = keyof typeof ELEMENT_LABEL;
+/** The four skeleton elements; the rest are detailed variants shown less prominently. */
+export const BASE_ELEMENTS: readonly MainElement[] = ['S', 'V', 'O', 'C'];
 export type SelectableElement = Exclude<MainElement, 'V'>;
 const OBJECT_ELEMENTS: SelectableElement[] = ['I.O', 'D.O', '전치사의 o', 'to V의 o', 'V-ing의 o'];
 const COMPLEMENT_ELEMENTS: SelectableElement[] = ['C', 'S.C', 'O.C'];

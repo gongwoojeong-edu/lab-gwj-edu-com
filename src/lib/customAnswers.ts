@@ -184,7 +184,9 @@ export const hydrateCustomAnswersFromCloud = async (
     // 다른 사용자 데이터를 hydrate할 때는 localStorage에 저장하지 않음(본인 데이터 오염 방지)
     if (!userIdOverride) saveCustomAnswers(next);
     return next;
-  } catch {
+  } catch (err) {
+    // Student mode has no local copy: returning {} here would silently show saved analysis as erased.
+    if (studentModeFlag && !userIdOverride) throw err;
     return userIdOverride ? {} : loadCustomAnswers();
   }
 };

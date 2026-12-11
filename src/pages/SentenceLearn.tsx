@@ -1375,6 +1375,35 @@ const SentenceLearn = () => {
       </header>
 
       <main className="max-w-3xl mx-auto px-5 py-6 space-y-5">
+        {/* Shown on every step: a failed load must never look like an empty or reset analysis. */}
+        {hydrationError && (
+          <div
+            role="alert"
+            className="rounded-xl border-2 border-amber-400 bg-amber-50 dark:bg-amber-950/40 px-3 py-2.5 flex items-center justify-between gap-3 flex-wrap"
+          >
+            <div className="flex items-start gap-2 text-sm text-amber-900 dark:text-amber-100">
+              <AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0" />
+              <div>
+                <div className="font-bold">{hydrationError}</div>
+                <div className="text-xs opacity-80 mt-0.5">
+                  잠시 후 [다시 불러오기]를 눌러주세요. 작성한 분석은 클라우드에 안전하게 저장되어 있어요.
+                </div>
+              </div>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              className="border-amber-500 text-amber-900 dark:text-amber-100 hover:bg-amber-100 dark:hover:bg-amber-900/40"
+              onClick={() => {
+                setHydrationError(null);
+                setHydrationReloadNonce((n) => n + 1);
+                toast({ title: "분석 데이터를 다시 불러옵니다…" });
+              }}
+            >
+              <RotateCcw className="w-3.5 h-3.5 mr-1" /> 다시 불러오기
+            </Button>
+          </div>
+        )}
         {/* 마스터키 등록 모드 — 요청함에서 "마스터 등록"으로 진입한 경우 */}
         {masterMode && (
           <Card className="p-4 border-2 border-amber-500/50 bg-amber-50/50 dark:bg-amber-500/10">
@@ -1698,34 +1727,6 @@ const SentenceLearn = () => {
                   </span>
                 )}
               </div>
-              {hydrationError && (
-                <div
-                  role="alert"
-                  className="rounded-xl border-2 border-amber-400 bg-amber-50 dark:bg-amber-950/40 px-3 py-2.5 flex items-center justify-between gap-3 flex-wrap"
-                >
-                  <div className="flex items-start gap-2 text-sm text-amber-900 dark:text-amber-100">
-                    <AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0" />
-                    <div>
-                      <div className="font-bold">{hydrationError}</div>
-                      <div className="text-xs opacity-80 mt-0.5">
-                        잠시 후 [다시 불러오기]를 눌러주세요. 작성한 분석은 클라우드에 안전하게 저장되어 있어요.
-                      </div>
-                    </div>
-                  </div>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="border-amber-500 text-amber-900 dark:text-amber-100 hover:bg-amber-100 dark:hover:bg-amber-900/40"
-                    onClick={() => {
-                      setHydrationError(null);
-                      setHydrationReloadNonce((n) => n + 1);
-                      toast({ title: "분석 데이터를 다시 불러옵니다…" });
-                    }}
-                  >
-                    <RotateCcw className="w-3.5 h-3.5 mr-1" /> 다시 불러오기
-                  </Button>
-                </div>
-              )}
               <div className="rounded-2xl border border-border/60 bg-card/40 overflow-clip">
                 <Index
                   embedMode
@@ -1755,8 +1756,7 @@ const SentenceLearn = () => {
                     if (meta.hasMaster || masterCallbackCountRef.current >= 2) {
                       setAnalysisMasterLoaded(true);
                     }
-                    // hydrate 성공 시 자동으로 배너 정리
-                    if (hydrationError) setHydrationError(null);
+                    // The load-failure banner is cleared only by its retry button; this callback also fires after a failed load.
                   }}
                   hintWrongOwnerIds={hintWrongOwnerIds.size > 0 ? hintWrongOwnerIds : undefined}
                 />

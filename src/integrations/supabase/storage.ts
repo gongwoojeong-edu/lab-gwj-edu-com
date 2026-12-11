@@ -272,7 +272,9 @@ export const fetchOwnerProgressForSentence = async (
   const userId = userIdOverride ?? (await getUserId());
   let q = supabase.from("owner_progress").select("*").eq("sentence_id", sentenceId);
   q = userId ? q.eq("user_id", userId) : q.is("user_id", null);
-  const { data } = await q;
+  // A failed read must not look like "nothing saved": callers show a retry banner instead of an empty analysis.
+  const { data, error } = await q;
+  if (error) throw error;
   return (data as OwnerProgressRow[]) ?? [];
 };
 
