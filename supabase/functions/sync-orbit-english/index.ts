@@ -2,7 +2,7 @@
 // Platform Orbit(odyyafiexhebzoodeejl) → lab student_profiles / auth / staff cache
 // 영어과 학생·선생님·반만 동기화, 로그인 정책 동일 (gwj#### / gwjt### + default password)
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.50.0";
-import { isEnglishSyncEligible, isMockTeachingStaff, isStaffSyncEligible } from "./eligibilityPolicy.ts";
+import { isEnglishSyncEligible, isMockTeachingStaff, isStaffSyncEligible, isSupportedStudentLogin, isTimeToTopStudent, studentClassFields, timeToTopTeacherLogin } from "./eligibilityPolicy.ts";
 
 const ORBIT_PROJECT_REF = "odyyafiexhebzoodeejl";
 
@@ -760,6 +760,7 @@ Deno.serve(async (req) => {
     const englishStaff = ((orbitStaff ?? []) as OrbitStaff[]).filter(isStaffSyncEligible);
 
     const staffIdToLabAuth = new Map<string, string>();
+    const staffLoginToLabAuth = new Map<string, string>();
     const validStaffIds: string[] = [];
 
     for (const st of englishStaff) {
@@ -770,6 +771,7 @@ Deno.serve(async (req) => {
 
       const labAuthId = await ensureAuthUser(labSb, loginId, st.name, "teacher");
       staffIdToLabAuth.set(st.id, labAuthId);
+      staffLoginToLabAuth.set(loginId, labAuthId);
       validStaffIds.push(st.id);
 
       const { error: cacheError } = await labSb.from("orbit_staff_cache").upsert({
@@ -910,7 +912,7 @@ Deno.serve(async (req) => {
     }
     for (const row of (orbitStudents ?? []) as OrbitStudent[]) {
       const hakbun = String(row.hakbun ?? "").trim().toLowerCase();
-      if (!hakbun || !/^gwjt?\d{3,4}$/.test(hakbun)) continue;
+      if (!isSupportedStudentLogin(hakbun)) continue;
       if (!isEnglishSyncEligible(row, englishStudentIds)) continue;
       if (!coalesceStatus(row.status)) continue;
       orbitActiveHakbuns.add(hakbun);
@@ -918,7 +920,7 @@ Deno.serve(async (req) => {
 
     for (const row of (orbitStudents ?? []) as OrbitStudent[]) {
       const hakbun = String(row.hakbun ?? "").trim().toLowerCase();
-      if (!hakbun || !/^gwjt?\d{3,4}$/.test(hakbun)) {
+      if (!isSupportedStudentLogin(hakbun)) {
         stats.studentsSkipped += 1;
         continue;
       }
@@ -937,11 +939,20 @@ Deno.serve(async (req) => {
 
       try {
         const teacherStaffId = await resolveEnglishTeacherStaffId(orbitSb, row.id);
-        const teacherAuthId = teacherStaffId
+        const assignedTeacherAuthId = teacherStaffId
           ? staffIdToLabAuth.get(teacherStaffId) ?? null
           : null;
+        const timeToTopTeacher = timeToTopTeacherLogin(hakbun);
+        const teacherAuthId = timeToTopTeacher
+          ? staffLoginToLabAuth.get(timeToTopTeacher) ?? null
+          : assignedTeacherAuthId;
+        if (timeToTopTeacher && !teacherAuthId) {
+          throw new Error("타임투탑 영어 담당 선생님이 활성 영어 직원 목록에 없습니다.");
+        }
 
-        const engClass = await resolveEnglishClass(orbitSb, row.id, classById);
+        const engClass = isTimeToTopStudent(hakbun)
+          ? null
+          : await resolveEnglishClass(orbitSb, row.id, classById);
         const campusName = row.campus_id
           ? campusNameById.get(row.campus_id) ?? null
           : null;
@@ -954,14 +965,7 @@ Deno.serve(async (req) => {
           school_name: null,
           actual_grade: row.grade,
           teacher_id: teacherAuthId,
-          orbit_class_id: engClass?.class_id ?? null,
-          orbit_class_name: engClass?.class_name ?? engClass?.filter_label ?? null,
-          orbit_class_days:
-            engClass?.days && engClass.days.length > 0 ? engClass.days : null,
-          orbit_class_schedule:
-            engClass?.times && Object.keys(engClass.times).length > 0
-              ? engClass.times
-              : null,
+          ...studentClassFields(hakbun, engClass),
           orbit_enrollment_active: true,
         };
 

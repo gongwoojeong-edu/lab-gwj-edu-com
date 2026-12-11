@@ -21,7 +21,7 @@ export type RosterMember = {
 };
 
 const TEACHER_NO_RE = /^gwjt\d{3}$/i;
-const STUDENT_NO_RE = /^gwj\d{4}$/i;
+const STUDENT_NO_RE = /^gwj(?:\d{4}|s\d{3})$/i;
 
 function displayLoginId(studentNo: string): string {
   const id = studentNo.trim().toLowerCase();
