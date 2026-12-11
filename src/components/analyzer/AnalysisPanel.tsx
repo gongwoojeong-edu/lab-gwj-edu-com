@@ -2075,7 +2075,7 @@ interface VerbPanelProps {
   onVerbToggleVoice: () => void;
   onVerbToggleProVerb: () => void;
   onVerbConfirm: () => void;
-  /** One wrapped line under the grammar chart so the popover is not cut off. */
+  /** Compact rows under the grammar chart, with four clearly separated steps. */
   compact?: boolean;
 }
 
@@ -2088,18 +2088,21 @@ const VERB_ASPECTS: VerbAspect[] = ["진행", "완료"];
 //  반복되며 onClick 이벤트가 손실되는 문제가 있었음 — 결함 #2 원인.)
 const VerbRow = ({
   label,
+  step,
   compact,
   children,
 }: {
   label: string;
+  step?: number;
   compact?: boolean;
   children: React.ReactNode;
 }) => (
-  <div className={cn("flex items-center", compact ? "gap-1" : "gap-2")}>
-    <span className={cn("text-[10px] font-bold uppercase tracking-widest text-muted-foreground font-kr", !compact && "w-10")}>
+  <div role="group" aria-label={label} className={cn("grid grid-cols-[64px_minmax(0,1fr)] items-start gap-2", compact ? "py-1.5" : "py-2")}>
+    <span className="flex min-h-7 items-center gap-1.5 text-xs font-bold text-foreground font-kr">
+      {step && <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] text-primary">{step}</span>}
       {label}
     </span>
-    <div className="flex flex-wrap gap-1">{children}</div>
+    <div className="flex min-w-0 flex-wrap items-center gap-1">{children}</div>
   </div>
 );
 
@@ -2116,20 +2119,23 @@ const VerbChip = ({
   onClick: () => void;
   children: React.ReactNode;
 }) => (
-  <button
+  <Button
     type="button"
+    variant="outline"
+    size="sm"
+    aria-pressed={selected}
     onClick={onClick}
     className={cn(
       "rounded-md text-xs font-bold font-kr border transition-all",
-      compact ? "px-2 py-1 min-h-[28px]" : "px-3 py-1.5 min-h-[32px] min-w-[44px]",
+      compact ? "h-7 px-2" : "h-8 px-3 min-w-[44px]",
       selected
-        ? "bg-primary/15 text-primary border-primary/40"
+        ? "bg-primary/15 text-primary border-primary/40 hover:bg-primary/20 hover:text-primary"
         : "bg-card text-foreground border-border hover:border-primary/40 active:bg-primary/10",
       confirmed && !selected && "opacity-80",
     )}
   >
     {children}
-  </button>
+  </Button>
 );
 
 const VerbPanel = ({
@@ -2157,15 +2163,8 @@ const VerbPanel = ({
         <StatusPill status={verbConfirmStatus} />
       </div>}
 
-      <div className={compact ? "flex flex-wrap items-center gap-x-3 gap-y-1" : "space-y-1.5"}>
-        <VerbRow compact={compact} label="문장 형식">
-          {VERB_PATTERNS.map(pattern => (
-            <Button key={pattern} type="button" size="sm" variant={verb.pattern === pattern ? 'default' : 'outline'}
-              className="h-7 px-2 text-xs font-bold font-kr" aria-pressed={verb.pattern === pattern}
-              onClick={() => onVerbTogglePattern?.(pattern)}>{pattern}</Button>
-          ))}
-        </VerbRow>
-        <VerbRow compact={compact} label="수">
+      <div className="divide-y divide-border border-y border-border">
+        <VerbRow compact={compact} step={1} label="수">
           {VERB_NUMBERS.map((n) => (
             <VerbChip compact={compact}
               key={n}
@@ -2177,7 +2176,7 @@ const VerbPanel = ({
             </VerbChip>
           ))}
         </VerbRow>
-        <VerbRow compact={compact} label="시제">
+        <VerbRow compact={compact} step={2} label="시제">
           {VERB_TENSES.map((t) => (
             <VerbChip compact={compact}
               key={t}
@@ -2188,8 +2187,7 @@ const VerbPanel = ({
               {t}
             </VerbChip>
           ))}
-        </VerbRow>
-        <VerbRow compact={compact} label="형">
+          <span aria-hidden="true" className="mx-0.5 h-4 border-l border-border" />
           {VERB_ASPECTS.map((a) => (
             <VerbChip compact={compact}
               key={a}
@@ -2201,10 +2199,16 @@ const VerbPanel = ({
             </VerbChip>
           ))}
         </VerbRow>
-        <VerbRow compact={compact} label="태">
+        <VerbRow compact={compact} step={3} label="태">
           <VerbChip compact={compact} selected={verb.voice} confirmed={confirmed} onClick={onVerbToggleVoice}>
             수동
           </VerbChip>
+        </VerbRow>
+        <VerbRow compact={compact} step={4} label="형식">
+          {VERB_PATTERNS.map(pattern => (
+            <VerbChip key={pattern} compact={compact} selected={verb.pattern === pattern} confirmed={confirmed}
+              onClick={() => onVerbTogglePattern?.(pattern)}>{pattern}</VerbChip>
+          ))}
         </VerbRow>
         <VerbRow compact={compact} label="기타">
           <VerbChip compact={compact} selected={verb.proVerb} confirmed={confirmed} onClick={onVerbToggleProVerb}>
@@ -2219,19 +2223,19 @@ const VerbPanel = ({
         </p>
       )}
 
-      <button
+      <Button
         type="button"
         onClick={onVerbConfirm}
         className={cn(
           "rounded-lg text-[11px] font-bold font-kr transition-all border",
-          compact ? "mt-1.5 px-4 py-1" : "w-full py-1.5",
+          compact ? "mt-1.5 h-8 px-4" : "w-full h-8 mt-2",
           confirmed
             ? "bg-element-o-bg text-element-o border-element-o/40 hover:opacity-90"
             : "bg-primary text-primary-foreground border-primary hover:opacity-90",
         )}
       >
         {confirmed ? (compact ? "✓ 완료 (다시 확정)" : "✓ 동사 분석 완료 (다시 확정)") : "✱ 동사 확정"}
-      </button>
+      </Button>
     </>
   );
 };

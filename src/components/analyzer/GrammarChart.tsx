@@ -67,7 +67,7 @@ export function GrammarChart({ progress, onCommit, onVerbSelect, verbPanel, extr
         </div>}
       </div>)}
     </div>
-    {selected === 'verb' && <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><p className="text-xs font-bold text-foreground">동사 · 수 시제 태</p>{verbPanel}</div>}
+    {selected === 'verb' && <div className="min-w-0 space-y-1"><p className="text-xs font-bold text-foreground">동사 분석</p>{verbPanel}</div>}
     {extra}
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <div className="min-w-0 w-full basis-full">
