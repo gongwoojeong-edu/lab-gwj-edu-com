@@ -40,7 +40,7 @@ export const buildTokensFromEnglish = (english: string): SentenceToken[] => {
   if (!english) return [];
   const out: SentenceToken[] = [];
   // 단어(영문/숫자/어퍼스트로피/하이픈) | 구두점 | 공백
-  const re = /([A-Za-z0-9][A-Za-z0-9'’\-]*)|([.,!?;:"“”()\[\]{}…—–])|(\s+)/g;
+  const re = /([A-Za-z0-9][A-Za-z0-9'’\-‐‑]*)|([.,!?;:"“”()\[\]{}…—–\-‐‑])|(\s+)/g;
   let m: RegExpExecArray | null;
   let wIdx = 0;
   const emptyAnswer = (): WordAnswer => ({

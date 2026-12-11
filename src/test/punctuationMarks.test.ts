@@ -2,6 +2,30 @@ import { describe, it, expect } from "vitest";
 import { PUNCTUATION_KINDS, describePunctuation, mapPunctuationToUnits, missingPunctuation, scanPunctuation } from "@/lib/punctuationMarks";
 
 describe("문장부호 성격", () => {
+  it("대시는 부연 삽입과 계속적용법을 고른다", () => {
+    expect(PUNCTUATION_KINDS['—']).toEqual(['부연(삽입)', '계속적용법']);
+    const targets = scanPunctuation('They stayed—happy at last.');
+    expect(missingPunctuation(targets, [{ markIndex: 0, mark: '—', kind: '계속적용법' }])).toEqual([]);
+  });
+  it("콜론은 부연 삽입과 계속적용법을 고른다", () => {
+    expect(PUNCTUATION_KINDS[':']).toEqual(['부연(삽입)', '계속적용법']);
+    const targets = scanPunctuation('One fact: they stayed.');
+    expect(missingPunctuation(targets, [{ markIndex: 0, mark: ':', kind: '부연(삽입)' }])).toEqual([]);
+  });
+  it("하이픈은 비어 있지 않은 직접 입력 해석이 필요하다", () => {
+    const targets = scanPunctuation('a well-known artist');
+    expect(missingPunctuation(targets, [{ markIndex: 0, mark: '-', kind: '   ' }])).toHaveLength(1);
+    const answers = [{ markIndex: 0, mark: '-', kind: '잘 알려진' }];
+    expect(missingPunctuation(targets, answers)).toEqual([]);
+    expect(describePunctuation(targets[0], answers)).toContain('잘 알려진');
+    expect(mapPunctuationToUnits('well-known', [{ text: 'well-known', clickable: true }]).targets).toHaveLength(1);
+  });
+  it("추가 부호가 기존 콤마·따옴표 저장 키를 바꾸지 않는다", () => {
+    const targets = scanPunctuation('Well-known: “Yes,” she said—quietly.');
+    expect(targets.filter(t => t.mark === '"' || t.mark === ',').map(t => t.markIndex)).toEqual([0, 1]);
+    expect(targets.map(t => t.mark)).toEqual(['-', ':', '"', ',', '—']);
+    expect(scanPunctuation('a–b‐c‑d').map(t => t.mark)).toEqual(['—', '-', '-']);
+  });
   it("콤마·세미콜론·큰따옴표 선택지는 원장이 정한 그대로다", () => {
     expect(PUNCTUATION_KINDS[","]).toEqual(["부사 콤마", "부연(삽입)", "동격", "병렬(나열)", "계속적용법"]);
     expect(PUNCTUATION_KINDS[";"]).toEqual(["순접", "역접"]);

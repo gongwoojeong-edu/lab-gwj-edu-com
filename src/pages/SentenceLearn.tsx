@@ -1776,7 +1776,7 @@ const SentenceLearn = () => {
                         ? "분석을 충분히 진행했어요. 한글 해석으로 넘어가세요."
                         : "분석을 30% 이상 완료했어요. 선생님 정답 등록 후 자동 채점됩니다."
                     : punctuationMissing > 0
-                      ? `✒ 밑줄 친 문장부호(콤마·세미콜론·큰따옴표)의 성격을 모두 골라야 넘어갈 수 있어요. (남은 ${punctuationMissing}개)`
+                      ? `✒ 별표 문장부호의 성격 선택과 하이픈 해석 입력을 모두 완료해야 넘어갈 수 있어요. (남은 ${punctuationMissing}개)`
                     : requiredGateActive
                       ? `⭐ 선생님이 지정한 필수 분석 지점을 모두 분석해야 넘어갈 수 있어요. (필수 ${requiredDone}/${requiredTotal})`
                       : `분석을 30% 이상 완료하면 한글 해석으로 넘어갈 수 있어요. (${Math.round(analysisRate * 100)}% · ${analysisCounts.filled}/${analysisCounts.total})`}

@@ -3,14 +3,17 @@
  * 대상: 콤마 · 세미콜론 · 큰따옴표(여는 따옴표 하나로 한 쌍을 대표). 숫자 사이 콤마(1,000)는 제외.
  * 종류를 늘릴 때는 PUNCTUATION_KINDS 에만 추가한다.
  */
-export type PunctMark = "," | ";" | '"';
+export type PunctMark = "," | ";" | '"' | "—" | "-" | ":";
 
 export const PUNCTUATION_KINDS: Record<PunctMark, readonly string[]> = {
   ",": ["부사 콤마", "부연(삽입)", "동격", "병렬(나열)", "계속적용법"],
   ";": ["순접", "역접"],
   '"': ["인용", "강조", "비유"],
+  "—": ["부연(삽입)", "계속적용법"],
+  "-": [],
+  ":": ["부연(삽입)", "계속적용법"],
 };
-export const PUNCTUATION_NAMES: Record<PunctMark, string> = { ",": "콤마", ";": "세미콜론", '"': "큰따옴표" };
+export const PUNCTUATION_NAMES: Record<PunctMark, string> = { ",": "콤마", ";": "세미콜론", '"': "큰따옴표", "—": "대시", "-": "하이픈", ":": "콜론" };
 
 export interface PunctuationTarget {
   /** 문장 안에서 대상 문장부호의 순번 (0부터) */
@@ -28,6 +31,7 @@ const isDigit = (c?: string) => !!c && c >= "0" && c <= "9";
 
 export function scanPunctuation(text: string): PunctuationTarget[] {
   const out: PunctuationTarget[] = [];
+  const added: PunctuationTarget[] = [];
   let open: PunctuationTarget | null = null;
   const push = (mark: PunctMark, i: number) => {
     const t: PunctuationTarget = { markIndex: out.length, mark, charIndex: i, after: text.slice(0, i).match(/([A-Za-z0-9'’-]+)[^A-Za-z0-9]*$/)?.[1] ?? "" };
@@ -44,9 +48,14 @@ export function scanPunctuation(text: string): PunctuationTarget[] {
       open = push('"', i);
     } else if (ch === "”" || ch === '"') {
       if (open) { open.closeCharIndex = i; open = null; }
+    } else if (ch === ":" || /[—–\-‐‑]/.test(ch)) {
+      const mark: PunctMark = ch === ":" ? ":" : /[—–]/.test(ch) ? "—" : "-";
+      added.push({ markIndex: 0, mark, charIndex: i, after: text.slice(0, i).match(/([A-Za-z0-9'’]+)[^A-Za-z0-9]*$/)?.[1] ?? "" });
     }
   }
-  return out;
+  // Keep existing comma/semicolon/quote keys stable when adding new mark types.
+  added.forEach((t, i) => { t.markIndex = out.length + i; });
+  return [...out, ...added].sort((a, b) => a.charIndex - b.charIndex);
 }
 
 /**
@@ -78,7 +87,7 @@ export function mapPunctuationToUnits(text: string, units: { text: string; click
 
 export function isPunctuationAnswered(target: PunctuationTarget, answers: PunctuationAnswer[]): boolean {
   const a = answers.find((x) => x.markIndex === target.markIndex);
-  return !!a && a.mark === target.mark && PUNCTUATION_KINDS[target.mark].includes(a.kind);
+  return !!a && a.mark === target.mark && (target.mark === "-" ? a.kind.trim().length > 0 : PUNCTUATION_KINDS[target.mark].includes(a.kind));
 }
 
 /** 아직 성격을 고르지 않은 문장부호 (비어 있어야 다음 단계로 갈 수 있다) */

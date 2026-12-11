@@ -940,20 +940,21 @@ const Index = ({
     return out;
   }, [sentence]);
 
-  const isPunct = (w: string) => /^[\.,;:!?"'“”…—–()\[\]{}]+$/.test(w);
+  const isPunct = (w: string) => /^[\.,;:!?"'“”…—–\-‐‑()\[\]{}]+$/.test(w);
 
   // ===== 문장부호 성격 (콤마·세미콜론·큰따옴표 — 분석 단계 필수 선택) =====
   const punctuationEnabled = studentMode && !compareMode && !hydrateUserId;
   const punctuation = useMemo(
     () => mapPunctuationToUnits(
       sentence.tokens.map((t) => t.text).join(""),
-      wordUnits.map((u) => ({ text: u.word, clickable: !u.tokenId && isPunct(u.word) })),
+      wordUnits.map((u) => ({ text: u.word, clickable: (!u.tokenId && isPunct(u.word)) || /[\-‐‑]/.test(u.word) })),
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [sentence, wordUnits],
   );
   const [punctAnswers, setPunctAnswers] = useState<PunctuationAnswer[]>([]);
   const [punctPopupUnit, setPunctPopupUnit] = useState<number | null>(null);
+  const [punctPopupAnchor, setPunctPopupAnchor] = useState<HTMLElement | null>(null);
   useEffect(() => {
     setPunctAnswers([]);
     setPunctPopupUnit(null);
@@ -3179,8 +3180,18 @@ const Index = ({
               ★ 문장부호 {punctuation.targets.length - punctMissingCount}/{punctuation.targets.length}
             </p>
           )}
+          {punctuationEnabled && [...punctuation.byUnit.entries()].some(([idx]) => !isPunct(wordUnits[idx].word)) && (
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              {[...punctuation.byUnit.entries()].filter(([idx]) => !isPunct(wordUnits[idx].word)).map(([idx, targets]) => (
+                <Button key={idx} size="sm" variant={targets.every(t => isPunctuationAnswered(t, punctAnswers)) ? 'secondary' : 'outline'}
+                  onClick={e => { setPunctPopupAnchor(e.currentTarget); setPunctPopupUnit(idx); }}>
+                  {targets.every(t => isPunctuationAnswered(t, punctAnswers)) ? '✓' : '★'} {wordUnits[idx].word} · 하이픈
+                </Button>
+              ))}
+            </div>
+          )}
           {punctuationEnabled && punctPopupUnit !== null && punctuation.byUnit.has(punctPopupUnit) && (
-            <WordReferentPopover key={punctPopupUnit} label="문장부호 성격 선택" anchor={tokenRefs.current.get(punctPopupUnit) ?? null} onClose={() => setPunctPopupUnit(null)}>
+            <WordReferentPopover key={punctPopupUnit} label="문장부호 성격 선택" anchor={punctPopupAnchor ?? tokenRefs.current.get(punctPopupUnit) ?? null} onClose={() => setPunctPopupUnit(null)}>
               <PunctuationChoices targets={punctuation.byUnit.get(punctPopupUnit) ?? []} answers={punctAnswers} onChange={savePunctAnswer} />
             </WordReferentPopover>
           )}
@@ -3243,8 +3254,8 @@ const Index = ({
                       role="button"
                       tabIndex={0}
                       aria-label={`문장부호 ${word} ${marksDone ? "성격 선택됨" : "성격 고르기"}`}
-                      onClick={() => setPunctPopupUnit(idx)}
-                      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setPunctPopupUnit(idx); } }}
+                      onClick={() => { setPunctPopupAnchor(null); setPunctPopupUnit(idx); }}
+                      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setPunctPopupAnchor(null); setPunctPopupUnit(idx); } }}
                       className={cn(
                         "relative text-base font-bold text-foreground self-end leading-tight px-1.5 py-0.5 mx-0.5 rounded cursor-pointer hover:bg-accent",
                       )}
