@@ -14,4 +14,4 @@
 - Keep expanded grammar element choices in grammarTable.ts and persist their base S/O/C in element plus the precise role; this preserves existing progress, workbook shapes and historical answers while distinguishing indirect/direct objects and complement types.
 - A failed read of saved analysis must throw (fetchOwnerProgressForSentence, student-mode hydrateCustomAnswersFromCloud) and surface the retry banner SentenceLearn renders above every step; returning an empty result made saved work look erased.
 - Staff's own owner_progress is the answer key and stays hidden in the plain learning view; Index shows a notice with a link to `?master=1` instead, so hidden rows are never mistaken for lost saves.
-- Element buttons render in ELEMENT_LABEL key order (I.O·D.O directly after O) and BASE_ELEMENTS (S·V·O·C) get the emphasized style.
+- Element buttons render in ELEMENT_LABEL key order (object family together after O, then C·S.C·O.C at the end) and BASE_ELEMENTS (S·V·O·C) get the emphasized style.
