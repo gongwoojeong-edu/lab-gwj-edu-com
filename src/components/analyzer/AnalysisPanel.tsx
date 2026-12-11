@@ -2097,12 +2097,12 @@ const VerbRow = ({
   compact?: boolean;
   children: React.ReactNode;
 }) => (
-  <div role="group" aria-label={label} className={cn("grid grid-cols-[64px_minmax(0,1fr)] items-start gap-2", compact ? "py-1.5" : "py-2")}>
-    <span className="flex min-h-7 items-center gap-1.5 text-xs font-bold text-foreground font-kr">
+  <div role="group" aria-label={label} className={cn("min-w-0 space-y-1 border-border", compact ? "p-1.5" : "p-2", step === 2 && "border-l", step === 3 && "border-t sm:border-t-0 sm:border-l", step === 4 && "border-l border-t sm:border-t-0")}>
+    <span className="flex items-center gap-1.5 text-xs font-bold text-foreground font-kr">
       {step && <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] text-primary">{step}</span>}
       {label}
     </span>
-    <div className="flex min-w-0 flex-wrap items-center gap-1">{children}</div>
+    <div className={cn("flex min-w-0 flex-wrap items-center gap-1", step === 4 && "[&_button]:px-1 sm:[&_button]:px-2")}>{children}</div>
   </div>
 );
 
@@ -2163,7 +2163,7 @@ const VerbPanel = ({
         <StatusPill status={verbConfirmStatus} />
       </div>}
 
-      <div className="divide-y divide-border border-y border-border">
+      <div className="grid grid-cols-2 sm:grid-cols-[1fr_1.7fr_0.65fr_1.45fr] border-y border-border">
         <VerbRow compact={compact} step={1} label="수">
           {VERB_NUMBERS.map((n) => (
             <VerbChip compact={compact}
@@ -2210,11 +2210,6 @@ const VerbPanel = ({
               onClick={() => onVerbTogglePattern?.(pattern)}>{pattern}</VerbChip>
           ))}
         </VerbRow>
-        <VerbRow compact={compact} label="기타">
-          <VerbChip compact={compact} selected={verb.proVerb} confirmed={confirmed} onClick={onVerbToggleProVerb}>
-            대동사
-          </VerbChip>
-        </VerbRow>
       </div>
 
       {wrong && (
@@ -2223,12 +2218,19 @@ const VerbPanel = ({
         </p>
       )}
 
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+        <div role="group" aria-label="기타" className="flex items-center gap-1.5">
+          <span className="text-xs font-bold text-muted-foreground font-kr">기타</span>
+          <VerbChip compact={compact} selected={verb.proVerb} confirmed={confirmed} onClick={onVerbToggleProVerb}>
+            대동사
+          </VerbChip>
+        </div>
       <Button
         type="button"
         onClick={onVerbConfirm}
         className={cn(
           "rounded-lg text-[11px] font-bold font-kr transition-all border",
-          compact ? "mt-1.5 h-8 px-4" : "w-full h-8 mt-2",
+          "h-8 px-4",
           confirmed
             ? "bg-element-o-bg text-element-o border-element-o/40 hover:opacity-90"
             : "bg-primary text-primary-foreground border-primary hover:opacity-90",
@@ -2236,6 +2238,7 @@ const VerbPanel = ({
       >
         {confirmed ? (compact ? "✓ 완료 (다시 확정)" : "✓ 동사 분석 완료 (다시 확정)") : "✱ 동사 확정"}
       </Button>
+      </div>
     </>
   );
 };
