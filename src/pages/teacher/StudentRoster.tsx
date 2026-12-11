@@ -89,6 +89,7 @@ const StudentRoster = () => {
       return (
         m.name.toLowerCase().includes(q) ||
         m.loginId.includes(q) ||
+        `${m.kind === "teacher" ? "gwjt" : "gwj"}${m.loginId}`.includes(q) ||
         (m.englishClass ?? "").toLowerCase().includes(q)
       );
     });
