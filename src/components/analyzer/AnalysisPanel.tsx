@@ -2,6 +2,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 import { Check, X, Lock, Trash2, Table2, Layers } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { VERB_PATTERNS, type VerbPattern } from '@/lib/verbPattern';
 import { GrammarTablePanel } from "./GrammarTablePanel";
 import { grammarSummary } from "@/lib/grammarTable";
 import { GrammarChart } from "./GrammarChart";
@@ -99,6 +100,7 @@ export interface EtcProgress {
 // 동사 진행 상태 (다중 선택)
 // ============================================================
 export interface VerbProgress {
+  pattern?: VerbPattern | null;
   number: VerbNumber | null;
   tense: VerbTense | null;
   aspect: VerbAspect[];
@@ -152,6 +154,7 @@ interface AnalysisPanelProps {
   onEtcCommit?: (kind: EtcKind, role: string) => void;
 
   verb: VerbProgress;
+  onVerbTogglePattern?: (pattern: VerbPattern) => void;
   onVerbToggleNumber: (n: VerbNumber) => void;
   onVerbToggleTense: (t: VerbTense) => void;
   onVerbToggleAspect: (a: VerbAspect) => void;
@@ -451,6 +454,7 @@ export const AnalysisPanel = ({
   onEtcRoleChange,
   onEtcCommit,
   verb,
+  onVerbTogglePattern,
   onVerbToggleNumber,
   onVerbToggleTense,
   onVerbToggleAspect,
@@ -534,6 +538,7 @@ export const AnalysisPanel = ({
       return (
         <VerbPanel
           verb={verb}
+          onVerbTogglePattern={onVerbTogglePattern}
           onVerbToggleNumber={onVerbToggleNumber}
           onVerbToggleTense={onVerbToggleTense}
           onVerbToggleAspect={onVerbToggleAspect}
@@ -589,7 +594,7 @@ export const AnalysisPanel = ({
   const chartSummary = hasSelection ? grammarSummary(chartProgress) : undefined;
   const renderChart = () => onGrammarCommit ? <GrammarChart key={selectionId} progress={chartProgress}
       onCommit={onGrammarCommit} onVerbSelect={() => onPosChange('동사')} onConfirm={() => { setSelectionMenu(null); onSelectionConfirm?.(); }}
-      verbPanel={<VerbPanel compact verb={verb} onVerbToggleNumber={onVerbToggleNumber} onVerbToggleTense={onVerbToggleTense} onVerbToggleAspect={onVerbToggleAspect} onVerbToggleVoice={onVerbToggleVoice} onVerbToggleProVerb={onVerbToggleProVerb} onVerbConfirm={onVerbConfirm} />}
+      verbPanel={<VerbPanel compact verb={verb} onVerbTogglePattern={onVerbTogglePattern} onVerbToggleNumber={onVerbToggleNumber} onVerbToggleTense={onVerbToggleTense} onVerbToggleAspect={onVerbToggleAspect} onVerbToggleVoice={onVerbToggleVoice} onVerbToggleProVerb={onVerbToggleProVerb} onVerbConfirm={onVerbConfirm} />}
       extra={<>
     {(isAdj || isAdv) && <RelationSection variant="modifier" isPending={modifierSectionProps.isPendingModifier} hasTarget={modifierSectionProps.hasModifierTarget} currentTargetLabel={modifierSectionProps.currentModifierTargetLabel} onAssign={onAssignModifierTarget} onClear={onClearModifierTarget} onCancel={onCancelPendingModifier} />}
       </>} /> : null;
@@ -2063,6 +2068,7 @@ const CompletionBlock = ({ label }: { label: string }) => (
 // ============================================================
 interface VerbPanelProps {
   verb: VerbProgress;
+  onVerbTogglePattern?: (pattern: VerbPattern) => void;
   onVerbToggleNumber: (n: VerbNumber) => void;
   onVerbToggleTense: (t: VerbTense) => void;
   onVerbToggleAspect: (a: VerbAspect) => void;
@@ -2128,6 +2134,7 @@ const VerbChip = ({
 
 const VerbPanel = ({
   verb,
+  onVerbTogglePattern,
   onVerbToggleNumber,
   onVerbToggleTense,
   onVerbToggleAspect,
@@ -2151,6 +2158,13 @@ const VerbPanel = ({
       </div>}
 
       <div className={compact ? "flex flex-wrap items-center gap-x-3 gap-y-1" : "space-y-1.5"}>
+        <VerbRow compact={compact} label="문장 형식">
+          {VERB_PATTERNS.map(pattern => (
+            <Button key={pattern} type="button" size="sm" variant={verb.pattern === pattern ? 'default' : 'outline'}
+              className="h-7 px-2 text-xs font-bold font-kr" aria-pressed={verb.pattern === pattern}
+              onClick={() => onVerbTogglePattern?.(pattern)}>{pattern}</Button>
+          ))}
+        </VerbRow>
         <VerbRow compact={compact} label="수">
           {VERB_NUMBERS.map((n) => (
             <VerbChip compact={compact}

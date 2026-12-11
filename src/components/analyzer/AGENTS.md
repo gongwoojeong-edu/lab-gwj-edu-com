@@ -15,3 +15,4 @@
 - A failed read of saved analysis must throw (fetchOwnerProgressForSentence, student-mode hydrateCustomAnswersFromCloud) and surface the retry banner SentenceLearn renders above every step; returning an empty result made saved work look erased.
 - Staff's own owner_progress is the answer key and stays hidden in the plain learning view; Index shows a notice with a link to `?master=1` instead, so hidden rows are never mistaken for lost saves.
 - Element buttons render in ELEMENT_LABEL key order (object family together after O, then C·S.C·O.C at the end) and BASE_ELEMENTS (S·V·O·C) get the emphasized style.
+- Keep verb sentence patterns in verbPattern.ts and persist the optional pattern with verb progress and master patches; old analyses remain valid and this selector does not change grading or progression requirements.

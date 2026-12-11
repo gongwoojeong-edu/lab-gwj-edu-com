@@ -75,8 +75,9 @@ export const buildSubBadgeLabel = (p: OwnerProgress | undefined | null): string 
   }
 
   if (p.pos === "동사") {
-    const { number, tense, aspect, voice, proVerb } = p.verb;
+    const { pattern, number, tense, aspect, voice, proVerb } = p.verb;
     const parts: string[] = [];
+    if (pattern) parts.push(pattern);
     if (number) parts.push(number);
     if (tense) parts.push(tense);
     if (aspect && aspect.length) parts.push(...aspect);

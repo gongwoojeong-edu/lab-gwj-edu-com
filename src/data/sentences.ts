@@ -71,6 +71,7 @@ export type VerbAspect = "진행" | "완료";
 
 export interface VerbAnswer {
   pos: "동사";
+  pattern?: import('@/lib/verbPattern').VerbPattern;
   number?: VerbNumber;
   tense?: VerbTense;
   aspect?: VerbAspect[];

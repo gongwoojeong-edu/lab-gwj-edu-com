@@ -53,6 +53,7 @@ interface AnyProgressLite {
   adv?: { form?: string | null; subtype?: string | null; role?: string | null } | null;
   etc?: { kind?: string | null; role?: string | null } | null;
   verb?: {
+    pattern?: string | null;
     number?: string | null;
     tense?: string | null;
     aspect?: string | null;
@@ -97,6 +98,7 @@ const formatProgressLabel = (p: AnyProgressLite | undefined | null): string => {
       break;
     }
     case "verb": {
+      if (p.verb?.pattern) parts.push(p.verb.pattern);
       if (p.verb?.tense) parts.push(p.verb.tense);
       if (p.verb?.aspect) parts.push(p.verb.aspect);
       if (p.verb?.voice) parts.push(p.verb.voice);

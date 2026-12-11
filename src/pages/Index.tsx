@@ -1,4 +1,5 @@
 import { makeGrammarChoice, grammarSelectedElement, inferGrammarVariant, nextExtraOwnerId, type GrammarChoice } from "@/lib/grammarTable";
+import { isVerbPattern, selectVerbPattern, type VerbPattern } from '@/lib/verbPattern';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -197,6 +198,7 @@ const emptyEtc = (): EtcProgress => ({
 });
 
 const emptyVerb = (): VerbProgress => ({
+  pattern: null,
   number: null,
   tense: null,
   aspect: [],
@@ -235,6 +237,7 @@ const emptyProgress = (): WordProgress => ({
       if (wp.etc.kind) base.kind = wp.etc.kind;
       if (wp.etc.role) base.role = wp.etc.role;
     } else if (wp.pos === "동사") {
+      base.pattern = wp.verb.pattern ?? undefined;
       if (wp.verb.number) base.number = wp.verb.number;
       if (wp.verb.tense) base.tense = wp.verb.tense;
       base.aspect = wp.verb.aspect;
@@ -1079,6 +1082,7 @@ const Index = ({
         if (typeof p.kind === "string") { wp.etc.kind = p.kind as EtcKind; wp.etc.kindStatus = "correct"; }
         if (typeof p.role === "string") { wp.etc.role = p.role as string; wp.etc.roleStatus = "correct"; wp.completed = true; }
       } else if (pos === "동사") {
+        if (isVerbPattern(p.pattern)) wp.verb.pattern = p.pattern;
         if (typeof p.number === "string") wp.verb.number = p.number as VerbNumber;
         if (typeof p.tense === "string") wp.verb.tense = p.tense as VerbTense;
         if (Array.isArray(p.aspect)) wp.verb.aspect = p.aspect as VerbAspect[];
@@ -2363,6 +2367,8 @@ const Index = ({
 
   const handleVerbNumber = (n: VerbNumber) =>
     toggleVerb((v) => ({ ...v, number: v.number === n ? null : n }));
+  const handleVerbPattern = (pattern: VerbPattern) =>
+    toggleVerb(v => ({ ...v, pattern: selectVerbPattern(v.pattern, pattern) }));
   const handleVerbTense = (t: VerbTense) =>
     toggleVerb((v) => ({ ...v, tense: v.tense === t ? null : t }));
   const handleVerbAspect = (a: VerbAspect) =>
@@ -2379,6 +2385,7 @@ const Index = ({
     if (answerInputMode) {
       // 정답 입력 모드: 현재 동사 진행 상태를 그대로 정답으로 저장
       if (selectedId) stagePatch(selectedId, {
+        pattern: v.pattern ?? null,
         number: v.number ?? undefined,
         tense: v.tense ?? undefined,
         aspect: v.aspect,
@@ -2565,6 +2572,7 @@ const Index = ({
       updateProgress(selectedId, prev => ({ ...prev, pos: "기타", posStatus: "correct", etc: { kind, role, kindStatus: "correct", roleStatus: "correct" }, completed: true }));
     },
     verb: progress.verb,
+    onVerbTogglePattern: handleVerbPattern,
     onVerbToggleNumber: handleVerbNumber,
     onVerbToggleTense: handleVerbTense,
     onVerbToggleAspect: handleVerbAspect,
