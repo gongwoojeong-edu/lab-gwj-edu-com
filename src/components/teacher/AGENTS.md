@@ -1,0 +1,3 @@
+# Teacher review rules
+- Keep weekly submission aggregation in weeklySubmissions.ts, using Korea-time Monday weeks and deduplicating logs and approval requests by learner, sentence, attempt and assignment; approval decisions and print actions must not become submissions.
+- WeeklySubmissionReview reads cloud records with paginated, chunked queries and the effective teacher identity, retaining existing database access policies; this keeps the weekly view complete without expanding staff access.
