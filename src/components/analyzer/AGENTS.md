@@ -16,5 +16,6 @@
 - Staff's own owner_progress is the answer key and stays hidden in the plain learning view; Index shows a notice with a link to `?master=1` instead, so hidden rows are never mistaken for lost saves.
 - Element buttons render in ELEMENT_LABEL key order (object family together after O, then C·S.C·O.C at the end) and BASE_ELEMENTS (S·V·O·C) get the emphasized style.
 - Keep verb sentence patterns in verbPattern.ts and persist the optional pattern with verb progress and master patches; old analyses remain valid and this selector does not change grading or progression requirements.
+- Keep L01 shape options in elementaryShapeOptions.ts and persist them in owner progress; the inline elementary picker and both navigation gates share its completeness rule so missing corner labels cannot be bypassed.
 
 - Gate the no-element exception through grammarTable.ts using the selected master owner, and validate its exact grammar/variant at commit; only answer-key editing may designate new exceptions, preventing student overuse without changing other grading.

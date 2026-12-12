@@ -1,5 +1,7 @@
 import { allowsNoElement, isGrammarChoiceAllowed, makeGrammarChoice, grammarSelectedElement, inferGrammarVariant, nextExtraOwnerId, type GrammarChoice } from "@/lib/grammarTable";
 import { isVerbPattern, selectVerbPattern, type VerbPattern } from '@/lib/verbPattern';
+import { elementaryOptionsRequired, readShapeOptions, shapeOptionsComplete, SHAPE_OPTION_GROUPS, type ElementaryShape, type ShapeOptions, type ShapeOptionKey } from '@/lib/elementaryShapeOptions';
+import { ElementaryShapeWord } from '@/components/analyzer/ElementaryShapeOptions';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -148,6 +150,7 @@ import {
 } from "@/integrations/supabase/storage";
 
 type WordProgress = {
+  shapeOptions?: ShapeOptions;
   grammarId?: string;
   pos: POS | null;
   posStatus: StepStatus;
@@ -221,6 +224,7 @@ const emptyProgress = (): WordProgress => ({
   const progressToCloudPatch = (wp: WordProgress): Record<string, unknown> => {
     const base: Record<string, unknown> = { pos: wp.pos };
     if (wp.grammarId) base.grammarId = wp.grammarId;
+    if (wp.shapeOptions) base.shapeOptions = wp.shapeOptions;
     if (wp.pos === "명사") {
       if (wp.noun.form) base.form = wp.noun.form;
       if (wp.noun.element) base.element = wp.noun.element;
@@ -462,6 +466,7 @@ interface IndexProps {
   /** 지시어 기록이 쓰는 원문. 주어지면 분석 단계에서 단어 근처 지시어 선택을 켠다. */
   /** 아직 성격을 고르지 않은 문장부호 개수 통지 (0이어야 해석 단계로 넘어간다). */
   onPunctuationStatus?: (missing: number) => void;
+  onShapeOptionsStatus?: (missing: number) => void;
   /** 분석 진행률(0~1) 변화 콜백 — 외부 게이트에서 사용. meta.hasMaster 로 라벨 결정 */
   onAnalysisProgress?: (
     rate: number,
@@ -521,6 +526,7 @@ const Index = ({
   studentMode = false,
   masterRegistrationMode = false,
   onPunctuationStatus,
+  onShapeOptionsStatus,
   onAnalysisProgress,
   hydrateUserId,
   compareMode = false,
@@ -545,6 +551,7 @@ const Index = ({
   const [autoLoading, setAutoLoading] = useState(true);
   const [allDone, setAllDone] = useState(false);
   const sentence = SENTENCES[sentenceIdx];
+  const elementaryMode = elementaryOptionsRequired(sentence.level);
 
   // 로그인 사용자의 다음 학습 문장 자동 선택
   // 우선순위: embedSentenceId prop > ?sentence= 쿼리 > resolveNextSentence
@@ -1060,6 +1067,7 @@ const Index = ({
       const pos = p.pos as POS | undefined;
       if (!pos) return;
       const wp = emptyProgress();
+      wp.shapeOptions = readShapeOptions(p.shapeOptions);
       if (typeof p.grammarId === "string") wp.grammarId = p.grammarId;
       wp.pos = pos;
       wp.posStatus = "correct";
@@ -1228,9 +1236,14 @@ const Index = ({
     );
   };
 
+  const shapeReady = (wp: WordProgress) => !elementaryMode || shapeOptionsComplete(buildElementBadge(wp), wp.shapeOptions);
+  const shapeMissingCount = elementaryMode ? Object.values(progressMap).filter(wp => wp.pos && !shapeReady(wp)).length : 0;
+  const onShapeOptionsStatusRef = useRef(onShapeOptionsStatus);
+  onShapeOptionsStatusRef.current = onShapeOptionsStatus;
+  useEffect(() => { onShapeOptionsStatusRef.current?.(shapeMissingCount); }, [shapeMissingCount, sentence.id]);
   const completedCount = new Set(
     Object.entries(progressMap)
-      .filter(([, value]) => value.completed)
+      .filter(([, value]) => value.completed && shapeReady(value))
       .flatMap(([ownerId]) => getOwnerTokenIds(ownerId)),
   ).size;
   const sentenceComplete = completedCount === analyzableIds.length && analyzableIds.length > 0;
@@ -1255,7 +1268,7 @@ const Index = ({
   const analysisRate =
     analyzableIds.length > 0 ? wordFilledCount / analyzableIds.length : 0;
   // 30% 이상 분석하면 다음 단계로 진행 가능 (SentenceLearn과 동일 기준)
-  const canAdvanceToTranslation = analysisDone || analysisRate >= 0.3;
+  const canAdvanceToTranslation = shapeMissingCount === 0 && (analysisDone || analysisRate >= 0.3);
 
   // 분석 완료 상태를 Supabase에 동기화 + 임베드 모드면 외부 콜백 호출
   // ⚠ analysis_done=true 마킹 전에 progressMap의 모든 completed owner를 클라우드에
@@ -1471,7 +1484,7 @@ const Index = ({
           owner_id: ownerId,
           progress: merged,
           custom_answer: merged,
-          completed: wp.completed,
+          completed: wp.completed && shapeReady(wp),
         });
       }),
     );
@@ -1480,7 +1493,7 @@ const Index = ({
       console.warn("[studentAnalysisSave] 일부 저장 실패", rejected.map((r) => r.reason));
     }
     return { total: entries.length, saved: entries.length - rejected.length, failed: rejected.length };
-  }, [customAnswers, sentence.id]);
+  }, [customAnswers, sentence.id, elementaryMode]);
 
   useEffect(() => {
     if (!studentMode || !onFlushStudentProgress) return;
@@ -1530,7 +1543,7 @@ const Index = ({
           owner_id: id,
           progress: patch,
           custom_answer: patch,
-          completed: nextProgress.completed,
+          completed: nextProgress.completed && shapeReady(nextProgress),
         }).catch(reportStudentProgressSaveFailure);
       }
       return {
@@ -1571,6 +1584,10 @@ const Index = ({
   };
   // commitPatch: 누적된 patch를 localStorage에 저장 + savedOwnerSet 추가
   const commitPatch = (ownerId: string) => {
+    if (elementaryMode && progressMap[ownerId] && !shapeReady(progressMap[ownerId])) {
+      toast({ title: '도형의 필수 옵션을 모두 골라 주세요.' });
+      return;
+    }
     const pending = pendingPatchMap[ownerId];
     if (pending && Object.keys(pending).length > 0) {
       const next = upsertCustomAnswer(ownerId, pending, sentence.id, customAnswers);
@@ -1592,6 +1609,10 @@ const Index = ({
   // commitAllPatches: pendingPatchMap의 모든 owner를 일괄 commit
   const commitAllPatches = () => {
     const entries = Object.entries(pendingPatchMap);
+    if (elementaryMode && entries.some(([id]) => progressMap[id] && !shapeReady(progressMap[id]))) {
+      toast({ title: '도형의 필수 옵션을 모두 골라 주세요.' });
+      return;
+    }
     if (entries.length === 0) {
       toast({ title: "저장할 변경사항이 없습니다" });
       return;
@@ -1689,7 +1710,7 @@ const Index = ({
       });
     }
 
-    if (!options?.progressPatch?.grammarId && !tokenId.includes("::extra-")) clearActiveSelection();
+    if (!elementaryMode && !options?.progressPatch?.grammarId && !tokenId.includes("::extra-")) clearActiveSelection();
   };
 
   // 선택된 인덱스들에서 분석 패널의 selectedId를 결정
@@ -1857,6 +1878,16 @@ const Index = ({
       .sort(([, a], [, b]) => a.length - b.length);
 
     const hasCompletedOwner = owners.length > 0;
+
+    // Elementary learners reopen the saved shape rather than unknowingly creating another layer.
+    if (elementaryMode && !eraserMode && !e.shiftKey && hasCompletedOwner) {
+      const [ownerId, indices] = owners[0];
+      setPunctPopupUnit(null);
+      setSelectedId(ownerId);
+      setSelectedWordIndices([...indices]);
+      setDragStart(null);
+      return;
+    }
 
     // === 지우개 모드 — 클릭 = 가장 위(가장 안쪽/짧은) layer 1개만 삭제 ===
     // owners는 길이 오름차순 정렬됨 → owners[0]이 가장 안쪽(=가장 위에 쌓인) layer.
@@ -2451,7 +2482,7 @@ const Index = ({
   };
   void _resetForNewSentence;
 
-  const handleGrammarCommit = (choice: GrammarChoice) => {
+  const handleGrammarCommit = (choice: GrammarChoice, resetShapeOptions = false) => {
     if (!selectedId) return;
     const validated = makeGrammarChoice(choice.grammarId,
       grammarSelectedElement(choice) === "V" ? undefined : grammarSelectedElement(choice) as Exclude<ReturnType<typeof grammarSelectedElement>, "V">,
@@ -2461,9 +2492,9 @@ const Index = ({
       toast({ title: "‘성분 없음’은 원장님 정답에 지정된 분석과 일치해야 합니다." });
       return;
     }
-    if (answerInputMode) stagePatch(selectedId, { ...choice, element: choice.element ?? null });
+    if (answerInputMode) stagePatch(selectedId, { ...choice, element: choice.element ?? null, ...(resetShapeOptions ? { shapeOptions: {} } : {}) });
     updateProgress(selectedId, prev => {
-      const next = { ...prev, grammarId: choice.grammarId, pos: choice.pos, posStatus: "correct" as const, completed: true };
+      const next = { ...prev, ...(resetShapeOptions ? { shapeOptions: {} } : {}), grammarId: choice.grammarId, pos: choice.pos, posStatus: "correct" as const, completed: true };
       if (choice.pos === "명사") next.noun = { ...emptyNoun(), form: choice.form as NounForm, element: choice.element ?? null, role: choice.role, formStatus: "correct", elementStatus: "correct", roleStatus: "correct" };
       if (choice.pos === "형용사") next.adj = { ...emptyAdj(), form: choice.form as AdjForm, element: choice.element === "C" ? "C" : "M", role: choice.role, formStatus: "correct", elementStatus: "correct", roleStatus: "correct" };
       if (choice.pos === "부사") next.adv = { ...emptyAdv(), form: choice.form as AdvForm, role: choice.role, formStatus: "correct", roleStatus: "correct" };
@@ -2472,9 +2503,14 @@ const Index = ({
   };
   /** 확인 button: choices are already saved on commit; this re-saves the open owner and tells the learner. */
   const confirmSelection = async () => {
-    if (!studentMode || !selectedId) return;
+    if (!selectedId) return;
     const wp = progressMap[selectedId];
     if (!hasSavableProgress(wp)) return;
+    if (!shapeReady(wp)) {
+      toast({ title: '도형의 필수 옵션을 모두 골라 주세요.' });
+      return;
+    }
+    if (!studentMode) { if (elementaryMode) clearActiveSelection(); return; }
     try {
       const result = await saveStudentProgressEntries([[selectedId, wp]]);
       if (result.failed > 0) {
@@ -2482,6 +2518,7 @@ const Index = ({
         return;
       }
       toast({ title: "✓ 저장됨", description: "고른 분석이 저장되었습니다." });
+      if (elementaryMode) clearActiveSelection();
     } catch (err) {
       reportStudentProgressSaveFailure(err);
     }
@@ -2537,6 +2574,28 @@ const Index = ({
   }, [inlinePanelOpen, selectedId]);
 
   const panelProps = {
+    elementaryMode,
+    elementaryShape: buildElementBadge(progress),
+    shapeOptions: progress.shapeOptions,
+    onShapeSelect: (shape: ElementaryShape) => {
+      if (!selectedId) return;
+      if (buildElementBadge(progress) === shape) return;
+      if (shape === 'V') {
+        if (answerInputMode) stagePatch(selectedId, { pos: '동사', shapeOptions: {} });
+        updateProgress(selectedId, prev => ({ ...emptyProgress(), pos: '동사', posStatus: 'correct', verb: { ...prev.verb, confirmStatus: 'correct' }, shapeOptions: {}, completed: true }));
+        return;
+      }
+      const choice = shape === 'M' ? makeGrammarChoice('4') : makeGrammarChoice('1', shape);
+      if (choice) handleGrammarCommit(choice, true);
+    },
+    onShapeOptionChange: (key: ShapeOptionKey, value: string) => {
+      if (!selectedId) return;
+      const shape = buildElementBadge(progress);
+      if (!shape || !SHAPE_OPTION_GROUPS[shape].some(g => g.key === key && g.values.includes(value))) return;
+      const options = { ...progress.shapeOptions, [key]: value };
+      if (answerInputMode) stagePatch(selectedId, { shapeOptions: options });
+      updateProgress(selectedId, prev => ({ ...prev, shapeOptions: options }));
+    },
     selectionId: selectedId ?? undefined,
     grammarId: progress.grammarId,
     allowNoElement,
@@ -3547,7 +3606,7 @@ const Index = ({
                         ★
                       </span>
                     )}
-                    {(koreanLabel || outerKoreanLabel) && (() => {
+                    {!elementaryMode && (koreanLabel || outerKoreanLabel) && (() => {
                       // 부배지 수직 cascade — 같은 단어 위 N개 layer가 있으면
                       // 안쪽(layer 1)이 가장 아래, 바깥(layer N)이 가장 위로 쌓이도록
                       // layerNum 기반 동적 top 계산. 한 칸 = 16px.
@@ -3649,9 +3708,9 @@ const Index = ({
                         isSelected && "bg-selecting border-b-2 border-selecting-border font-bold",
                       )}
                     >
-                      {word}
+                      {elementaryMode && wp && innerBadge ? <ElementaryShapeWord shape={innerBadge} options={wp.shapeOptions} first={isFirstOfSelection} last={isLastOfSelection}>{word}</ElementaryShapeWord> : word}
                     </span>
-                    {completedElement && isElementBadgeAnchor && !isClauseSelection && (
+                    {!elementaryMode && completedElement && isElementBadgeAnchor && !isClauseSelection && (
                       <span
                         className={cn(
                           "absolute -bottom-3 px-1 py-0 rounded text-[9px] font-bold leading-none tracking-tight pointer-events-none",

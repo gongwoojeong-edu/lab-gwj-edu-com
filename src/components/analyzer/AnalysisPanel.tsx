@@ -6,6 +6,8 @@ import { VERB_PATTERNS, type VerbPattern } from '@/lib/verbPattern';
 import { GrammarTablePanel } from "./GrammarTablePanel";
 import { grammarSummary } from "@/lib/grammarTable";
 import { GrammarChart } from "./GrammarChart";
+import { ElementaryShapeOptions } from './ElementaryShapeOptions';
+import { shapeOptionsComplete, type ElementaryShape, type ShapeOptions, type ShapeOptionKey } from '@/lib/elementaryShapeOptions';
 import type { GrammarChoice } from "@/lib/grammarTable";
 import { createContext, useContext, useEffect, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -110,6 +112,11 @@ export interface VerbProgress {
 }
 
 interface AnalysisPanelProps {
+  elementaryMode?: boolean;
+  elementaryShape?: ElementaryShape;
+  shapeOptions?: ShapeOptions;
+  onShapeSelect?: (shape: ElementaryShape) => void;
+  onShapeOptionChange?: (key: ShapeOptionKey, value: string) => void;
   selectedWord: string | null;
   selectionId?: string;
   grammarId?: string;
@@ -486,6 +493,11 @@ export const AnalysisPanel = ({
   ownerStatus = "empty",
   onSaveAnswer,
   onDiscardAnswer,
+  elementaryMode = false,
+  elementaryShape,
+  shapeOptions = {},
+  onShapeSelect,
+  onShapeOptionChange,
 }: AnalysisPanelProps) => {
   const answerInputMode = useAnswerInputMode();
   const isMobile = useIsMobile();
@@ -600,6 +612,19 @@ export const AnalysisPanel = ({
       extra={<>
     {(isAdj || isAdv) && <RelationSection variant="modifier" isPending={modifierSectionProps.isPendingModifier} hasTarget={modifierSectionProps.hasModifierTarget} currentTargetLabel={modifierSectionProps.currentModifierTargetLabel} onAssign={onAssignModifierTarget} onClear={onClearModifierTarget} onCancel={onCancelPendingModifier} />}
       </>} /> : null;
+
+  if (elementaryMode) return <aside className="min-w-0 bg-card border-t border-border px-3 py-2 space-y-2">
+    <p className="truncate text-sm font-bold text-foreground">{selectedWord}</p>
+    <div role="group" aria-label="문장 도형" className="flex flex-wrap gap-1.5">
+      {([['S', '□ 네모'], ['V', '○ 동그라미'], ['O', '△ 세모'], ['C', '▽ 역삼각형'], ['M', '( ) 괄호']] as const).map(([shape, label]) =>
+        <Button key={shape} variant={elementaryShape === shape ? 'default' : 'outline'} className="h-9 px-2" aria-pressed={elementaryShape === shape} onClick={() => onShapeSelect?.(shape)}>{label}</Button>)}
+    </div>
+    {elementaryShape && onShapeOptionChange && <ElementaryShapeOptions shape={elementaryShape} options={shapeOptions} onChange={onShapeOptionChange} />}
+    <div className="flex items-center justify-between gap-2 border-t border-border pt-2">
+      <p role="status" className="text-xs text-muted-foreground">{!elementaryShape ? '도형 선택 전' : shapeOptionsComplete(elementaryShape, shapeOptions) ? '✓ 필수 선택 완료' : '필수 선택이 남아 있어요'}</p>
+      <Button size="sm" disabled={!elementaryShape || !shapeOptionsComplete(elementaryShape, shapeOptions)} onClick={() => { onSelectionConfirm?.(); }}>확인</Button>
+    </div>
+  </aside>;
 
   return (
     <aside className="min-w-0 glass-panel rounded-xl px-2.5 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">

@@ -196,6 +196,7 @@ const SentenceLearn = () => {
   const [analysisRate, setAnalysisRate] = useState(0);
   /** 분석 화면에서 아직 성격을 고르지 않은 문장부호 개수 (0이어야 해석으로 넘어간다) */
   const [punctuationMissing, setPunctuationMissing] = useState(0);
+  const [shapeOptionsMissing, setShapeOptionsMissing] = useState(0);
   const [analysisHasMaster, setAnalysisHasMaster] = useState(false);
   const [analysisMasterLoaded, setAnalysisMasterLoaded] = useState(false);
   // C — 클라우드 hydrate 실패 시 학생에게 노출할 상태 (무음 실패 방지).
@@ -254,6 +255,7 @@ const SentenceLearn = () => {
   const canAdvanceToTranslation =
     analysisMasterLoaded &&
     punctuationMissing === 0 &&
+    shapeOptionsMissing === 0 &&
     (analysisDone ||
       (requiredGateActive
         ? requiredDone >= requiredTotal
@@ -319,6 +321,7 @@ const SentenceLearn = () => {
   // sentence 변경 시 마스터 로드 게이트 리셋 + 800ms 안전망(외부 fetch가 어떤 이유로 늦거나 실패해도 진행 가능)
   useEffect(() => {
     setAnalysisMasterLoaded(false);
+    setShapeOptionsMissing(0);
     masterCallbackCountRef.current = 0;
     if (!sentenceId) return;
     const t = window.setTimeout(() => setAnalysisMasterLoaded(true), 800);
@@ -1733,6 +1736,7 @@ const SentenceLearn = () => {
                   studentMode={true}
                   masterRegistrationMode={masterMode}
                   onPunctuationStatus={setPunctuationMissing}
+                  onShapeOptionsStatus={setShapeOptionsMissing}
                   embedSentenceId={sentence.id}
                   reloadNonce={hydrationReloadNonce}
                   onHydrationError={(info) => {
@@ -1775,6 +1779,8 @@ const SentenceLearn = () => {
                       : analysisHasMaster
                         ? "분석을 충분히 진행했어요. 한글 해석으로 넘어가세요."
                         : "분석을 30% 이상 완료했어요. 선생님 정답 등록 후 자동 채점됩니다."
+                    : shapeOptionsMissing > 0
+                      ? `도형의 필수 옵션을 모두 골라 주세요. (남은 ${shapeOptionsMissing}개)`
                     : punctuationMissing > 0
                       ? `✒ 별표 문장부호의 성격 선택과 하이픈 해석 입력을 모두 완료해야 넘어갈 수 있어요. (남은 ${punctuationMissing}개)`
                     : requiredGateActive
