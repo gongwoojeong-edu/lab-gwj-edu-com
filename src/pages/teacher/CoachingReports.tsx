@@ -1,4 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
+import { useLearningViewer } from "@/hooks/useLearningViewer";
+import { scopeLearningProfiles } from "@/lib/learningVisibility";
+import { supabase } from "@/integrations/supabase/client";
+import { fetchAllPages } from "@/lib/paginatedQuery";
 import { classSessionsReportText } from "@/lib/classSessionMeta";
 import { TeacherLayout } from "@/components/teacher/TeacherLayout";
 import { Card } from "@/components/ui/card";
@@ -8,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Loader2, Send, Printer, FileText, CheckCircle2 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
-import { fetchActiveStudents, type StudentProfile } from "@/lib/studentProfile";
+import { type StudentProfile } from "@/lib/studentProfile";
 import { GRADE_LABEL, GRADE_ORDER, type ApprovalGrade } from "@/lib/sentenceApprovals";
 import { memoToPlainText, MEMO_FIELD_KEYS, MEMO_FIELD_LABEL } from "@/lib/approvalMemo";
 import {
@@ -43,6 +47,7 @@ const memoFieldSummaryText = (r: StudentCoachingReport): string =>
     .join(" · ");
 
 const CoachingReports = () => {
+  const viewer = useLearningViewer();
   const [students, setStudents] = useState<StudentProfile[]>([]);
   const [preset, setPreset] = useState<PeriodPreset>("this_week");
   const [custom, setCustom] = useState<ReportPeriod | null>(null);
@@ -56,12 +61,20 @@ const CoachingReports = () => {
   const pLabel = periodLabel(period);
 
   useEffect(() => {
-    fetchActiveStudents().then(setStudents).catch(() => setStudents([]));
-  }, []);
+    setStudents([]);
+    if (!viewer.ready) return;
+    let active = true;
+    fetchAllPages((from, to) => scopeLearningProfiles(supabase.from("student_profiles").select("*").eq("orbit_enrollment_active", true).order("user_id").range(from, to), viewer))
+      .then(rows => { if (active) setStudents(rows as unknown as StudentProfile[]); })
+      .catch(e => { if (active) toast({ title: "학생 조회 실패", description: e.message, variant: "destructive" }); });
+    return () => { active = false; };
+  }, [viewer.ready, viewer.viewerId, viewer.isAdmin]);
 
   // 기간이 바뀌면 자동 집계 + 발송 기록 조회
   useEffect(() => {
     let mounted = true;
+    setSrc(null);
+    if (!viewer.ready) return;
     setLoading(true);
     Promise.all([fetchCoachingReportSource(period), fetchSentReportUserIds(period)])
       .then(([s, sent]) => {
@@ -77,7 +90,7 @@ const CoachingReports = () => {
       mounted = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [period.start, period.end]);
+  }, [period.start, period.end, viewer.ready, viewer.viewerId, viewer.isAdmin]);
 
   const reports = useMemo(() => {
     if (!src) return [];

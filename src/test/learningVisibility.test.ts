@@ -1,0 +1,31 @@
+import { describe, expect, it } from "vitest";
+import { canViewLearningStudent, scopeLearningProfiles } from "@/lib/learningVisibility";
+
+describe("학습이력 열람", () => {
+  const teacher = { viewerId: "teacher-a", isAdmin: false };
+  it("강사는 담당 학생만 열람한다", () => {
+    expect(canViewLearningStudent("teacher-a", teacher)).toBe(true);
+    expect(canViewLearningStudent("teacher-b", teacher)).toBe(false);
+  });
+  it("미배정 및 프로필 누락 학생은 강사에게 노출하지 않는다", () => {
+    expect(canViewLearningStudent(null, teacher)).toBe(false);
+    expect(canViewLearningStudent(undefined, teacher)).toBe(false);
+  });
+  it("어드민은 다른 담당과 미배정 학생도 모두 본다", () => {
+    for (const id of ["teacher-a", "teacher-b", null, undefined]) {
+      expect(canViewLearningStudent(id, { viewerId: null, isAdmin: true })).toBe(true);
+    }
+  });
+  it("강사 신원이 없으면 목록을 열지 않는다", () => {
+    expect(canViewLearningStudent(null, { viewerId: null, isAdmin: false })).toBe(false);
+    expect(canViewLearningStudent("teacher-a", { viewerId: null, isAdmin: false })).toBe(false);
+  });
+  it("조회에 담당 강사 조건을 적용하고 어드민 조회는 유지한다", () => {
+    const conditions: unknown[] = [];
+    const query = { eq: (column: string, value: string) => { conditions.push([column, value]); return query; } };
+    scopeLearningProfiles(query, teacher);
+    expect(conditions).toEqual([["teacher_id", "teacher-a"]]);
+    scopeLearningProfiles(query, { viewerId: null, isAdmin: true });
+    expect(conditions).toHaveLength(1);
+  });
+});

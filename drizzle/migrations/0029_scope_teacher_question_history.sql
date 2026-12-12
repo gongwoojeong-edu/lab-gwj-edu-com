@@ -1,0 +1,1 @@
+CREATE POLICY teacher_learning_scope ON public.teaching_questions AS RESTRICTIVE FOR SELECT TO authenticated USING (public.can_read_learning_student(user_id));

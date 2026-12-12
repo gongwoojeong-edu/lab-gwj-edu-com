@@ -13,6 +13,7 @@ import {
 } from "@/lib/approvalChime";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllPages, fetchInChunks } from "@/lib/paginatedQuery";
+import { canViewLearningStudent } from "@/lib/learningVisibility";
 import { toast } from "@/hooks/use-toast";
 
 type Listener = () => void;
@@ -89,7 +90,7 @@ const refresh = async () => {
         );
         scoped = list.filter((r) => {
           const t = teacherOf.get(r.user_id);
-          return t == null || t === user.id;
+          return canViewLearningStudent(t, { viewerId: user.id, isAdmin });
         });
       }
     }

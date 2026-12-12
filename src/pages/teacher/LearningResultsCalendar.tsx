@@ -3,6 +3,8 @@
 // 라우트: /teacher/results-calendar
 // ============================================================
 import { useEffect, useMemo, useState } from "react";
+import { useLearningViewer } from "@/hooks/useLearningViewer";
+import { scopeLearningProfiles } from "@/lib/learningVisibility";
 import { Link, useSearchParams } from "react-router-dom";
 import { TeacherLayout } from "@/components/teacher/TeacherLayout";
 import { Button } from "@/components/ui/button";
@@ -144,6 +146,7 @@ function buildMonthCells(year: number, month1to12: number): { day: number | null
 }
 
 const LearningResultsCalendar = () => {
+  const viewer = useLearningViewer();
   const [searchParams, setSearchParams] = useSearchParams();
   const now = new Date();
   const [year, setYear] = useState<number>(() => Number(searchParams.get("year")) || now.getFullYear());
@@ -169,14 +172,18 @@ const LearningResultsCalendar = () => {
 
   // 학생 목록 로드
   useEffect(() => {
+    setStudents([]);
+    setEventsByDate({});
+    setOpenEvent(null);
+    if (!viewer.ready) return;
     (async () => {
       setLoading(true);
       try {
-        const { data, error } = await supabase
+        const { data, error } = await scopeLearningProfiles(supabase
           .from("student_profiles")
           .select("user_id, display_name, student_no, current_level")
           .eq("orbit_enrollment_active", true)
-          .order("display_name", { ascending: true });
+          .order("display_name", { ascending: true }), viewer);
         if (error) throw error;
         const rows = (data ?? []).map((r: any) => ({
           user_id: r.user_id,
@@ -185,9 +192,7 @@ const LearningResultsCalendar = () => {
           className: r.current_level ?? null,
         })) as StudentRow[];
         setStudents(rows);
-        if (!selectedStudent && rows.length > 0) {
-          setSelectedStudent(rows[0].user_id);
-        }
+        setSelectedStudent(current => rows.some(r => r.user_id === current) ? current : (rows[0]?.user_id ?? null));
       } catch (e: any) {
         toast({ title: "학생 목록 불러오기 실패", description: e?.message ?? "", variant: "destructive" });
       } finally {
@@ -195,7 +200,7 @@ const LearningResultsCalendar = () => {
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [viewer.ready, viewer.viewerId, viewer.isAdmin]);
 
   // 학생별 이번달 총 건수 (사이드 카운트)
   useEffect(() => {
@@ -229,8 +234,10 @@ const LearningResultsCalendar = () => {
 
   // 선택 학생의 이번달 이벤트 로드
   useEffect(() => {
-    if (!selectedStudent) {
+    if (!viewer.ready || !selectedStudent || !students.some(s => s.user_id === selectedStudent)) {
       setEventsByDate({});
+      setGradeBySid({});
+      setOpenEvent(null);
       return;
     }
     (async () => {
@@ -421,7 +428,7 @@ const LearningResultsCalendar = () => {
         setLoadingEvents(false);
       }
     })();
-  }, [selectedStudent, year, month, reloadKey]);
+  }, [selectedStudent, year, month, reloadKey, students, viewer.ready, viewer.viewerId, viewer.isAdmin]);
 
   const cells = useMemo(() => buildMonthCells(year, month), [year, month]);
   const totalEventCount = useMemo(

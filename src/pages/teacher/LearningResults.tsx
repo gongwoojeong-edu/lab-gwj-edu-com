@@ -6,6 +6,8 @@
 // 액션: [PDF] (미리보기) / [인쇄] (즉시 인쇄 처리 + 학습결과함 합류) / [재시험]
 // ============================================================
 import { useEffect, useMemo, useState } from "react";
+import { useLearningViewer } from "@/hooks/useLearningViewer";
+import { scopeLearningProfiles } from "@/lib/learningVisibility";
 import { TeacherLayout } from "@/components/teacher/TeacherLayout";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -113,6 +115,7 @@ const fmtTime = (iso: string) =>
   new Date(iso).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
 
 const LearningResults = () => {
+  const viewer = useLearningViewer();
   const [date, setDate] = useState<string>(toIsoDate(new Date()));
   const [loading, setLoading] = useState(true);
   const [sentenceCounts, setSentenceCounts] = useState<Record<string, { fresh: number; relearn: number }>>({});
@@ -214,6 +217,8 @@ const LearningResults = () => {
   };
 
   const refresh = async () => {
+    if (!viewer.ready) return;
+    setStudents({});
     setLoading(true);
     try {
       const startIso = `${date}T00:00:00+09:00`;
@@ -500,10 +505,11 @@ const LearningResults = () => {
       });
 
       if (allUserIds.length > 0) {
-        const { data: sp } = await supabase
+        const { data: sp, error: spError } = await scopeLearningProfiles(supabase
           .from("student_profiles")
           .select(PROFILE_COLS)
-          .in("user_id", allUserIds);
+          .in("user_id", allUserIds), viewer);
+        if (spError) throw spError;
         (sp ?? []).forEach((s) => {
           const row = s as unknown as ProfileRow;
           // 퇴원/휴원(orbit_enrollment_active=false) 학생은 학습결과에서 숨김
@@ -534,10 +540,11 @@ const LearningResults = () => {
 
       // 오늘 날짜를 보고 있으면, 학습 시작 전이어도 오늘 등원 예정자를 모두 노출
       if (date === toIsoDate(new Date())) {
-        const { data: allActive } = await supabase
+        const { data: allActive, error: activeError } = await scopeLearningProfiles(supabase
           .from("student_profiles")
           .select(PROFILE_COLS)
-          .eq("orbit_enrollment_active", true);
+          .eq("orbit_enrollment_active", true), viewer);
+        if (activeError) throw activeError;
         ((allActive ?? []) as unknown as ProfileRow[]).forEach((row) => {
           const attending = isDashboardAttendingToday({
             classDays: row.orbit_class_days,
@@ -760,6 +767,8 @@ const LearningResults = () => {
 
       // === pre-warm: 풀 iframe 만 살려둠 (HTML 직주입 방식이라 별도 prefetch 불필요) ===
       prewarmPrintDocument();
+    } catch (e) {
+      toast({ title: "학습결과 조회 실패", description: errMsg(e), variant: "destructive" });
     } finally {
       setLoading(false);
     }
@@ -768,7 +777,7 @@ const LearningResults = () => {
   useEffect(() => {
     setSelectedClass("");
     refresh();
-  }, [date]);
+  }, [date, viewer.ready, viewer.viewerId, viewer.isAdmin]);
 
   // 검색/반 선택 전 전체(재원) 학생 목록 — 반 탭 카운트·집계 기준
   const baseEntries = useMemo(

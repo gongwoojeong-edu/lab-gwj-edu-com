@@ -1,0 +1,1 @@
+CREATE POLICY staff_read_paragraph_history ON public.paragraph_flow_progress FOR SELECT TO authenticated USING (public.has_role(auth.uid(), 'admin'::public.app_role) OR public.has_role(auth.uid(), 'teacher'::public.app_role));

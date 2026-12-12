@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { useLearningViewer } from "@/hooks/useLearningViewer";
+import { scopeLearningProfiles } from "@/lib/learningVisibility";
 import { TeacherLayout } from "@/components/teacher/TeacherLayout";
 import { StructuredMemoView } from "@/components/learning/StructuredMemoView";
 import { memoToPlainText } from "@/lib/approvalMemo";
@@ -69,6 +71,7 @@ const toInputDate = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 export default function EvaluationReports() {
+  const viewer = useLearningViewer();
   const [students, setStudents] = useState<StudentRow[]>([]);
   const [start, setStart] = useState<string>(toInputDate(defaultStart));
   const [end, setEnd] = useState<string>(toInputDate(TODAY));
@@ -82,17 +85,21 @@ export default function EvaluationReports() {
 
   // 학생 로드
   useEffect(() => {
+    setStudents([]);
+    setSelectedStudent("");
+    if (!viewer.ready) return;
     (async () => {
-      const { data } = await supabase
+      const { data, error } = await scopeLearningProfiles(supabase
         .from("student_profiles")
         .select("user_id, display_name, student_no, current_level")
         .eq("orbit_enrollment_active", true)
-        .order("display_name", { ascending: true });
+        .order("display_name", { ascending: true }), viewer);
+      if (error) { toast({ title: "학생 조회 실패", description: error.message, variant: "destructive" }); return; }
       const rows = (data ?? []) as StudentRow[];
       setStudents(rows);
-      if (!selectedStudent && rows.length > 0) setSelectedStudent(rows[0].user_id);
+      setSelectedStudent(rows[0]?.user_id ?? "");
     })();
-  }, []);
+  }, [viewer.ready, viewer.viewerId, viewer.isAdmin]);
 
   const studentMap = useMemo(() => {
     const m = new Map<string, StudentRow>();
@@ -101,7 +108,8 @@ export default function EvaluationReports() {
   }, [students]);
 
   const reload = async () => {
-    if (!start || !end) return;
+    if (!viewer.ready || !start || !end) return;
+    setApprovals([]); setAttempts([]); setWordResults([]); setReviewReqs([]);
     setLoading(true);
     try {
       const startIso = new Date(start + "T00:00:00").toISOString();
@@ -144,7 +152,7 @@ export default function EvaluationReports() {
   useEffect(() => {
     reload();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [start, end]);
+  }, [start, end, viewer.ready, viewer.viewerId, viewer.isAdmin]);
 
   // analysis_match_rate 는 0~1 비율로 가정 → %로 변환
   const toPct = (v: number | null | undefined) => {

@@ -1,4 +1,5 @@
 import { countLearningSentences, type LearningSubmission } from "./learningSentenceCounts";
+import { canViewLearningStudent } from "./learningVisibility";
 
 const DAY = 86_400_000;
 const KST = 9 * 3_600_000;
@@ -35,7 +36,7 @@ export interface WeeklyStudent {
 }
 export function visibleWeeklyStudents(students: WeeklyStudent[], viewerId: string | null, isAdmin: boolean) {
   if (!isAdmin && !viewerId) return [];
-  return students.filter(s => s.orbit_enrollment_active && (isAdmin || s.teacher_id === null || s.teacher_id === viewerId));
+  return students.filter(s => s.orbit_enrollment_active && canViewLearningStudent(s.teacher_id, { viewerId, isAdmin }));
 }
 const submissionKey = (row: WeeklySubmission) => JSON.stringify([row.user_id, row.sentence_id, row.attempt_no, row.assignment_id]);
 

@@ -30,7 +30,8 @@ import { Presentation } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { fetchHeldTeachers, filterHeldByTeacher, type HeldTeacher } from "@/lib/heldTeachers";
-import { useStaff } from "@/lib/staff-context";
+import { useLearningViewer } from "@/hooks/useLearningViewer";
+import { canViewLearningStudent } from "@/lib/learningVisibility";
 import { fetchAllPages, fetchInChunks } from "@/lib/paginatedQuery";
 import { useAuth } from "@/hooks/useAuth";
 import type { TranslationAiReview } from "@/lib/translationAiReview";
@@ -180,7 +181,7 @@ interface Row extends SentenceApproval {
 const PAGE_SIZE = 50;
 
 const PendingApprovals = () => {
-  const { effectiveTeacherAuthUserId } = useStaff();
+  const { viewerId: effectiveTeacherAuthUserId } = useLearningViewer();
   const { roles } = useAuth();
   // 관리자만 전체 열람. 선생님은 자기 담당 학생(teacher_id) 것만 본다.
   const isAdmin = roles.includes("admin");
@@ -338,11 +339,11 @@ const PendingApprovals = () => {
         if (isAdmin) return rowsIn;
         if (status === "held") {
           // 보류함은 보류 담당 선생님 기준 — 내 보류함만
-          return rowsIn.filter((r) => r.held_teacher_id === myId);
+          return rowsIn.filter((r) => r.held_teacher_id === myId && canViewLearningStudent(teacherOf.get(r.user_id), { viewerId: myId, isAdmin }));
         }
         return rowsIn.filter((r) => {
           const t = teacherOf.get(r.user_id);
-          return t == null || t === myId;
+          return canViewLearningStudent(t, { viewerId: myId, isAdmin });
         });
       };
       const list = scopeRows(rawList, tab);

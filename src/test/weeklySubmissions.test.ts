@@ -26,9 +26,9 @@ describe("강사용 주간 제출 요약", () => {
   it("오답복습용 가상 문장을 제출 수에서 제외한다", () => {
     expect(mergeWeeklySubmissions([row({ sentence_id: "s1__remediation_2" })], [])).toEqual([]);
   });
-  it("강사는 담당 학생과 미배정 학생만 보며 퇴원생은 제외한다", () => {
+  it("강사는 담당 학생만 보며 미배정·퇴원생은 제외한다", () => {
     const students = [student(), student({ user_id: "b", teacher_id: null }), student({ user_id: "c", teacher_id: "other" }), student({ user_id: "d", orbit_enrollment_active: false })];
-    expect(visibleWeeklyStudents(students, "teacher", false).map(s => s.user_id)).toEqual(["a", "b"]);
+    expect(visibleWeeklyStudents(students, "teacher", false).map(s => s.user_id)).toEqual(["a"]);
     expect(visibleWeeklyStudents(students, "teacher", true).map(s => s.user_id)).toEqual(["a", "b", "c"]);
     expect(visibleWeeklyStudents(students, null, false)).toEqual([]);
   });

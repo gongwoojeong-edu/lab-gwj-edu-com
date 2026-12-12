@@ -2233,6 +2233,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      can_read_learning_student: {
+        Args: { p_student_id: string }
+        Returns: boolean
+      }
       class_kpis_today: {
         Args: Record<PropertyKey, never>
         Returns: {

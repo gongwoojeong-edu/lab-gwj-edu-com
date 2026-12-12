@@ -190,6 +190,27 @@
       "when": 1796918912575,
       "tag": "0026_punctuation_marks_policy_tuning",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797117755839,
+      "tag": "0027_scope_teacher_learning_history",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797118081451,
+      "tag": "0028_allow_scoped_staff_paragraph_history",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797118178890,
+      "tag": "0029_scope_teacher_question_history",
+      "breakpoints": true
     }
   ]
 }
