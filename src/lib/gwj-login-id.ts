@@ -23,6 +23,13 @@ export function buildLoginId(
   role: keyof typeof GWJ_LOGIN,
   digits: string,
 ): string | null {
+  if (role === "student") {
+    const id = digits.trim().toLowerCase();
+    if (/^\d{4}$/.test(id)) return `gwj${id}`;
+    if (/^s\d{3}$/.test(id)) return `gwj${id}`;
+    if (/^gwj\d{4}$/.test(id) || /^gwjs\d{3}$/.test(id)) return id;
+    return null;
+  }
   const cfg = GWJ_LOGIN[role];
   const d = digitsOnly(digits, cfg.digits);
   if (d.length !== cfg.digits) return null;

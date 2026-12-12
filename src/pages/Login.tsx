@@ -72,7 +72,6 @@ const Login = () => {
   const [studentPassword, setStudentPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  const studentCfg = GWJ_LOGIN.student;
   const teacherCfg = GWJ_LOGIN.teacher;
 
   useEffect(() => {
@@ -118,7 +117,7 @@ const Login = () => {
     const loginId = buildLoginId("student", studentDigits);
     if (!loginId) {
       toast({
-        title: `학번은 숫자 ${studentCfg.digits}자리입니다 (예: ${studentCfg.placeholder})`,
+        title: "학번을 확인해 주세요 (예: 0305 또는 gwjs001)",
         variant: "destructive",
       });
       return;
@@ -130,10 +129,9 @@ const Login = () => {
     });
     setSubmitting(false);
     if (error) {
-      const hintId = `gwj${studentDigits.padStart(studentCfg.digits, "0")}`;
       toast({
         title: "학번 또는 비밀번호가 일치하지 않습니다.",
-        description: `학번은 앞 0까지 ${studentCfg.digits}자리, 초기 비밀번호는 ${defaultPasswordFromLoginId(hintId)} 입니다.`,
+        description: `초기 비밀번호는 ${defaultPasswordFromLoginId(loginId)} 입니다.`,
         variant: "destructive",
       });
       return;
@@ -215,15 +213,20 @@ const Login = () => {
             <div>
               <h2 className="text-lg font-semibold">🎓 학생 로그인</h2>
             </div>
-            <PrefixIdField
-              id="studentNo"
-              prefix={studentCfg.prefix}
-              digits={studentCfg.digits}
-              label={studentCfg.label}
-              placeholder={studentCfg.placeholder}
-              value={studentDigits}
-              onChange={setStudentDigits}
-            />
+            <div className="space-y-1.5">
+              <Label htmlFor="studentNo">학번</Label>
+              <Input
+                id="studentNo"
+                value={studentDigits}
+                onChange={(e) => setStudentDigits(e.target.value)}
+                placeholder="0305 또는 gwjs001"
+                inputMode="text"
+                autoCapitalize="none"
+                spellCheck={false}
+                autoComplete="username"
+                className="font-mono text-base"
+              />
+            </div>
             <div className="space-y-1.5">
               <Label htmlFor="studentPassword">비밀번호</Label>
               <Input
@@ -235,8 +238,8 @@ const Login = () => {
                 autoFocus
               />
               <p className="text-[11px] text-muted-foreground">
-                학번 {studentCfg.digits}자리(앞 0 포함, 예: 0305) · 초기 비밀번호: 아이디+마지막 숫자 (gwj0305 →
-                gwj03055)
+                학번: 0305 또는 gwjs001 · 초기 비밀번호: 아이디+마지막 숫자 (gwj0305 →
+                gwj03055 / gwjs001 → gwjs0011)
               </p>
             </div>
             <Button type="submit" className="w-full" disabled={submitting}>
