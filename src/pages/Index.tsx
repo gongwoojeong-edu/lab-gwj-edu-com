@@ -4003,6 +4003,7 @@ const Index = ({
             <TranslationStep
               sentenceId={sentence.id}
               englishSentence={wordUnits.map((w) => w.word).join(" ")}
+              tokens={sentence.tokens}
               onSubmitted={() => {
                 setTranslationDone(true);
                 const passedAtIso = new Date().toISOString();

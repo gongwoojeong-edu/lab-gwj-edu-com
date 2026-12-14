@@ -1929,6 +1929,7 @@ const SentenceLearn = () => {
             <TranslationStep
               sentenceId={sentence.id}
               englishSentence={sentence.english}
+              tokens={sentence.tokens}
               masterMode={masterMode}
               redoMode={
                 masterMode ||

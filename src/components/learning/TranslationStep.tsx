@@ -13,10 +13,14 @@ import { cn } from "@/lib/utils";
 import { STAFF_REFERENT_WORDS, describeAnswer, isAnswerComplete, missingReferents, referentCandidates, shouldBlockForWrongReferents, splitWords, type ReferentAnswer } from "@/lib/pronounReferents";
 import { deleteReferentAnswer, fetchPreviousSentence, fetchReferents, fetchRequiredReferentIndices, precheckReferents, saveReferentAnswer, saveReferents } from "@/lib/pronounReferentStore";
 import { supabase } from "@/integrations/supabase/client";
+import { useQuery } from "@tanstack/react-query";
+import type { SentenceToken } from "@/data/sentences";
+import { buildTranslationAnalysisLabels, fetchOwnCompletedAnalysis } from "@/lib/translationAnalysis";
 
 interface Props {
   sentenceId: string;
   englishSentence: string;
+  tokens: SentenceToken[];
   onSubmitted: (submittedText: string) => void;
   /** 재학습(다시하기) 진입 시 true — 이전에 제출한 해석을 불러와 그대로 고쳐 쓸 수 있게 한다. */
   redoMode?: boolean;
@@ -30,7 +34,7 @@ interface Props {
  *  - 이전 제출이 있으면 "제출됨" 뱃지만 표시하고, [이전 제출 보기/숨기기] 버튼으로만 노출.
  *  - textarea 는 항상 빈 상태로 시작 → 학생이 새로 작성.
  */
-export const TranslationStep = ({ sentenceId, englishSentence, onSubmitted, redoMode = false, masterMode = false }: Props) => {
+export const TranslationStep = ({ sentenceId, englishSentence, tokens, onSubmitted, redoMode = false, masterMode = false }: Props) => {
   const [text, setText] = useState("");
   const [previousText, setPreviousText] = useState<string | null>(null);
   const [showPrevious, setShowPrevious] = useState(false);
@@ -53,6 +57,20 @@ export const TranslationStep = ({ sentenceId, englishSentence, onSubmitted, redo
   const missing = missingReferents(safeEnglishSentence, referents, requiredRefs);
   const [wrongRefs, setWrongRefs] = useState<number[]>([]);
   const [refRetries, setRefRetries] = useState(0);
+  const analysisQuery = useQuery({
+    queryKey: ["own-completed-analysis", sentenceId],
+    queryFn: () => fetchOwnCompletedAnalysis(sentenceId),
+    retry: 1,
+  });
+  const analysisLabels = useMemo(
+    () => buildTranslationAnalysisLabels(analysisQuery.data ?? {}, tokens, rawWords),
+    [analysisQuery.data, tokens, rawWords],
+  );
+
+  useEffect(() => {
+    if (!analysisQuery.error) return;
+    toast({ title: "분석 라벨을 불러오지 못했어요", description: "원문 아래의 다시 불러오기 버튼을 눌러 주세요.", variant: "destructive" });
+  }, [analysisQuery.error]);
 
   useEffect(() => {
     // 정책: 새 학습 진입 시 이전 제출 내용을 불러오지 않는다.
@@ -192,24 +210,39 @@ export const TranslationStep = ({ sentenceId, englishSentence, onSubmitted, redo
             const answer = referents.find((a) => a.wordIndex === i);
             const done = isAnswerComplete(answer) && !wrongRefs.includes(i);
             const needs = candidateSet.has(i) || wrongRefs.includes(i);
-            if (pendingWord === null && !referentOffered(i)) return <span key={i}>{w}</span>;
+            const labels = analysisLabels[i] ?? [];
+            const clickable = pendingWord !== null || referentOffered(i);
             return (
-              <button
-                key={i}
-                type="button"
-                ref={(el) => { if (el) wordRefs.current.set(i, el); else wordRefs.current.delete(i); }}
-                disabled={pendingWord === i}
-                onClick={() => handleWordClick(i)}
-                className={cn(
-                  "rounded px-0.5 hover:bg-accent disabled:bg-muted",
-                  done ? "shadow-[inset_0_-2px_0_hsl(var(--primary)/0.55)]" : needs ? "shadow-[inset_0_-3px_0_hsl(var(--destructive))]" : "",
-                )}
-              >
-                {w}
-              </button>
+              <span key={i} className="inline-flex flex-col items-center" title={labels.length ? `내 분석: ${labels.join(", ")}` : undefined}>
+                <span aria-hidden="true" className="flex h-3 items-center gap-0.5 text-[9px] font-bold leading-3 text-primary/70">
+                  {labels.map((label) => <span key={label}>{label}</span>)}
+                </span>
+                {clickable ? (
+                  <button
+                    type="button"
+                    ref={(el) => { if (el) wordRefs.current.set(i, el); else wordRefs.current.delete(i); }}
+                    disabled={pendingWord === i}
+                    onClick={() => handleWordClick(i)}
+                    className={cn(
+                      "rounded px-0.5 hover:bg-accent disabled:bg-muted",
+                      done ? "shadow-[inset_0_-2px_0_hsl(var(--primary)/0.55)]" : needs ? "shadow-[inset_0_-3px_0_hsl(var(--destructive))]" : "",
+                    )}
+                  >
+                    {w}
+                  </button>
+                ) : <span>{w}</span>}
+              </span>
             );
           })}
         </div>
+        {analysisQuery.isError && (
+          <div role="alert" className="flex items-center justify-between gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-2 py-1 text-[11px] text-destructive">
+            <span>저장된 분석 라벨을 불러오지 못했어요.</span>
+            <button type="button" className="shrink-0 font-bold underline underline-offset-2" disabled={analysisQuery.isFetching} onClick={() => void analysisQuery.refetch()}>
+              {analysisQuery.isFetching ? "불러오는 중…" : "다시 불러오기"}
+            </button>
+          </div>
+        )}
         {pendingWord !== null ? (
           <div className="inline-flex items-center gap-2 rounded-lg border border-border bg-muted px-3 py-1.5 text-[11px] font-bold">
             👉 ‘{cleanWords[pendingWord]}’이(가) 가리키는 단어를 원문에서 누르세요
