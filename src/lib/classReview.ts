@@ -131,24 +131,26 @@ export function latestApprovalIdByKey(rows: { id: string; user_id: string; sente
   return new Map([...best].map(([k, v]) => [k, v.id]));
 }
 
-/** 재학습 점검 화면에서 고른 여러 학생·문장을 한 선생님 수업 자료함에 한꺼번에 담는다.
+/** 고른 여러 학생·문장을 한 선생님 수업 자료함에 한꺼번에 담는다.
  *  남아 있던 재학습 코칭 멘트를 같이 담아, 수업완료 때 학생 안내가 비지 않게 한다. */
 export async function addClassReviewBatch(
-  items: { sentenceId: string; userId: string; coachMemo?: string | null }[],
+  items: { sentenceId: string; userId: string; approvalId?: string | null; coachMemo?: string | null }[],
   teacherId: string,
   note?: string | null,
 ): Promise<number> {
   const unique = [...new Map(items.map(i => [`${i.userId}|${i.sentenceId}`, i])).values()];
   if (!unique.length) return 0;
-  const sentenceIds = [...new Set(unique.map(i => i.sentenceId))];
-  const userIds = [...new Set(unique.map(i => i.userId))];
+  // 승인대기에서 고른 제출 id는 그대로 보관한다. 재학습 점검처럼 id가 없는 경우만 최신 제출을 찾는다.
+  const unresolved = unique.filter(i => i.approvalId === undefined);
+  const sentenceIds = [...new Set(unresolved.map(i => i.sentenceId))];
+  const userIds = [...new Set(unresolved.map(i => i.userId))];
   const approvals = await fetchInChunks(sentenceIds, (ids) =>
     fetchAllPages<{ id: string; user_id: string; sentence_id: string; requested_at: string; attempt_no: number }>((from, to) =>
       supabase.from("sentence_approvals").select("id, user_id, sentence_id, requested_at, attempt_no")
         .in("sentence_id", ids).in("user_id", userIds).order("id").range(from, to) as never));
   const latest = latestApprovalIdByKey(approvals);
   const rows = unique.map(i => ({
-    sentence_id: i.sentenceId, user_id: i.userId, approval_id: latest.get(`${i.userId}|${i.sentenceId}`) ?? null,
+    sentence_id: i.sentenceId, user_id: i.userId, approval_id: i.approvalId !== undefined ? i.approvalId : latest.get(`${i.userId}|${i.sentenceId}`) ?? null,
     teacher_id: teacherId, note: note?.trim() || null, status: "open", done_at: null,
     ...classReviewCoachMemo(i.coachMemo),
   }));

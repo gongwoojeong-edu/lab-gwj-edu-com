@@ -16,6 +16,8 @@ import {
   deleteApprovals,
 } from "@/lib/sentenceApprovals";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { addClassReviewBatch } from "@/lib/classReview";
 import { TeacherApprovalDialog } from "@/components/learning/TeacherApprovalDialog";
 import { StructuredMemoView } from "@/components/learning/StructuredMemoView";
 import { toast } from "@/hooks/use-toast";
@@ -250,6 +252,11 @@ const PendingApprovals = () => {
   const [renderLimit, setRenderLimit] = useState(PAGE_SIZE);
   // 여러 건 한꺼번에 삭제 — 현재 검색·필터로 보이는 항목만 대상
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [classTargets, setClassTargets] = useState<Row[] | null>(null);
+  const [classTeacherId, setClassTeacherId] = useState("");
+  const [classNote, setClassNote] = useState("");
+  const [classSaving, setClassSaving] = useState(false);
+  const [classSaveError, setClassSaveError] = useState<string | null>(null);
   // 책(시리즈)별 필터 — "level::seriesTitle" 키, "all"은 전체
   const [seriesFilter, setSeriesFilter] = useState("all");
   const [aiReviewFilter, setAiReviewFilter] = useState<TranslationReviewFilter>("all");
@@ -563,6 +570,39 @@ const PendingApprovals = () => {
     [filteredRows.length, tab],
   );
 
+  const openClassDialog = () => {
+    setClassTargets(filteredRows.filter(r => selectedIds.has(r.id)));
+    let preferred = effectiveTeacherAuthUserId ?? "";
+    try { preferred = localStorage.getItem("gwjt_last_class_review_teacher_id") || preferred; } catch { /* optional preference */ }
+    setClassTeacherId(heldTeachers.some(t => t.id === preferred) ? preferred : heldTeachers[0]?.id ?? "");
+    setClassNote("");
+    setClassSaveError(null);
+  };
+  const saveClassTargets = async () => {
+    if (!classTargets?.length || !heldTeachers.some(t => t.id === classTeacherId) || classSaving) return;
+    setClassSaving(true);
+    setClassSaveError(null);
+    try {
+      // One mark per student/sentence: retain the newest of the selected submissions, never an unselected round.
+      const targets = [...classTargets].sort((a, b) => a.requested_at.localeCompare(b.requested_at) || a.attempt_no - b.attempt_no);
+      const count = await addClassReviewBatch(targets.map(r => ({
+        sentenceId: r.sentence_id, userId: r.user_id, approvalId: r.id, coachMemo: r.held_memo || r.memo,
+      })), classTeacherId, classNote);
+      try { localStorage.setItem("gwjt_last_class_review_teacher_id", classTeacherId); } catch { /* optional preference */ }
+      const ids = new Set(classTargets.map(r => r.id));
+      setSelectedIds(prev => new Set([...prev].filter(id => !ids.has(id))));
+      setClassTargets(null);
+      toast({ title: `${heldTeachers.find(t => t.id === classTeacherId)?.name ?? "선생님"} 수업 자료함에 ${count}건을 담았어요` });
+      await load();
+    } catch (e) {
+      const message = e && typeof e === "object" && "message" in e ? String(e.message) : String(e);
+      setClassSaveError(message);
+      toast({ title: "수업 자료함에 담지 못했어요", description: message, variant: "destructive" });
+      // A large batch may have saved earlier chunks; refresh without discarding the retry targets.
+      await load();
+    } finally { setClassSaving(false); }
+  };
+
   return (
     <TeacherLayout>
       <div className="p-6 space-y-4 max-w-5xl mx-auto">
@@ -747,12 +787,18 @@ const PendingApprovals = () => {
               <Checkbox checked={allVisibleSelected} onCheckedChange={toggleAllVisible} aria-label="보이는 항목 전체 선택" />
               {allVisibleSelected ? "전체 선택 해제" : `보이는 ${filteredRows.length}건 전체 선택`}
             </label>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               {selectedVisibleIds.length > 0 && (
                 <Button variant="ghost" size="sm" onClick={() => setSelectedIds(new Set())}>
                   선택 해제
                 </Button>
               )}
+              {tab === "pending" && <Button size="sm" variant="outline"
+                disabled={loading || deleting || classSaving || selectedVisibleIds.length === 0}
+                onClick={openClassDialog}>
+                <Presentation className="w-4 h-4 mr-1" />
+                선택 수업자료로{selectedVisibleIds.length > 0 ? ` (${selectedVisibleIds.length}건)` : ""}
+              </Button>}
               <Button
                 variant="destructive"
                 size="sm"
@@ -779,7 +825,7 @@ const PendingApprovals = () => {
               !!row.korean?.trim();
             const aiReviewGroup = getTranslationReviewGroup(row);
             return (
-            <Card key={row.id} className={`p-4 space-y-3 ${selectedIds.has(row.id) ? "ring-2 ring-destructive/50" : ""}`}>
+            <Card key={row.id} className={`p-4 space-y-3 ${selectedIds.has(row.id) ? "ring-2 ring-primary/50" : ""}`}>
 
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-2 text-sm flex-wrap">
@@ -984,6 +1030,28 @@ const PendingApprovals = () => {
             </div>
           )}
         </div>
+
+        <Dialog open={!!classTargets} onOpenChange={open => { if (!open && !classSaving) setClassTargets(null); }}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>수업 자료함에 {classTargets?.length ?? 0}건 담기</DialogTitle>
+              <DialogDescription>선택한 제출을 담당 선생님의 수업 자료함으로 보냅니다. 승인·학습 진도는 바뀌지 않으며, 담긴 제출은 승인 대기에서 빠집니다. 같은 학생의 같은 문장은 하나로 묶입니다.</DialogDescription>
+            </DialogHeader>
+            <Select value={classTeacherId} onValueChange={setClassTeacherId} disabled={classSaving}>
+              <SelectTrigger aria-label="수업 담당 선생님"><SelectValue placeholder="담당 선생님 선택" /></SelectTrigger>
+              <SelectContent>{heldTeachers.map(t => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}</SelectContent>
+            </Select>
+            {teachersError && <div role="alert" className="text-sm text-destructive">선생님 목록을 불러오지 못했어요.
+              <Button variant="outline" size="sm" onClick={() => setTeachersReload(n => n + 1)}>다시 불러오기</Button>
+            </div>}
+            <Input aria-label="수업 설명할 포인트" placeholder="설명할 포인트 (선택)" maxLength={200} value={classNote} disabled={classSaving} onChange={e => setClassNote(e.target.value)} />
+            {classSaveError && <p role="alert" className="text-sm text-destructive">{classSaveError} 다시 담기를 눌러 재시도할 수 있어요.</p>}
+            <DialogFooter>
+              <Button variant="outline" disabled={classSaving} onClick={() => setClassTargets(null)}>취소</Button>
+              <Button disabled={classSaving || teachersError || !heldTeachers.some(t => t.id === classTeacherId)} onClick={() => void saveClassTargets()}>{classSaving ? "담는 중…" : "담기"}</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
         {target && (
           <TeacherApprovalDialog

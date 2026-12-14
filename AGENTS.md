@@ -25,7 +25,7 @@
 - When import-claude-handout picks a new passage code root, treat codes with existing sentence_progress/sentence_approvals history as taken; reusing them attaches old learners' answers and pass state to unrelated new sentences.
 - Record every bookshelf workbook print (unit page and multi-unit dialog) as an append-only row in workbook_print_logs via workbookPrintLog.ts, and show per-student/per-unit print status from it; the browser cannot confirm physical printing, so a row means the print window was opened.
 - NewVersionBanner (appVersion.ts) detects stale tabs and offers a reload; old tabs otherwise show deleted items.
-- Bulk-adding redo-audit rows to the class box goes through addClassReviewBatch with each pair's latest approval id and its stored redo memo; completion then guards newer submissions and keeps the student's redo guidance.
+- Bulk class marks use addClassReviewBatch: approval inbox inputs preserve the selected approval id and memo, while redo-audit inputs resolve the latest approval; this prevents marking an unselected round and preserves coaching guidance.
 - SentenceLearn's answered-question shortcut (shouldSkipPassedQnaSentence) must not skip restart/redo entries; otherwise a redo opens the student's current sentence instead.
 - Keep pronoun-referent rules (candidates, completeness, master comparison) in src/lib/pronounReferents.ts and storage in pronoun_referents via pronounReferentStore.ts; translation submit and the approval window share them, and admin rows act as the answer key.
 - Require a fresh per-item referent review in TeacherApprovalDialog for each opened submission; loading failures block grading so approval cannot bypass unread referents. Class completion remains a coaching resubmission, not final grading.
