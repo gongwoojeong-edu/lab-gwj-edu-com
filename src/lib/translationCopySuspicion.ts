@@ -1,4 +1,4 @@
-export const COPY_SUSPICION_THRESHOLD = 0.9;
+export const COPY_SUSPICION_THRESHOLD = 0.95;
 
 /**
  * 띄어쓰기와 문장부호·기호는 비교에서 제외한다.

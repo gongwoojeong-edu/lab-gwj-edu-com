@@ -47,10 +47,12 @@ describe("AI 검수 승인대기함 분류", () => {
     });
   });
 
-  it("첫 학습의 90% 이상 일치만 표시한다", () => {
+  it("첫 학습의 95% 이상 일치만 표시하고 필터와 개수에 반영한다", () => {
     const first = { attempt_no: 1, submit_count: 1, feedback_count: 0 };
-    expect(isFirstLearningCopySuspect({ ...first, copySimilarity: 0.9 })).toBe(true);
-    expect(isFirstLearningCopySuspect({ ...first, copySimilarity: 0.89 })).toBe(false);
+    const candidates = [0.9, 0.94, 0.95, 1].map(copySimilarity => ({ ...first, copySimilarity }));
+    expect(candidates.map(isFirstLearningCopySuspect)).toEqual([false, false, true, true]);
+    expect(filterTranslationReviewInbox(candidates, "copy_suspect").map(row => row.copySimilarity)).toEqual([0.95, 1]);
+    expect(countTranslationCopySuspects(candidates)).toBe(2);
   });
 
   it("2·3차 코칭 후 완성된 재학습은 배지·필터·개수에서 제외하고 AI 분류는 유지한다", () => {
