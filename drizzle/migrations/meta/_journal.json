@@ -281,6 +281,20 @@
       "when": 1797420992330,
       "tag": "0039_manual_translation_copy_suspicion",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797422598828,
+      "tag": "0040_add_punctuation_ai_reviews",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797422630288,
+      "tag": "0041_optimize_punctuation_review_policy",
+      "breakpoints": true
     }
   ]
 }

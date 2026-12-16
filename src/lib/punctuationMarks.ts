@@ -1,62 +1,14 @@
 /**
  * 문장부호 성격 (분석 단계 필수 선택).
- * 대상: 콤마 · 세미콜론 · 큰따옴표(여는 따옴표 하나로 한 쌍을 대표). 숫자 사이 콤마(1,000)는 제외.
- * 종류를 늘릴 때는 PUNCTUATION_KINDS 에만 추가한다.
+ * 위치·허용 선택지·AI 응답 규칙은 서버와 같은 punctuationReviewPolicy를 쓴다.
+ * 종류를 늘릴 때는 PUNCTUATION_KINDS에만 추가한다.
  */
-export type PunctMark = "," | ";" | '"' | "—" | "-" | ":";
+import { PUNCTUATION_KINDS, scanPunctuation, type PunctMark, type PunctuationAnswer, type PunctuationTarget } from "../../supabase/functions/_shared/punctuationReviewPolicy";
 
-export const PUNCTUATION_KINDS: Record<PunctMark, readonly string[]> = {
-  ",": ["부사 콤마", "부연(삽입)", "동격", "병렬(나열)", "계속적용법"],
-  ";": ["순접", "역접"],
-  '"': ["인용", "강조", "비유"],
-  "—": ["부연(삽입)", "계속적용법"],
-  "-": [],
-  ":": ["부연(삽입)", "계속적용법"],
-};
+export { PUNCTUATION_KINDS, scanPunctuation };
+export type { PunctMark, PunctuationAnswer, PunctuationTarget };
+
 export const PUNCTUATION_NAMES: Record<PunctMark, string> = { ",": "콤마", ";": "세미콜론", '"': "큰따옴표", "—": "대시", "-": "하이픈", ":": "콜론" };
-
-export interface PunctuationTarget {
-  /** 문장 안에서 대상 문장부호의 순번 (0부터) */
-  markIndex: number;
-  mark: PunctMark;
-  charIndex: number;
-  /** 큰따옴표의 닫는 따옴표 위치 */
-  closeCharIndex?: number;
-  /** 바로 앞 단어 (선생님 화면 표시용) */
-  after: string;
-}
-export interface PunctuationAnswer { markIndex: number; mark: string; kind: string }
-
-const isDigit = (c?: string) => !!c && c >= "0" && c <= "9";
-
-export function scanPunctuation(text: string): PunctuationTarget[] {
-  const out: PunctuationTarget[] = [];
-  const added: PunctuationTarget[] = [];
-  let open: PunctuationTarget | null = null;
-  const push = (mark: PunctMark, i: number) => {
-    const t: PunctuationTarget = { markIndex: out.length, mark, charIndex: i, after: text.slice(0, i).match(/([A-Za-z0-9'’-]+)[^A-Za-z0-9]*$/)?.[1] ?? "" };
-    out.push(t);
-    return t;
-  };
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (ch === ",") {
-      if (!(isDigit(text[i - 1]) && isDigit(text[i + 1]))) push(",", i);
-    } else if (ch === ";") {
-      push(";", i);
-    } else if (ch === "“" || (ch === '"' && !open)) {
-      open = push('"', i);
-    } else if (ch === "”" || ch === '"') {
-      if (open) { open.closeCharIndex = i; open = null; }
-    } else if (ch === ":" || /[—–\-‐‑]/.test(ch)) {
-      const mark: PunctMark = ch === ":" ? ":" : /[—–]/.test(ch) ? "—" : "-";
-      added.push({ markIndex: 0, mark, charIndex: i, after: text.slice(0, i).match(/([A-Za-z0-9'’]+)[^A-Za-z0-9]*$/)?.[1] ?? "" });
-    }
-  }
-  // Keep existing comma/semicolon/quote keys stable when adding new mark types.
-  added.forEach((t, i) => { t.markIndex = out.length + i; });
-  return [...out, ...added].sort((a, b) => a.charIndex - b.charIndex);
-}
 
 /**
  * 분석 화면의 조각(단어·문장부호 단위) → 그 조각에 걸린 대상 문장부호.

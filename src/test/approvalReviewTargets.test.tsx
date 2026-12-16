@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-const mocks = vi.hoisted(() => ({ refs: vi.fn(), master: vi.fn(), rpc: vi.fn(), invoke: vi.fn(), punctuation: vi.fn() }));
+const mocks = vi.hoisted(() => ({ refs: vi.fn(), master: vi.fn(), rpc: vi.fn(), invoke: vi.fn(), punctuation: vi.fn(), punctuationReview: vi.fn() }));
 vi.mock("@/lib/pronounReferentStore", () => ({ fetchReferents: mocks.refs, fetchMasterReferents: mocks.master }));
-vi.mock("@/lib/punctuationMarkStore", () => ({ fetchPunctuationMarks: mocks.punctuation }));
+vi.mock("@/lib/punctuationMarkStore", () => ({ fetchPunctuationMarks: mocks.punctuation, requestPunctuationAiReview: mocks.punctuationReview }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: mocks.rpc, functions: { invoke: mocks.invoke } } }));
 vi.mock("@/hooks/use-toast", () => ({ toast: vi.fn() }));
 import { PronounReferentReview } from "@/components/learning/PronounReferentReview";
@@ -18,6 +18,7 @@ beforeEach(() => {
   mocks.rpc.mockResolvedValue({ data: [], error: null });
   mocks.invoke.mockResolvedValue({ data: { items: [] }, error: null });
   mocks.punctuation.mockResolvedValue([]);
+  mocks.punctuationReview.mockResolvedValue({ items: [] });
 });
 
 describe("승인 검토 대상 없는 문장은 조회 생략", () => {
@@ -123,25 +124,41 @@ describe("승인 검토 대상 없는 문장은 조회 생략", () => {
   });
 
   it("마침표·물음표·숫자 사이 콤마만 있으면 문장부호 답안을 읽지 않는다", () => {
-    render(<PunctuationMarkSummary studentUserId="student" sentenceId="sentence" english="Reading costs 1,000 won. Really?" />);
+    render(wrap(<PunctuationMarkSummary studentUserId="student" sentenceId="sentence" english="Reading costs 1,000 won. Really?" />));
     expect(mocks.punctuation).not.toHaveBeenCalled();
     expect(screen.queryByText(/문장부호/)).toBeNull();
   });
 
   it("대상 문장부호가 있으면 저장 내용을 조회하고 표시한다", async () => {
     mocks.punctuation.mockResolvedValue([{ markIndex: 0, mark: ",", kind: "부사 콤마" }]);
-    render(<PunctuationMarkSummary studentUserId="student" sentenceId="sentence" english="However, birds sing." />);
+    render(wrap(<PunctuationMarkSummary studentUserId="student" sentenceId="sentence" english="However, birds sing." />));
     expect(await screen.findByText("콤마 (However 뒤) → 부사 콤마")).toBeInTheDocument();
     expect(mocks.punctuation).toHaveBeenCalledWith("student", "sentence");
   });
 
+  it("원장 정답이 없는 문장부호는 AI 틀림과 정답을 표시한다", async () => {
+    mocks.punctuation.mockResolvedValue([{ markIndex: 0, mark: ",", kind: "동격" }]);
+    mocks.punctuationReview.mockResolvedValue({ items: [{ mark_index: 0, verdict: "wrong", correct_kind: "부사 콤마", reason: "부사 뒤 콤마" }] });
+    render(wrap(<PunctuationMarkSummary studentUserId="student" sentenceId="sentence" approvalId="approval" english="However, birds sing." />));
+    expect(await screen.findByText("· 틀림 · 정답: 부사 콤마")).toBeInTheDocument();
+    expect(mocks.punctuationReview).toHaveBeenCalledWith("approval");
+  });
+
+  it("문장부호 AI 판정 실패를 숨기지 않고 다시 시도할 수 있다", async () => {
+    mocks.punctuation.mockResolvedValue([{ markIndex: 0, mark: ",", kind: "동격" }]);
+    mocks.punctuationReview.mockRejectedValue(new Error("offline"));
+    render(wrap(<PunctuationMarkSummary studentUserId="student" sentenceId="sentence" approvalId="approval" english="However, birds sing." />));
+    expect(await screen.findByRole("alert")).toHaveTextContent("문장부호 정답 판정을 불러오지 못했어요");
+    expect(screen.getByRole("button", { name: "다시 판정" })).toBeInTheDocument();
+  });
+
   it("같은 문장의 원문에 문장부호가 추가되면 조회하고 삭제되면 더 읽지 않는다", async () => {
-    const view = render(<PunctuationMarkSummary studentUserId="student" sentenceId="sentence" english="Birds sing." />);
+    const view = render(wrap(<PunctuationMarkSummary studentUserId="student" sentenceId="sentence" english="Birds sing." />));
     expect(mocks.punctuation).not.toHaveBeenCalled();
     mocks.punctuation.mockResolvedValue([{ markIndex: 0, mark: ",", kind: "부사 콤마" }]);
-    view.rerender(<PunctuationMarkSummary studentUserId="student" sentenceId="sentence" english="However, birds sing." />);
+    view.rerender(wrap(<PunctuationMarkSummary studentUserId="student" sentenceId="sentence" english="However, birds sing." />));
     expect(await screen.findByText("콤마 (However 뒤) → 부사 콤마")).toBeInTheDocument();
-    view.rerender(<PunctuationMarkSummary studentUserId="student" sentenceId="sentence" english="Birds sing." />);
+    view.rerender(wrap(<PunctuationMarkSummary studentUserId="student" sentenceId="sentence" english="Birds sing." />));
     expect(mocks.punctuation).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(/문장부호 성격/)).toBeNull();
   });

@@ -84,6 +84,7 @@ import { toast } from "@/hooks/use-toast";
 import { StructuredMemoView } from "@/components/learning/StructuredMemoView";
 import { requestTranslationAiReview } from "@/lib/translationAiReview";
 import { requestReferentAiReview } from "@/lib/pronounReferentStore";
+import { requestPunctuationAiReview } from "@/lib/punctuationMarkStore";
 import { TeacherFeedbackPanel } from "@/components/student/TeacherFeedbackPanel";
 import { TeachingQnaPanel } from "@/components/learning/TeachingQnaPanel";
 import { PraiseSparkle } from "@/components/learning/PraiseSparkle";
@@ -2058,6 +2059,9 @@ const SentenceLearn = () => {
                   });
                   void requestReferentAiReview(ap.id).catch((e) => {
                     console.warn("[referent AI review] request failed", e);
+                  });
+                  void requestPunctuationAiReview(ap.id).catch((e) => {
+                    console.warn("[punctuation AI review] request failed", e);
                   });
                   // 메인덱·특별과제 모두: 승인 대기 없이 바로 다음 문장으로 진행
                   await writeMyProg(sentence.id, {

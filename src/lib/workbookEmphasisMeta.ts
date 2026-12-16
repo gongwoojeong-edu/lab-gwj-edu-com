@@ -23,15 +23,23 @@ export function wrongReferentWordIndices(
     .map((a) => a.wordIndex);
 }
 
-/** 원장이 고른 성격(정답)과 다른 문장부호의 글자 위치. 정답이 없거나 학생이 고르지 않은 부호, 직접 입력형(하이픈)은 제외. */
-export function wrongPunctuationCharIndices(english: string, answers: PunctuationAnswer[], key: PunctuationAnswer[]): number[] {
+/** 원장 정답 우선, 정답이 없는 항목만 AI 틀림 판정을 사용한다. 판단 불가·미판정·미선택·하이픈은 굵게 하지 않는다. */
+export function wrongPunctuationCharIndices(
+  english: string,
+  answers: PunctuationAnswer[],
+  key: PunctuationAnswer[],
+  ai: { mark_index: number; verdict: "correct" | "wrong" | "uncertain" }[] = [],
+): number[] {
   const out: number[] = [];
   for (const t of scanPunctuation(english)) {
     if (t.mark === "-") continue;
     const same = (x: PunctuationAnswer) => x.markIndex === t.markIndex && x.mark === t.mark;
     const k = key.find(same);
     const a = answers.find(same);
-    if (!k || !a || !PUNCTUATION_KINDS[t.mark].includes(k.kind) || a.kind === k.kind) continue;
+    if (!a || !PUNCTUATION_KINDS[t.mark].includes(a.kind)) continue;
+    const hasMaster = !!k && PUNCTUATION_KINDS[t.mark].includes(k.kind);
+    const wrong = hasMaster ? a.kind !== k!.kind : !hasMaster && ai.find(x => x.mark_index === t.markIndex)?.verdict === "wrong";
+    if (!wrong) continue;
     out.push(t.charIndex);
     if (t.closeCharIndex != null) out.push(t.closeCharIndex);
   }

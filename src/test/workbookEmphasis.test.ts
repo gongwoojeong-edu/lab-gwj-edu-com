@@ -32,6 +32,19 @@ describe("워크북: 틀린 지시어·문장부호만 굵게", () => {
     expect(wrongPunctuationCharIndices(english, [], key)).toEqual([]);
   });
 
+  it("원장 정답이 없으면 AI가 명확히 틀렸다고 한 문장부호만 굵게 하고 판단 불가는 제외한다", () => {
+    const english = "However, birds sing, and fly.";
+    const answers = [{ markIndex: 0, mark: ",", kind: "동격" }, { markIndex: 1, mark: ",", kind: "병렬(나열)" }];
+    expect(wrongPunctuationCharIndices(english, answers, [], [{ mark_index: 0, verdict: "wrong" }, { mark_index: 1, verdict: "uncertain" }])).toEqual([7]);
+  });
+
+  it("원장 정답은 AI 판정보다 우선하며 AI가 틀렸다고 해도 원장 정답과 같으면 굵게 하지 않는다", () => {
+    const english = "However, birds sing.";
+    const answers = [{ markIndex: 0, mark: ",", kind: "부사 콤마" }];
+    const key = [{ markIndex: 0, mark: ",", kind: "부사 콤마" }];
+    expect(wrongPunctuationCharIndices(english, answers, key, [{ mark_index: 0, verdict: "wrong" }])).toEqual([]);
+  });
+
   it("틀린 큰따옴표는 여는·닫는 따옴표를 함께 잡는다", () => {
     const english = 'He said "no" again.';
     expect(wrongPunctuationCharIndices(english, [{ markIndex: 0, mark: '"', kind: "강조" }], [{ markIndex: 0, mark: '"', kind: "인용" }])).toEqual([8, 11]);
