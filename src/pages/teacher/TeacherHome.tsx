@@ -15,6 +15,7 @@ import { fetchActiveStudents, type StudentProfile } from "@/lib/studentProfile";
 import { useAuth } from "@/hooks/useAuth";
 import { useStaff } from "@/lib/staff-context";
 import { usePendingReviewCount } from "@/hooks/usePendingReviewCount";
+import { usePendingAnalysisSkipCount } from "@/hooks/usePendingAnalysisSkipCount";
 import DailyTestSummary from "@/components/teacher/DailyTestSummary";
 import ClassKpiCards from "@/components/stats/ClassKpiCards";
 import TodayAttendeesPanel from "@/components/teacher/TodayAttendeesPanel";
@@ -47,6 +48,7 @@ const TeacherHome = () => {
   const [students, setStudents] = useState<StudentProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const pendingCount = usePendingReviewCount();
+  const analysisSkipCount = usePendingAnalysisSkipCount();
   const [showDeferredWidgets, setShowDeferredWidgets] = useState(false);
 
   const canToggleScope = roles.includes("admin") || isDirector;
@@ -89,7 +91,8 @@ const TeacherHome = () => {
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           {TILES.map((t) => {
             const Icon = t.icon;
-            const showBadge = t.badgeKey === "pending" && pendingCount > 0;
+            const requestCount = pendingCount + analysisSkipCount;
+            const showBadge = t.badgeKey === "pending" && requestCount > 0;
             return (
               <Link key={t.to} to={t.to}>
                 <Card className="relative p-3 hover:border-primary/50 hover:shadow-md transition-all cursor-pointer h-full">
@@ -98,7 +101,7 @@ const TeacherHome = () => {
                   <div className="text-[11px] text-muted-foreground mt-0.5">{t.desc}</div>
                   {showBadge && (
                     <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1.5 rounded-full bg-destructive text-destructive-foreground text-[10px] font-bold flex items-center justify-center shadow">
-                      {pendingCount}
+                      {requestCount}
                     </span>
                   )}
                 </Card>

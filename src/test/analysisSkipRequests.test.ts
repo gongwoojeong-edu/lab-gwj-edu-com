@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({ from: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: mocks.from } }));
 vi.mock("@/lib/authState", () => ({ getCurrentUserId: async () => "teacher-1" }));
 
-import { requestAnalysisSkip, reviewAnalysisSkipRequest } from "@/lib/analysisSkipRequests";
+import { fetchHandledAnalysisSkipRequests, requestAnalysisSkip, reviewAnalysisSkipRequest } from "@/lib/analysisSkipRequests";
 
 describe("분석 스킵 요청·승인", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -23,6 +23,19 @@ describe("분석 스킵 요청·승인", () => {
     await expect(requestAnalysisSkip("sentence-1")).resolves.toEqual(pending);
     expect(insertQuery.insert).toHaveBeenCalledWith({ user_id: "teacher-1", sentence_id: "sentence-1" });
     expect(readQuery.eq).toHaveBeenCalledWith("sentence_id", "sentence-1");
+  });
+
+  it("처리완료함은 승인·반려 요청을 처리 시각 최신순으로 읽는다", async () => {
+    const handled = [{ id: "request-2", status: "approved" }];
+    const query = { select: vi.fn(), in: vi.fn(), order: vi.fn(), limit: vi.fn().mockResolvedValue({ data: handled, error: null }) };
+    query.select.mockReturnValue(query); query.in.mockReturnValue(query); query.order.mockReturnValue(query);
+    mocks.from.mockReturnValue(query);
+
+    await expect(fetchHandledAnalysisSkipRequests()).resolves.toEqual(handled);
+    expect(query.in).toHaveBeenCalledWith("status", ["approved", "rejected"]);
+    expect(query.order).toHaveBeenCalledWith("reviewed_at", { ascending: false });
+    expect(query.order).toHaveBeenCalledWith("id", { ascending: false });
+    expect(query.limit).toHaveBeenCalledWith(100);
   });
 
   it("선생님 승인은 대기 요청에만 처리자와 처리 시각을 기록한다", async () => {

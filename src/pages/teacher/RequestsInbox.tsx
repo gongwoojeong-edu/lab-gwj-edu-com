@@ -1,6 +1,6 @@
 // ============================================================
 // RequestsInbox — 통합 [요청확인] 페이지
-// 유닛 인쇄 요청 + 자료열람 요청 + (레거시) 지문별 시험지 + 정답보기
+// 유닛 인쇄 요청 + 자료열람 요청 + 분석 스킵 + (레거시) 지문별 시험지 + 정답보기
 // ============================================================
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -79,6 +79,13 @@ import {
   subscribeToMaterialViewRequests,
   type MaterialViewRequest,
 } from "@/lib/materialViewRequests";
+import {
+  fetchPendingAnalysisSkipRequests,
+  fetchHandledAnalysisSkipRequests,
+  reviewAnalysisSkipRequest,
+  subscribeToAnalysisSkipRequests,
+  type AnalysisSkipRequest,
+} from "@/lib/analysisSkipRequests";
 import { UnitWorkbookPreviewDialog } from "@/components/teacher/UnitWorkbookPreviewDialog";
 import { loadRequestWorkbook, printRequestWorkbook, type RequestWorkbook } from "@/lib/requestWorkbook";
 import type { WorkbookMode } from "@/lib/unitWorkbook";
@@ -93,7 +100,8 @@ type InboxItem =
   | { kind: "print"; created_at: string; row: PrintRequest }
   | { kind: "review"; created_at: string; row: AnalysisReviewRequest }
   | { kind: "unit_print"; created_at: string; row: UnitWorkflowRow }
-  | { kind: "material_view"; created_at: string; row: MaterialViewRequest };
+  | { kind: "material_view"; created_at: string; row: MaterialViewRequest }
+  | { kind: "analysis_skip"; created_at: string; row: AnalysisSkipRequest };
 
 const RequestsInbox = () => {
   const navigate = useNavigate();
@@ -104,6 +112,8 @@ const RequestsInbox = () => {
   const [handledUnitPrintRows, setHandledUnitPrintRows] = useState<UnitWorkflowRow[]>([]);
   const [materialViewRows, setMaterialViewRows] = useState<MaterialViewRequest[]>([]);
   const [handledMaterialViewRows, setHandledMaterialViewRows] = useState<MaterialViewRequest[]>([]);
+  const [analysisSkipRows, setAnalysisSkipRows] = useState<AnalysisSkipRequest[]>([]);
+  const [handledAnalysisSkipRows, setHandledAnalysisSkipRows] = useState<AnalysisSkipRequest[]>([]);
   const [unitLabels, setUnitLabels] = useState<Record<string, string>>({});
   const [students, setStudents] = useState<Record<string, StudentInfo>>({});
   const [masterMap, setMasterMap] = useState<Record<string, boolean>>({});
@@ -126,7 +136,7 @@ const RequestsInbox = () => {
   const refresh = async () => {
     setLoading(true);
     try {
-      const [pl, hp, rl, up, hup, mv, hmv] = await Promise.all([
+      const [pl, hp, rl, up, hup, mv, hmv, asr, hasr] = await Promise.all([
         fetchPendingPrintRequests(),
         fetchHandledPrintRequests(100),
         fetchInboxReviewRequests(),
@@ -134,6 +144,8 @@ const RequestsInbox = () => {
         fetchRecentlyPrintedUnitWorkflows(100),
         fetchPendingMaterialViewRequests(),
         fetchHandledMaterialViewRequests(100),
+        fetchPendingAnalysisSkipRequests(),
+        fetchHandledAnalysisSkipRequests(100),
       ]);
       setPrintRows(pl);
       setHandledPrintRows(hp);
@@ -142,6 +154,8 @@ const RequestsInbox = () => {
       setHandledUnitPrintRows(hup);
       setMaterialViewRows(mv);
       setHandledMaterialViewRows(hmv);
+      setAnalysisSkipRows(asr);
+      setHandledAnalysisSkipRows(hasr);
       const userIds = Array.from(
         new Set([
           ...pl.map((r) => r.user_id),
@@ -151,6 +165,8 @@ const RequestsInbox = () => {
           ...hup.map((r) => r.user_id),
           ...mv.map((r) => r.user_id),
           ...hmv.map((r) => r.user_id),
+          ...asr.map((r) => r.user_id),
+          ...hasr.map((r) => r.user_id),
         ]),
       );
       if (userIds.length > 0) {
@@ -209,11 +225,13 @@ const RequestsInbox = () => {
     const u2 = subscribeToReviewRequests(() => refresh());
     const u3 = subscribeToUnitWorkflows(() => refresh());
     const u4 = subscribeToMaterialViewRequests(() => refresh());
+    const u5 = subscribeToAnalysisSkipRequests(() => refresh());
     return () => {
       u1?.();
       u2?.();
       u3?.();
       u4?.();
+      u5?.();
     };
   }, []);
 
@@ -251,10 +269,15 @@ const RequestsInbox = () => {
         created_at: r.requested_at,
         row: r,
       })),
+      ...analysisSkipRows.map((r): InboxItem => ({
+        kind: "analysis_skip",
+        created_at: r.requested_at,
+        row: r,
+      })),
     ];
     out.sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at));
     return out;
-  }, [printRows, reviewRows, unitPrintRows, materialViewRows]);
+  }, [printRows, reviewRows, unitPrintRows, materialViewRows, analysisSkipRows]);
 
   const doneItems = useMemo<InboxItem[]>(() => {
     const out: InboxItem[] = [
@@ -280,10 +303,15 @@ const RequestsInbox = () => {
         created_at: r.responded_at ?? r.requested_at,
         row: r,
       })),
+      ...handledAnalysisSkipRows.map((r): InboxItem => ({
+        kind: "analysis_skip",
+        created_at: r.reviewed_at ?? r.requested_at,
+        row: r,
+      })),
     ];
     out.sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at));
     return out;
-  }, [handledPrintRows, reviewRows, handledUnitPrintRows, handledMaterialViewRows]);
+  }, [handledPrintRows, reviewRows, handledUnitPrintRows, handledMaterialViewRows, handledAnalysisSkipRows]);
 
   const pendingCount = pendingItems.length;
   const doneCount = doneItems.length;
@@ -411,6 +439,22 @@ const RequestsInbox = () => {
     }
   };
 
+  const handleAnalysisSkipReview = async (id: string, decision: "approved" | "rejected") => {
+    const busyKey = `analysis-skip:${id}`;
+    if (busy[busyKey]) return;
+    setBusy((prev) => ({ ...prev, [busyKey]: true }));
+    try {
+      await reviewAnalysisSkipRequest(id, decision);
+      toast({ title: decision === "approved" ? "분석 스킵 승인" : "분석 스킵 반려" });
+      setTab("done");
+      await refresh();
+    } catch (e) {
+      toast({ title: "처리 실패", description: errMsg(e), variant: "destructive" });
+    } finally {
+      setBusy((prev) => ({ ...prev, [busyKey]: false }));
+    }
+  };
+
   const handleDelete = async (item: InboxItem) => {
     const ok = window.confirm(
       "이 요청 기록을 영구 삭제할까요?\n(테스트/실수 데이터 정리용 — 되돌릴 수 없습니다)",
@@ -458,7 +502,7 @@ const RequestsInbox = () => {
               <Inbox className="size-6 text-primary" /> 요청확인
             </h1>
             <p className="text-sm text-muted-foreground mt-1">
-              유닛 인쇄·자료열람·정답보기 요청을 한 곳에서 처리합니다.
+              유닛 인쇄·자료열람·분석 스킵·정답보기 요청을 한 곳에서 처리합니다.
             </p>
           </div>
         </div>
@@ -630,6 +674,55 @@ const RequestsInbox = () => {
                           <XCircle className="size-3 mr-1" /> 반려
                         </Button>
                       </>
+                    )}
+                  </Card>
+                );
+              }
+
+              if (it.kind === "analysis_skip") {
+                const request = it.row;
+                const isDone = tab === "done";
+                const busyKey = `analysis-skip:${request.id}`;
+                return (
+                  <Card
+                    key={`analysis-skip-${request.id}`}
+                    className="p-3 flex items-center gap-3 flex-wrap border-l-4 border-l-primary"
+                  >
+                    <Badge className="font-bold">분석스킵</Badge>
+                    <div className="min-w-0 flex-1">
+                      <div className="font-bold text-foreground">
+                        {studentName}{" "}
+                        <span className="text-xs font-mono text-muted-foreground">({studentNo})</span>
+                        <span className="ml-2 text-xs font-mono text-muted-foreground">{request.sentence_id}</span>
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        {time}
+                        {isDone && (
+                          <span className="ml-2 px-1.5 py-0.5 rounded bg-muted text-muted-foreground font-bold text-[10px]">
+                            {request.status === "approved" ? "승인됨" : "반려됨"}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    {!isDone && (
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={!!busy[busyKey]}
+                          onClick={() => void handleAnalysisSkipReview(request.id, "rejected")}
+                        >
+                          <XCircle className="size-3 mr-1" /> 반려
+                        </Button>
+                        <Button
+                          size="sm"
+                          disabled={!!busy[busyKey]}
+                          onClick={() => void handleAnalysisSkipReview(request.id, "approved")}
+                        >
+                          {busy[busyKey] ? <Loader2 className="size-3 mr-1 animate-spin" /> : <CheckCircle2 className="size-3 mr-1" />}
+                          스킵 승인
+                        </Button>
+                      </div>
                     )}
                   </Card>
                 );
@@ -863,6 +956,7 @@ const RequestsInbox = () => {
                 );
               }
 
+              if (it.kind !== "review") return null;
               const req = it.row;
               const masterReady = masterMap[req.sentence_id] ?? true;
               return (

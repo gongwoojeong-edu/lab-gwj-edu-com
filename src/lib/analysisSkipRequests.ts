@@ -60,6 +60,33 @@ export async function fetchPendingAnalysisSkipRequests(): Promise<AnalysisSkipRe
   return rows as AnalysisSkipRequest[];
 }
 
+/** 요청확인 처리완료함: 승인·반려된 분석 스킵 요청 */
+export async function fetchHandledAnalysisSkipRequests(limit = 100): Promise<AnalysisSkipRequest[]> {
+  const { data, error } = await supabase
+    .from("analysis_skip_requests")
+    .select(SELECT)
+    .in("status", ["approved", "rejected"])
+    .order("reviewed_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  return (data ?? []) as AnalysisSkipRequest[];
+}
+
+export function subscribeToAnalysisSkipRequests(onChange: () => void) {
+  const channel = supabase
+    .channel(`analysis_skip_requests_inbox_${Math.random().toString(36).slice(2)}`)
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "analysis_skip_requests" },
+      () => onChange(),
+    )
+    .subscribe();
+  return () => {
+    void supabase.removeChannel(channel);
+  };
+}
+
 export async function reviewAnalysisSkipRequest(
   id: string,
   status: Exclude<AnalysisSkipRequestStatus, "pending">,
