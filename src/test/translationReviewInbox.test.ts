@@ -4,6 +4,7 @@ import {
   countTranslationReviewGroups,
   filterTranslationReviewInbox,
   getTranslationReviewGroup,
+  isFirstLearningCopySuspect,
 } from "@/lib/translationReviewInbox";
 
 const rows = [
@@ -12,7 +13,7 @@ const rows = [
   { id: "uncertain", aiReview: { status: "uncertain" as const, reason: null } },
   { id: "failed", aiReview: { status: "failed" as const, reason: "일시 오류" } },
   { id: "missing", aiReview: null },
-  { id: "copy", aiReview: { status: "looks_good" as const, reason: null }, copySimilarity: 0.95 },
+  { id: "copy", aiReview: { status: "looks_good" as const, reason: null }, copySimilarity: 0.95, attempt_no: 1, submit_count: 1, feedback_count: 0 },
 ];
 
 describe("AI 검수 승인대기함 분류", () => {
@@ -44,5 +45,32 @@ describe("AI 검수 승인대기함 분류", () => {
       uncertain: 1,
       unreviewed: 2,
     });
+  });
+
+  it("첫 학습의 90% 이상 일치만 표시한다", () => {
+    const first = { attempt_no: 1, submit_count: 1, feedback_count: 0 };
+    expect(isFirstLearningCopySuspect({ ...first, copySimilarity: 0.9 })).toBe(true);
+    expect(isFirstLearningCopySuspect({ ...first, copySimilarity: 0.89 })).toBe(false);
+  });
+
+  it("2·3차 코칭 후 완성된 재학습은 배지·필터·개수에서 제외하고 AI 분류는 유지한다", () => {
+    const relearning = [2, 3].map((attempt) => ({
+      id: `redo-${attempt}`, attempt_no: attempt, submit_count: attempt,
+      feedback_count: attempt - 1, copySimilarity: 1,
+      aiReview: { status: "looks_good" as const, reason: null },
+    }));
+    expect(relearning.map(isFirstLearningCopySuspect)).toEqual([false, false]);
+    expect(filterTranslationReviewInbox(relearning, "copy_suspect")).toEqual([]);
+    expect(countTranslationCopySuspects(relearning)).toBe(0);
+    expect(filterTranslationReviewInbox(relearning, "looks_good")).toHaveLength(2);
+  });
+
+  it("회독 번호가 1이어도 과거 제출이나 첨삭이 있으면 제외한다", () => {
+    expect(isFirstLearningCopySuspect({ attempt_no: 1, submit_count: 2, feedback_count: 0, copySimilarity: 1 })).toBe(false);
+    expect(isFirstLearningCopySuspect({ attempt_no: 1, submit_count: 1, feedback_count: 1, copySimilarity: 1 })).toBe(false);
+  });
+
+  it("첫 학습 이력이 확인되지 않으면 의심 표시를 하지 않는다", () => {
+    expect(isFirstLearningCopySuspect({ copySimilarity: 1 })).toBe(false);
   });
 });

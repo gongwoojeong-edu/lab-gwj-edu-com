@@ -8,6 +8,17 @@ export interface TranslationReviewInboxItem {
   aiReview?: Pick<TranslationAiReview, "status" | "reason"> | null;
   /** 정답 해석과의 글자 일치율(0~1). 정답·학생 해석이 없으면 null */
   copySimilarity?: number | null;
+  attempt_no?: number;
+  submit_count?: number;
+  feedback_count?: number;
+}
+
+/** 첫 학습 제출만 참고 표시. 회독별 번호가 1로 돌아가도 전체 이력으로 재학습을 제외한다. */
+export function isFirstLearningCopySuspect(item: TranslationReviewInboxItem): boolean {
+  return item.attempt_no === 1
+    && item.submit_count === 1
+    && item.feedback_count === 0
+    && isTranslationCopySuspect(item.copySimilarity);
 }
 
 export const TRANSLATION_REVIEW_GROUPS: TranslationReviewGroup[] = [
@@ -43,7 +54,7 @@ export function filterTranslationReviewInbox<T extends TranslationReviewInboxIte
 ): T[] {
   if (filter === "all") return items;
   if (filter === "copy_suspect") {
-    return items.filter((item) => isTranslationCopySuspect(item.copySimilarity));
+    return items.filter(isFirstLearningCopySuspect);
   }
   return items.filter((item) => getTranslationReviewGroup(item) === filter);
 }
@@ -62,5 +73,5 @@ export function countTranslationReviewGroups(
 }
 
 export function countTranslationCopySuspects(items: TranslationReviewInboxItem[]): number {
-  return items.filter((item) => isTranslationCopySuspect(item.copySimilarity)).length;
+  return items.filter(isFirstLearningCopySuspect).length;
 }

@@ -38,12 +38,13 @@ import { canViewHeldApproval, canViewLearningStudent } from "@/lib/learningVisib
 import { fetchAllPages, fetchInChunks } from "@/lib/paginatedQuery";
 import { useAuth } from "@/hooks/useAuth";
 import type { TranslationAiReview } from "@/lib/translationAiReview";
-import { getTranslationCopySimilarity, isTranslationCopySuspect } from "@/lib/translationCopySuspicion";
+import { getTranslationCopySimilarity } from "@/lib/translationCopySuspicion";
 import {
   countTranslationCopySuspects,
   countTranslationReviewGroups,
   filterTranslationReviewInbox,
   getTranslationReviewGroup,
+  isFirstLearningCopySuspect,
   TRANSLATION_REVIEW_FILTER_LABELS,
   TRANSLATION_REVIEW_GROUP_LABELS,
   type TranslationReviewFilter,
@@ -926,11 +927,11 @@ const PendingApprovals = () => {
                   >
                     AI {TRANSLATION_REVIEW_GROUP_LABELS[aiReviewGroup]}
                   </Badge>
-                  {isTranslationCopySuspect(row.copySimilarity) && (
+                  {isFirstLearningCopySuspect(row) && (
                     <Badge
                       variant="outline"
                       className="text-[10px] border-destructive/50 text-destructive"
-                      title={`정답 해석과 ${Math.round((row.copySimilarity ?? 0) * 100)}% 일치합니다. 공백·문장부호를 제외한 참고 표시이며, 최종 판단은 선생님이 합니다.`}
+                      title={`첫 학습 해석이 정답과 ${Math.round((row.copySimilarity ?? 0) * 100)}% 일치합니다. 코칭 후 재학습은 제외하며, 최종 판단은 선생님이 합니다.`}
                     >
                       복붙 의심 · {Math.round((row.copySimilarity ?? 0) * 100)}%
                     </Badge>
