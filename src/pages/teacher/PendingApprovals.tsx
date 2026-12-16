@@ -33,7 +33,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { fetchHeldTeachers, filterHeldByTeacher, type HeldTeacher } from "@/lib/heldTeachers";
 import { useLearningViewer } from "@/hooks/useLearningViewer";
-import { canViewLearningStudent } from "@/lib/learningVisibility";
+import { canViewHeldApproval, canViewLearningStudent } from "@/lib/learningVisibility";
 import { fetchAllPages, fetchInChunks } from "@/lib/paginatedQuery";
 import { useAuth } from "@/hooks/useAuth";
 import type { TranslationAiReview } from "@/lib/translationAiReview";
@@ -325,8 +325,7 @@ const PendingApprovals = () => {
         fetchApprovalsByStatus(tab === "pending" ? "held" : "pending"),
       ]);
 
-      // 담당 학생 스코핑 — 관리자는 전체, 선생님은 자기 담당 학생만.
-      // (담당 미지정 학생은 모든 선생님에게 보이도록 둔다)
+      // 승인 대기는 담당 학생, 보류함은 보류 담당 선생님 기준. 관리자는 전체 열람.
       const allUserIds: string[] = Array.from(
         new Set([...rawList, ...rawOtherList].map((r) => r.user_id)),
       );
@@ -345,8 +344,8 @@ const PendingApprovals = () => {
       ): T[] => {
         if (isAdmin) return rowsIn;
         if (status === "held") {
-          // 보류함은 보류 담당 선생님 기준 — 내 보류함만
-          return rowsIn.filter((r) => r.held_teacher_id === myId && canViewLearningStudent(teacherOf.get(r.user_id), { viewerId: myId, isAdmin }));
+          // 보류함은 학생 담당과 무관하게 보류 담당 선생님 기준 — 내 보류함만
+          return rowsIn.filter((r) => canViewHeldApproval(r.held_teacher_id, { viewerId: myId, isAdmin }));
         }
         return rowsIn.filter((r) => {
           const t = teacherOf.get(r.user_id);

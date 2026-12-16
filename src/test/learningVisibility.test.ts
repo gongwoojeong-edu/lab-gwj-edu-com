@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canViewLearningStudent, scopeLearningProfiles } from "@/lib/learningVisibility";
+import { canViewHeldApproval, canViewLearningStudent, scopeLearningProfiles } from "@/lib/learningVisibility";
 
 describe("학습이력 열람", () => {
   const teacher = { viewerId: "teacher-a", isAdmin: false };
@@ -27,5 +27,16 @@ describe("학습이력 열람", () => {
     expect(conditions).toEqual([["teacher_id", "teacher-a"]]);
     scopeLearningProfiles(query, { viewerId: null, isAdmin: true });
     expect(conditions).toHaveLength(1);
+  });
+  it("보류함은 학생의 담당과 무관하게 보류 담당 강사에게 표시한다", () => {
+    expect(canViewHeldApproval("teacher-a", teacher)).toBe(true);
+    expect(canViewHeldApproval("teacher-b", teacher)).toBe(false);
+    expect(canViewHeldApproval(null, teacher)).toBe(false);
+    expect(canViewHeldApproval("teacher-a", { viewerId: null, isAdmin: true })).toBe(true);
+  });
+  it("보류 담당 예외가 일반 승인 대기의 담당 학생 조건을 바꾸지 않는다", () => {
+    expect(canViewHeldApproval("teacher-a", teacher)).toBe(true);
+    expect(canViewLearningStudent("teacher-b", teacher)).toBe(false);
+    expect(canViewLearningStudent(null, teacher)).toBe(false);
   });
 });

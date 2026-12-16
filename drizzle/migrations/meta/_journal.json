@@ -211,6 +211,20 @@
       "when": 1797118178890,
       "tag": "0029_scope_teacher_question_history",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797392209446,
+      "tag": "0030_allow_assigned_teacher_held_coaching",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797392458524,
+      "tag": "0031_allow_held_approver_completion",
+      "breakpoints": true
     }
   ]
 }

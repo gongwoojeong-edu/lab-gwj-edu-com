@@ -37,7 +37,7 @@ Deno.serve(async (req) => {
 
   const { data: approval, error: approvalError } = await admin
     .from("sentence_approvals")
-    .select("id, user_id, sentence_id, status")
+    .select("id, user_id, sentence_id, status, held_teacher_id")
     .eq("id", approvalId)
     .maybeSingle();
   if (approvalError) return json({ error: "승인 요청을 읽지 못했어요" }, 500);
@@ -50,8 +50,9 @@ Deno.serve(async (req) => {
     const roleNames = (roles ?? []).map((r) => r.role);
     const isAdmin = roleNames.includes("admin");
     const isTeacher = roleNames.includes("teacher");
+    const isHeldAssignee = approval.status === "held" && approval.held_teacher_id === callerId;
     if (!isAdmin && !isTeacher) return json({ error: "Forbidden" }, 403);
-    if (isTeacher && !isAdmin) {
+    if (isTeacher && !isAdmin && !isHeldAssignee) {
       const { data: profile, error: profileError } = await admin
         .from("student_profiles")
         .select("user_id")
