@@ -2,6 +2,8 @@
 // PendingApprovals — 선생님 화면: 한글해석 승인 대기 목록
 // ============================================================
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { setManualCopySuspicion } from "@/lib/manualCopySuspicion";
 import { TeacherLayout } from "@/components/teacher/TeacherLayout";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -48,7 +50,7 @@ import {
   countTranslationReviewGroups,
   filterTranslationReviewInbox,
   getTranslationReviewGroup,
-  isFirstLearningCopySuspect,
+  isCopySuspect,
   TRANSLATION_REVIEW_FILTER_LABELS,
   TRANSLATION_REVIEW_GROUP_LABELS,
   type TranslationReviewFilter,
@@ -217,6 +219,20 @@ const PendingApprovals = () => {
     return () => { alive = false; };
   }, [teachersReload]);
   const [rows, setRows] = useState<Row[]>([]);
+  const [copyMarkError, setCopyMarkError] = useState<{ id: string; marked: boolean; message: string } | null>(null);
+  const copyMarkMutation = useMutation({
+    mutationFn: ({ id, marked }: { id: string; marked: boolean }) => setManualCopySuspicion(id, marked),
+    onSuccess: (marked, { id }) => {
+      setRows(previous => previous.map(row => row.id === id ? { ...row, manual_copy_suspect: marked } : row));
+      setCopyMarkError(null);
+      toast({ title: marked ? "복붙 의심함에 수동 지정했습니다" : "복붙 의심 수동 지정을 해제했습니다", description: marked ? "승인 상태와 기존 검수 분류는 그대로 유지됩니다." : "자동 판정 대상이면 복붙 의심 표시는 유지됩니다." });
+    },
+    onError: (error, variables) => {
+      const message = error instanceof Error ? error.message : String(error);
+      setCopyMarkError({ ...variables, message });
+      toast({ title: "복붙 의심 지정 저장 실패", description: message, variant: "destructive" });
+    },
+  });
   const [analysisByApprovalId, setAnalysisByApprovalId] = useState<Record<string, TranslationAnalysisAnswers>>({});
   const [analysisLoading, setAnalysisLoading] = useState(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
@@ -944,6 +960,10 @@ const PendingApprovals = () => {
           </div>
         )}
 
+        {copyMarkError && <div role="alert" className="flex items-center gap-2 rounded-md border border-destructive/50 p-3 text-sm text-destructive">
+          복붙 의심 지정을 저장하지 못했습니다. {copyMarkError.message}
+          <Button size="sm" variant="outline" disabled={copyMarkMutation.isPending} onClick={() => copyMarkMutation.mutate({ id: copyMarkError.id, marked: copyMarkError.marked })}>다시 저장</Button>
+        </div>}
         <div className={`space-y-3 transition-opacity ${searchPending ? "opacity-50" : ""}`} aria-busy={searchPending}>
           {(tab === "qna" || tab === "class" || tab === "weekly" || tab === "analysisSkip" ? [] : renderedRows).map((row) => {
             // 가림 모드: 이 행의 한글해석 정답이 현재 가려져 있는가
@@ -1002,13 +1022,13 @@ const PendingApprovals = () => {
                   >
                     AI {TRANSLATION_REVIEW_GROUP_LABELS[aiReviewGroup]}
                   </Badge>
-                  {isFirstLearningCopySuspect(row) && (
+                  {isCopySuspect(row) && (
                     <Badge
                       variant="outline"
                       className="text-[10px] border-destructive/50 text-destructive"
-                      title={`첫 학습 해석이 어순과 관계없이 정답과 ${Math.round((row.copySimilarity ?? 0) * 100)}% 일치합니다. 코칭 후 재학습은 제외하며, 최종 판단은 선생님이 합니다.`}
+                      title={row.manual_copy_suspect ? "선생님이 수동으로 지정했습니다. 수동 지정은 재학습 제출에도 가능합니다." : `첫 학습 해석이 어순과 관계없이 정답과 ${Math.round((row.copySimilarity ?? 0) * 100)}% 일치합니다. 코칭 후 재학습은 자동 판정에서 제외하며, 최종 판단은 선생님이 합니다.`}
                     >
-                      복붙 의심 · {Math.round((row.copySimilarity ?? 0) * 100)}%
+                      복붙 의심 · {row.manual_copy_suspect ? "수동" : `${Math.round((row.copySimilarity ?? 0) * 100)}%`}
                     </Badge>
                   )}
                   <Badge
@@ -1036,7 +1056,14 @@ const PendingApprovals = () => {
                   )}
                   {row.status === "held" && <Badge variant="outline">담당: {heldTeachers.find(t => t.id === row.held_teacher_id)?.name ?? (row.held_teacher_id ? "선생님" : "미지정")}</Badge>}
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  {row.status === "pending" && <Button
+                    size="sm" variant="outline" disabled={copyMarkMutation.isPending}
+                    onClick={() => copyMarkMutation.mutate({ id: row.id, marked: !row.manual_copy_suspect })}
+                    title={row.manual_copy_suspect ? "수동 지정만 해제합니다. 자동 판정 대상이면 표시는 유지됩니다." : "선생님 판단으로 복붙 의심함에 추가합니다. 재학습 제출도 가능합니다."}
+                  >
+                    {copyMarkMutation.isPending && copyMarkMutation.variables?.id === row.id ? "저장 중…" : row.manual_copy_suspect ? "수동 지정 해제" : "복붙 의심으로"}
+                  </Button>}
                   <Button
                     size="sm"
                     variant="outline"

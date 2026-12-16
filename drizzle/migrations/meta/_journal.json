@@ -274,6 +274,13 @@
       "when": 1797415360866,
       "tag": "0038_fast_learning_scope_checks",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797420992330,
+      "tag": "0039_manual_translation_copy_suspicion",
+      "breakpoints": true
     }
   ]
 }

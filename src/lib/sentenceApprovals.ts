@@ -53,6 +53,8 @@ export interface SentenceApproval {
   praise_text?: string | null;
   /** 승인 시 이전 첨삭 항목을 "해결됨"으로 체크했는지 — 재학습 해결 칭찬 트리거 */
   resolved_feedback?: boolean | null;
+  /** 선생님 수동 복붙 의심 표시 (재학습도 허용). */
+  manual_copy_suspect?: boolean;
 }
 
 /** 본 학생의 해당 문장 최신 행.

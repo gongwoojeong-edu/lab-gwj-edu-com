@@ -5,6 +5,7 @@ import {
   filterTranslationReviewInbox,
   getTranslationReviewGroup,
   isFirstLearningCopySuspect,
+  isCopySuspect,
 } from "@/lib/translationReviewInbox";
 
 const rows = [
@@ -17,6 +18,21 @@ const rows = [
 ];
 
 describe("AI 검수 승인대기함 분류", () => {
+  it("수동 지정은 정답·일치율 없는 재학습도 필터와 개수에 포함하고 AI 분류는 유지한다", () => {
+    const manual = { attempt_no: 3, submit_count: 3, feedback_count: 2, copySimilarity: null, manual_copy_suspect: true, aiReview: { status: "looks_good" as const, reason: null } };
+    expect(isFirstLearningCopySuspect(manual)).toBe(false);
+    expect(isCopySuspect(manual)).toBe(true);
+    expect(filterTranslationReviewInbox([manual], "copy_suspect")).toEqual([manual]);
+    expect(countTranslationCopySuspects([manual])).toBe(1);
+    expect(getTranslationReviewGroup(manual)).toBe("looks_good");
+    expect(isCopySuspect({ ...manual, manual_copy_suspect: false })).toBe(false);
+  });
+
+  it("수동 해제는 자동 판정을 없애지 않으며 두 기준에 해당해도 한 번만 센다", () => {
+    const auto = { attempt_no: 1, submit_count: 1, feedback_count: 0, copySimilarity: 0.95, manual_copy_suspect: true };
+    expect(countTranslationCopySuspects([auto])).toBe(1);
+    expect(isCopySuspect({ ...auto, manual_copy_suspect: false })).toBe(true);
+  });
   it("검토 필요·대체로 양호·판단 불가를 각각의 함으로 분리한다", () => {
     expect(filterTranslationReviewInbox(rows, "needs_review").map((row) => row.id)).toEqual(["review"]);
     expect(filterTranslationReviewInbox(rows, "looks_good").map((row) => row.id)).toEqual(["good", "copy"]);

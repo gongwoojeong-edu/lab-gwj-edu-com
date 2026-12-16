@@ -1058,6 +1058,7 @@ export type Database = {
           held_memo: string | null
           held_teacher_id: string | null
           id: string
+          manual_copy_suspect: boolean
           memo: string | null
           praise_text: string | null
           requested_at: string
@@ -1081,6 +1082,7 @@ export type Database = {
           held_memo?: string | null
           held_teacher_id?: string | null
           id?: string
+          manual_copy_suspect?: boolean
           memo?: string | null
           praise_text?: string | null
           requested_at?: string
@@ -1103,6 +1105,7 @@ export type Database = {
           held_memo?: string | null
           held_teacher_id?: string | null
           id?: string
+          manual_copy_suspect?: boolean
           memo?: string | null
           praise_text?: string | null
           requested_at?: string

@@ -11,6 +11,12 @@ export interface TranslationReviewInboxItem {
   attempt_no?: number;
   submit_count?: number;
   feedback_count?: number;
+  manual_copy_suspect?: boolean;
+}
+
+/** 수동 지정은 재학습도 허용하며, 자동 판정의 첫 학습 제한은 유지한다. */
+export function isCopySuspect(item: TranslationReviewInboxItem): boolean {
+  return item.manual_copy_suspect === true || isFirstLearningCopySuspect(item);
 }
 
 /** 첫 학습 제출만 참고 표시. 회독별 번호가 1로 돌아가도 전체 이력으로 재학습을 제외한다. */
@@ -54,7 +60,7 @@ export function filterTranslationReviewInbox<T extends TranslationReviewInboxIte
 ): T[] {
   if (filter === "all") return items;
   if (filter === "copy_suspect") {
-    return items.filter(isFirstLearningCopySuspect);
+    return items.filter(isCopySuspect);
   }
   return items.filter((item) => getTranslationReviewGroup(item) === filter);
 }
@@ -73,5 +79,5 @@ export function countTranslationReviewGroups(
 }
 
 export function countTranslationCopySuspects(items: TranslationReviewInboxItem[]): number {
-  return items.filter(isFirstLearningCopySuspect).length;
+  return items.filter(isCopySuspect).length;
 }
