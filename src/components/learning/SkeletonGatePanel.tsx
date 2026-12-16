@@ -14,12 +14,22 @@ interface Props {
   onRegenerate?: () => void;
 }
 
-const Chips = ({ items, words, showClause }: { items: SkeletonItem[]; words: string[]; showClause: boolean }) => (
+const itemKey = (item: SkeletonItem) => `${item.start}-${item.end}-${item.element}`;
+
+const Chips = ({ items, words, showClause, unmet }: { items: SkeletonItem[]; words: string[]; showClause: boolean; unmet?: SkeletonItem[] | null }) => {
+  const unmetKeys = new Set((unmet ?? []).map(itemKey));
+  return (
   <div className="flex flex-wrap gap-1.5">
     {items.map((item, i) => {
       const label = skeletonItemLabel(item, words);
+      const wrong = unmetKeys.has(itemKey(item));
       return (
-        <span key={`${item.start}-${item.end}-${item.element}-${i}`} className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-0.5 text-xs">
+        <span
+          key={`${itemKey(item)}-${i}`}
+          data-testid={wrong ? "skeleton-unmet" : undefined}
+          className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs ${wrong ? "border-destructive bg-destructive/10" : "border-border bg-background"}`}
+        >
+          {wrong && <span className="font-bold text-destructive">✗ 여기가 달라요</span>}
           <span className="font-bold text-primary">{label.element}</span>
           <span className="text-foreground">{label.text}</span>
           {showClause && <span className="text-muted-foreground">· {label.clause}</span>}
@@ -27,7 +37,8 @@ const Chips = ({ items, words, showClause }: { items: SkeletonItem[]; words: str
       );
     })}
   </div>
-);
+  );
+};
 
 /** AI 뼈대(SVOC) 정답 안내 — 학생에게는 3번 틀린 뒤에만 정답을 보여 준다. */
 export const SkeletonGatePanel = ({ state, loading, error, words, staffView, regenerating, onRetry, onRegenerate }: Props) => {
@@ -88,7 +99,12 @@ export const SkeletonGatePanel = ({ state, loading, error, words, staffView, reg
       {state.answers ? (
         <div className="space-y-1">
           <div className="text-xs font-semibold text-foreground">정답을 보고 그대로 다시 골라 보세요.</div>
-          <Chips items={state.answers} words={words} showClause={false} />
+          <Chips items={state.answers} words={words} showClause={false} unmet={state.unmet} />
+          {state.unmet && state.unmet.length > 0 && (
+            <div className="text-xs text-destructive">
+              빨간 항목만 아직 달라요. to부정사·동명사·분사는 어법테이블 1번(명사)이 아니라 5~10번에서 골라야 해요.
+            </div>
+          )}
         </div>
       ) : state.wrongCount > 0 ? (
         <div className="text-xs text-muted-foreground">틀린 횟수 {state.wrongCount}번 · {left}번 더 틀리면 정답을 보여 줄게요.</div>

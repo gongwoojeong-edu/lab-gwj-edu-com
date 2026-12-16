@@ -17,6 +17,8 @@ export interface SkeletonGateState {
   passedAt: string | null;
   /** 3번 틀린 뒤(또는 선생님)에게만 내려오는 의무 뼈대 정답 */
   answers: SkeletonItem[] | null;
+  /** 정답 공개 뒤 채점에서 아직 맞지 않은 항목 */
+  unmet?: SkeletonItem[] | null;
   /** 선생님에게만: 전체 뼈대 */
   items?: SkeletonItem[];
 }
@@ -41,6 +43,7 @@ const normalize = (d: Partial<SkeletonGateState>): SkeletonGateState => ({
   revealAfter: d.revealAfter ?? 3,
   passedAt: d.passedAt ?? null,
   answers: d.answers ?? null,
+  unmet: d.unmet ?? null,
   items: d.items,
 });
 

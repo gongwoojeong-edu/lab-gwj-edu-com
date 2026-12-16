@@ -164,4 +164,27 @@ describe("AI 뼈대 정답 규칙", () => {
     expect(checkSkeleton(asC, [...cBase, toV("c", "부사", 2, 3)]).passed).toBe(false);
     expect(checkSkeleton(want, [...base, toV("c", "형용사", 2, 3)]).passed).toBe(false);
   });
+  it("to부정사를 일반 명사(1번)로 고르면 그 자리만 틀린 곳으로 표시한다", () => {
+    // 실제 사례: "They help young people start to plan their careers by providing ... to succeed."
+    const items: SkeletonItem[] = [
+      { element: "S", clause: "main", start: 0, end: 0, head: 0 },
+      { element: "V", clause: "main", start: 1, end: 1, head: 1 },
+      { element: "O", clause: "main", start: 2, end: 3, head: 3 },
+      { element: "C", clause: "main", start: 4, end: 8, head: 4 },
+      { element: "toV", clause: "verbal", start: 5, end: 8, head: 6, usage: "명사" },
+      { element: "gerund", clause: "verbal", start: 10, end: 22, head: 10, usage: "명사" },
+      { element: "V", clause: "sub", start: 20, end: 20, head: 20 },
+      { element: "toV", clause: "verbal", start: 21, end: 22, head: 22, usage: "부사" },
+    ];
+    const student = [
+      r("s", "S", 0), r("v", "V", 1), r("o", "O", 2, 3), r("c", "C", 4, 8),
+      r("plan", "O", 5, 8), // 1번 명사 · to V의 o 로 고름
+      r("ger", "O", 10, 22), { ownerId: "ger", element: "gerund", usage: "명사", start: 10, end: 22 },
+      r("need", "V", 20), toV("succeed", "부사", 21, 22),
+    ];
+    const result = checkSkeleton(items, student);
+    expect(result.unmet.map((i) => `${i.element}:${i.start}-${i.end}`)).toEqual(["toV:5-8"]);
+    expect(result.wrongOwnerIds).toEqual(["plan"]);
+    expect(checkSkeleton(items, [...student, toV("plan", "명사", 5, 8)]).passed).toBe(true);
+  });
 });
