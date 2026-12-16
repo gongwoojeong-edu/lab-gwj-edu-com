@@ -19,7 +19,10 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { addClassReviewBatch } from "@/lib/classReview";
 import { TeacherApprovalDialog } from "@/components/learning/TeacherApprovalDialog";
+import { AnalysisLabeledText } from "@/components/learning/AnalysisLabeledText";
 import { StructuredMemoView } from "@/components/learning/StructuredMemoView";
+import type { SentenceToken } from "@/data/sentences";
+import type { TranslationAnalysisAnswers } from "@/lib/translationAnalysis";
 import { toast } from "@/hooks/use-toast";
 import { syncPendingApprovalsCount } from "@/hooks/usePendingApprovalsCount";
 import { updatePassageKorean, fetchPassageSource, type PassageSource } from "@/lib/textbooks";
@@ -172,6 +175,7 @@ interface Row extends SentenceApproval {
   student_no?: string | null;
   display_name?: string | null;
   english?: string | null;
+  tokens?: SentenceToken[] | null;
   korean?: string | null;
   translation?: string | null;
   /** 해당 문장에 대해 학생이 해석을 제출한 총 횟수 */
@@ -212,6 +216,10 @@ const PendingApprovals = () => {
     return () => { alive = false; };
   }, [teachersReload]);
   const [rows, setRows] = useState<Row[]>([]);
+  const [analysisByApprovalId, setAnalysisByApprovalId] = useState<Record<string, TranslationAnalysisAnswers>>({});
+  const [analysisLoading, setAnalysisLoading] = useState(false);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [analysisRetry, setAnalysisRetry] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [target, setTarget] = useState<Row | null>(null);
@@ -405,7 +413,7 @@ const PendingApprovals = () => {
           .from("student_profiles").select("user_id, student_no, display_name")
           .in("user_id", ids).order("user_id").range(from, to))),
         fetchInChunks(sentenceIds, ids => fetchAllPages((from, to) => supabase
-          .from("textbook_passages").select("code, english, korean, unit_id, passage_no")
+          .from("textbook_passages").select("code, english, korean, tokens, unit_id, passage_no")
           .in("code", ids).order("id").range(from, to))),
         fetchInChunks(userIds, users => fetchInChunks(sentenceIds, codes => fetchAllPages((from, to) => supabase
           .from("sentence_translations").select("user_id, sentence_id, text, submitted_at")
@@ -479,6 +487,7 @@ const PendingApprovals = () => {
         student_no: pMap.get(r.user_id)?.student_no ?? null,
         display_name: pMap.get(r.user_id)?.display_name ?? null,
         english: (sMap.get(r.sentence_id) as any)?.english ?? null,
+        tokens: ((sMap.get(r.sentence_id) as any)?.tokens ?? null) as SentenceToken[] | null,
         korean: (sMap.get(r.sentence_id) as any)?.korean ?? null,
         translation: tMap.get(`${r.user_id}::${r.sentence_id}`) ?? null,
         submit_count: cMap.get(`${r.user_id}::${r.sentence_id}`)?.submits ?? r.attempt_no ?? 1,
@@ -584,6 +593,50 @@ const PendingApprovals = () => {
   // 검색어·AI 검수함·책·탭이 바뀌면 다시 첫 페이지부터
   useEffect(() => { setRenderLimit(PAGE_SIZE); }, [deferredQuery, aiReviewFilter, seriesFilter, tab, heldFilter]);
   const renderedRows = useMemo(() => filteredRows.slice(0, renderLimit), [filteredRows, renderLimit]);
+
+  // 대기 전체의 분석을 한꺼번에 읽으면 다시 느려지므로 화면에 보이는 카드만 불러온다.
+  useEffect(() => {
+    const targets = renderedRows.filter((row) => row.english?.trim() && analysisByApprovalId[row.id] === undefined);
+    setAnalysisError(null);
+    if (targets.length === 0 || tab === "qna" || tab === "class" || tab === "weekly" || tab === "analysisSkip") {
+      setAnalysisLoading(false);
+      return;
+    }
+    let alive = true;
+    setAnalysisLoading(true);
+    const userIds = Array.from(new Set(targets.map((row) => row.user_id)));
+    const sentenceIds = Array.from(new Set(targets.map((row) => row.sentence_id)));
+    fetchInChunks(userIds, users => fetchInChunks(sentenceIds, codes => fetchAllPages((from, to) => supabase
+      .from("owner_progress")
+      .select("user_id, sentence_id, owner_id, progress")
+      .in("user_id", users).in("sentence_id", codes).eq("completed", true)
+      .order("id").range(from, to))))
+      .then((progressRows) => {
+        if (!alive) return;
+        const byPair = new Map<string, TranslationAnalysisAnswers>();
+        (progressRows ?? []).forEach((item: any) => {
+          if (!item.progress || typeof item.progress !== "object") return;
+          const key = `${item.user_id}::${item.sentence_id}`;
+          const answers = byPair.get(key) ?? {};
+          answers[item.owner_id] = item.progress as TranslationAnalysisAnswers[string];
+          byPair.set(key, answers);
+        });
+        const next: Record<string, TranslationAnalysisAnswers> = {};
+        targets.forEach((row) => {
+          next[row.id] = byPair.get(`${row.user_id}::${row.sentence_id}`) ?? {};
+        });
+        setAnalysisByApprovalId((prev) => ({ ...prev, ...next }));
+      })
+      .catch((error: any) => {
+        if (!alive) return;
+        const message = error?.message ?? String(error);
+        setAnalysisError(message);
+        toast({ title: "학생 분석을 불러오지 못했어요", description: message, variant: "destructive" });
+      })
+      .finally(() => { if (alive) setAnalysisLoading(false); });
+    return () => { alive = false; };
+  }, [renderedRows, tab, analysisByApprovalId, analysisRetry]);
+
   const searchPending = query !== deferredQuery;
   useEffect(() => { setSelectedIds(new Set()); }, [tab, aiReviewFilter]);
   useEffect(() => {
@@ -835,6 +888,15 @@ const PendingApprovals = () => {
           </Card>
         )}
 
+        {analysisError && (
+          <div role="alert" className="flex items-center justify-between gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+            <span>학생 분석을 불러오지 못했어요. 원문과 해석은 그대로 볼 수 있습니다.</span>
+            <Button variant="outline" size="sm" disabled={analysisLoading} onClick={() => setAnalysisRetry((n) => n + 1)}>
+              {analysisLoading ? "불러오는 중…" : "분석 다시 불러오기"}
+            </Button>
+          </div>
+        )}
+
         {tab !== "qna" && tab !== "class" && tab !== "weekly" && tab !== "analysisSkip" && filteredRows.length > 0 && (
           <div className="sticky top-0 z-10 flex items-center justify-between gap-2 flex-wrap rounded-md border bg-background/95 backdrop-blur px-3 py-2">
             <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
@@ -879,7 +941,7 @@ const PendingApprovals = () => {
               !!row.korean?.trim();
             const aiReviewGroup = getTranslationReviewGroup(row);
             return (
-            <Card key={row.id} className={`p-4 space-y-3 ${selectedIds.has(row.id) ? "ring-2 ring-primary/50" : ""}`}>
+            <Card key={row.id} data-testid="approval-card" className={`p-4 space-y-3 ${selectedIds.has(row.id) ? "ring-2 ring-primary/50" : ""}`}>
 
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-2 text-sm flex-wrap">
@@ -1005,8 +1067,18 @@ const PendingApprovals = () => {
 
               <div className="grid md:grid-cols-3 gap-3 text-sm">
                 <div className="border rounded-md p-3 bg-muted/30">
-                  <div className="text-[11px] text-muted-foreground mb-1">원문</div>
-                  <div className="leading-snug">{row.english ?? "(원문을 불러올 수 없음)"}</div>
+                  <div className="text-[11px] text-muted-foreground mb-1">
+                    원문 · 학생 분석(SVOC)
+                    {analysisLoading && <span className="ml-1">· 불러오는 중…</span>}
+                  </div>
+                  {row.english ? (
+                    <AnalysisLabeledText
+                      english={row.english}
+                      tokens={row.tokens}
+                      answers={analysisByApprovalId[row.id]}
+                      className="leading-snug"
+                    />
+                  ) : "(원문을 불러올 수 없음)"}
                 </div>
                 <div className="border rounded-md p-3 bg-primary/5 border-primary/30">
                   <div className="text-[11px] text-primary mb-1 font-semibold flex items-center justify-between gap-2">
@@ -1126,6 +1198,8 @@ const PendingApprovals = () => {
             studentName={target.display_name}
             studentNo={target.student_no}
             englishSentence={target.english ?? undefined}
+            analysisAnswers={analysisByApprovalId[target.id]}
+            analysisTokens={target.tokens}
             koreanAnswer={target.korean ?? undefined}
             studentTranslation={target.translation}
             onTranslationUpdated={(text) => {

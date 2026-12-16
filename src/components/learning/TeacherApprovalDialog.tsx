@@ -1,5 +1,8 @@
 import { PunctuationMarkSummary } from "@/components/learning/PunctuationMarkSummary";
+import { AnalysisLabeledText } from "@/components/learning/AnalysisLabeledText";
 import { PronounReferentReview } from "@/components/learning/PronounReferentReview";
+import type { SentenceToken } from "@/data/sentences";
+import type { TranslationAnalysisAnswers } from "@/lib/translationAnalysis";
 import { TranslationAiReviewPanel } from "@/components/learning/TranslationAiReviewPanel";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Lock, ShieldCheck, PauseCircle, Trash2, Eye, EyeOff, GraduationCap, BookOpen, History, RefreshCw, CheckCircle2, Pencil, Save, Star, Flag } from "lucide-react";
@@ -57,6 +60,9 @@ interface Props {
   /** 학생 한글해석 (참고용 표시) */
   studentTranslation?: string | null;
   englishSentence?: string;
+  /** 학생이 저장한 문장성분과 원문 토큰 (승인 대기 목록에서 함께 표시) */
+  analysisAnswers?: TranslationAnalysisAnswers;
+  analysisTokens?: SentenceToken[] | null;
   /** 교재에 등록된 한글해석 정답 (참고용) */
   koreanAnswer?: string | null;
   /** 대상 학생 user_id (선생님 화면에서 승인할 때 필수) */
@@ -109,6 +115,8 @@ export const TeacherApprovalDialog = ({
   sentenceId,
   studentTranslation,
   englishSentence,
+  analysisAnswers,
+  analysisTokens,
   koreanAnswer,
   studentUserId,
   studentName,
@@ -984,7 +992,7 @@ export const TeacherApprovalDialog = ({
             {(shownEnglish || editingEnglish) && (
               <div>
                 <div className="flex items-center gap-2">
-                  <div className="text-[11px] text-muted-foreground">원문</div>
+                  <div className="text-[11px] text-muted-foreground">원문 · 학생 분석(SVOC)</div>
                   {!editingEnglish && (
                     <button
                       type="button"
@@ -1023,7 +1031,12 @@ export const TeacherApprovalDialog = ({
                     </div>
                   </div>
                 ) : (
-                  <div className="font-medium leading-snug">{shownEnglish}</div>
+                  <AnalysisLabeledText
+                    english={shownEnglish ?? ""}
+                    tokens={analysisTokens}
+                    answers={analysisAnswers}
+                    className="leading-snug"
+                  />
                 )}
               </div>
             )}
