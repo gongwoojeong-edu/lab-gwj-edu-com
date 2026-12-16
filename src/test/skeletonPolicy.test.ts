@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  checkSkeleton, isRequiredSkeletonItem, normalizeSkeletonElement, parseSkeletonItems,
+  checkSkeleton, hasMasterMainSkeleton, isRequiredSkeletonItem, normalizeSkeletonElement, parseSkeletonItems,
   WRONG_ATTEMPTS_BEFORE_REVEAL, type SkeletonItem,
 } from "../../supabase/functions/_shared/skeletonPolicy";
 
@@ -15,6 +15,18 @@ const items: SkeletonItem[] = [
 const r = (ownerId: string, element: string, start: number, end = start) => ({ ownerId, element, start, end });
 
 describe("AI 뼈대 정답 규칙", () => {
+  it("원장 정답에 C·수식어만 있으면 뼈대 완료로 보지 않고 주절 S·V가 모두 있어야 예외로 인정한다", () => {
+    const partial = [
+      { progress: { element: "C", pos: "명사", role: "주격보어" } },
+      { progress: { pos: "형용사", role: "to 명사뒤수식" } },
+      { progress: { pos: "기타", role: "병렬" } },
+    ];
+    expect(hasMasterMainSkeleton(partial)).toBe(false);
+    expect(hasMasterMainSkeleton([...partial, { progress: { element: "S", role: "주어" } }])).toBe(false);
+    expect(hasMasterMainSkeleton([...partial, { progress: { element: "S" } }, { progress: { pos: "동사" } }])).toBe(true);
+    expect(hasMasterMainSkeleton([{ progress: { role: "주어" } }, { progress: { pos: "verb" } }])).toBe(true);
+  });
+
   it("주절은 S·V·O·C 모두, 종속절은 S를 뺀 V·O·C만 의무이고 준동사 안쪽은 자유다", () => {
     expect(items.filter(isRequiredSkeletonItem).map((i) => `${i.clause}:${i.element}`)).toEqual([
       "sub:V", "main:S", "main:V", "main:C",

@@ -29,6 +29,19 @@ const CLAUSES = ["main", "sub", "verbal", "fragment"];
 export const isRequiredSkeletonItem = (item: SkeletonItem): boolean =>
   item.clause === "main" || (item.clause === "sub" && item.element !== "S");
 
+/** 원장 정답 예외는 주절의 S·V가 실제로 등록된 경우에만 적용한다. */
+export const hasMasterMainSkeleton = (rows: Array<{ progress: unknown }>): boolean => {
+  let hasSubject = false;
+  let hasVerb = false;
+  for (const row of rows) {
+    const p = (row.progress ?? {}) as { element?: string; pos?: string; role?: string };
+    const element = normalizeSkeletonElement(p.element);
+    if (element === "S" || p.role === "주어") hasSubject = true;
+    if (element === "V" || p.pos === "동사" || p.pos === "verb") hasVerb = true;
+  }
+  return hasSubject && hasVerb;
+};
+
 /** 학생이 고른 성분 표기(I.O, D.O, O.C, S.C 등)를 뼈대 글자로 맞춘다. */
 export const normalizeSkeletonElement = (raw: string | null | undefined): SkeletonElement | null => {
   const v = String(raw ?? "").trim().toUpperCase();

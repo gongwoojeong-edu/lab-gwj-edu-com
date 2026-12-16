@@ -4,7 +4,7 @@ import { streamResponse } from "npm:@lovable.dev/ai-gateway";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
 import {
-  checkSkeleton, isRequiredSkeletonItem, parseSkeletonItems, WRONG_ATTEMPTS_BEFORE_REVEAL,
+  checkSkeleton, hasMasterMainSkeleton, isRequiredSkeletonItem, parseSkeletonItems, WRONG_ATTEMPTS_BEFORE_REVEAL,
   type SkeletonItem,
 } from "../_shared/skeletonPolicy.ts";
 
@@ -27,6 +27,7 @@ const Body = z.object({
 const SYSTEM = `You mark the grammatical skeleton (S, V, O, C) of one English sentence for a Korean grammar class.
 Words are numbered from 0. Return one item per skeleton element:
 - element: S (subject), V (finite verb phrase incl. auxiliaries/negation), O (object, incl. indirect and direct objects as separate items), C (subject or object complement).
+- Linking verbs take C, never O. This includes 'mean' in the definition sense: in "Literacy means the ability to read and write.", Literacy is S, means is V, and "the ability to read and write" is C.
 - clause: "main" for every independent clause (including coordinated ones and imperatives/questions), "sub" for elements inside a finite subordinate clause (noun, adjective/relative, adverb clauses), "verbal" for objects/complements of non-finite verbals (to-infinitive, gerund, participle).
 - A title, heading, or phrase with no finite clause is a fragment. Set isFragment=true, use clause "fragment" for any S/V/O/C roles the class teaches through an omitted-subject/verb pattern, and return no other clause types. It may have an empty items array. For example, in the title "[Different but Together]", Different and Together are C items with clause "fragment". Do not invent an omitted S or V item.
 - For every text containing a finite clause, set isFragment=false and never use clause "fragment".
@@ -89,13 +90,9 @@ Deno.serve(async (req) => {
   // 원장이 뼈대까지 직접 등록한 문장은 기존 정답(★필수 규칙)을 그대로 쓴다.
   const { data: adminIds } = await admin.from("user_roles").select("user_id").eq("role", "admin");
   const { data: masterRows, error: mErr } = await admin.from("owner_progress").select("progress")
-    .eq("sentence_id", sentenceId).in("user_id", (adminIds ?? []).map((r) => r.user_id));
+    .eq("sentence_id", sentenceId).eq("completed", true).in("user_id", (adminIds ?? []).map((r) => r.user_id));
   if (mErr) return json({ error: "read failed" }, 500);
-  const teacherSkeleton = (masterRows ?? []).some((r) => {
-    const pos = (r.progress as { pos?: string } | null)?.pos;
-    return !!pos && pos !== "기타";
-  });
-  if (teacherSkeleton) return json({ ok: true, gate: false, reason: "teacher_key" });
+  if (hasMasterMainSkeleton(masterRows ?? [])) return json({ ok: true, gate: false, reason: "teacher_key" });
 
   const { data: existing, error: sErr } = await admin.from("sentence_skeletons").select("english,items").eq("sentence_id", sentenceId).maybeSingle();
   if (sErr) return json({ error: "read failed" }, 500);
