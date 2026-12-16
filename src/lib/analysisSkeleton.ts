@@ -2,13 +2,13 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { SentenceToken } from "@/data/sentences";
 import { buildAnalysisElementRanges, fetchOwnCompletedAnalysis } from "@/lib/translationAnalysis";
-import type { SkeletonItem } from "../../supabase/functions/_shared/skeletonPolicy";
+import { SKELETON_RULES_VERSION, type SkeletonItem } from "../../supabase/functions/_shared/skeletonPolicy";
 
 export type { SkeletonItem };
 export { shouldCheckSkeletonOnEntry } from "../../supabase/functions/_shared/skeletonPolicy";
 
 export interface SkeletonGateState {
-  /** false면 이 문장은 AI 뼈대 게이트를 쓰지 않는다(원장 정답 등록 문장 등). */
+  /** false면 이 문장은 AI 뼈대 게이트를 쓰지 않는다(원문이 없는 문장). */
   gate: boolean;
   requiredTotal: number;
   wrongCount: number;
@@ -28,7 +28,7 @@ export interface SkeletonCheckOutcome extends SkeletonGateState {
 }
 
 const invoke = async <T,>(body: Record<string, unknown>): Promise<T> => {
-  const { data, error } = await supabase.functions.invoke("analysis-skeleton", { body });
+  const { data, error } = await supabase.functions.invoke("analysis-skeleton", { body: { ...body, rules: SKELETON_RULES_VERSION } });
   if (error) throw new Error(error.message || "뼈대 정답을 불러오지 못했어요");
   if (!data || data.ok === false) throw new Error(String(data?.error ?? "뼈대 정답을 불러오지 못했어요"));
   return data as T;
@@ -68,7 +68,8 @@ export const checkMySkeleton = async (
 
 const CLAUSE_LABEL: Record<SkeletonItem["clause"], string> = { main: "주절", sub: "종속절", verbal: "준동사", fragment: "제목·구" };
 
-export const skeletonItemLabel = (item: SkeletonItem, words: string[]): { text: string; clause: string } => ({
+export const skeletonItemLabel = (item: SkeletonItem, words: string[]): { text: string; clause: string; element: string } => ({
+  element: item.element === "toV" ? `to V·${item.usage ?? ""}` : item.element,
   text: words.slice(item.start, item.end + 1).join(" "),
   clause: CLAUSE_LABEL[item.clause],
 });

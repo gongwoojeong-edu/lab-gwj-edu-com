@@ -39,21 +39,34 @@ const POS_BY_LEGACY_NAME: Record<string, string> = {
   etc: "기타",
 };
 
-/** 저장 형식(평면·예전 중첩 형식)에서 학생이 고른 문장성분만 읽는다. */
-export const translationAnalysisElement = (progress: NestedAnalysisProgress | null | undefined): string | undefined => {
-  if (!progress) return undefined;
+/** 평면·예전 중첩 저장 형식을 하나의 평면 선택으로 읽는다. */
+const flattenAnalysisProgress = (progress: NestedAnalysisProgress): FlatGrammarProgress => {
   const pos = POS_BY_LEGACY_NAME[progress.pos ?? ""] ?? progress.pos;
-  if (pos === "동사") return "V";
   const nested = pos === "명사" ? progress.noun : pos === "형용사" ? progress.adj : pos === "부사" ? progress.adv : undefined;
-  const selected = grammarSelectedElement({
+  return {
     ...nested,
     ...progress,
     pos,
     role: progress.role ?? nested?.role,
     element: progress.element ?? nested?.element,
     form: progress.form ?? nested?.form,
-  });
+  };
+};
+
+/** 저장 형식(평면·예전 중첩 형식)에서 학생이 고른 문장성분만 읽는다. */
+export const translationAnalysisElement = (progress: NestedAnalysisProgress | null | undefined): string | undefined => {
+  if (!progress) return undefined;
+  const flat = flattenAnalysisProgress(progress);
+  if (flat.pos === "동사") return "V";
+  const selected = grammarSelectedElement(flat);
   return selected && selected !== "성분 없음" ? selected : undefined;
+};
+
+/** 학생이 to부정사(어법테이블 5·6·7번)로 고른 경우 그 용법(명사·형용사·부사)을 읽는다. */
+export const translationAnalysisToVUsage = (progress: NestedAnalysisProgress | null | undefined): string | undefined => {
+  if (!progress) return undefined;
+  const flat = flattenAnalysisProgress(progress);
+  return flat.form === "to V" && ["명사", "형용사", "부사"].includes(flat.pos ?? "") ? (flat.pos as string) : undefined;
 };
 
 /** 분석 화면의 unit 번호를 문장부호를 붙여 보여 주는 해석 화면의 단어 번호로 변환한다. */
@@ -137,6 +150,8 @@ export interface AnalysisElementRange {
   /** 공백으로 나눈 원문 단어 번호, 양 끝 포함 */
   start: number;
   end: number;
+  /** element가 "toV"일 때 학생이 고른 용법 */
+  usage?: string;
 }
 
 /** AI 뼈대 정답과 비교할 수 있도록 학생 분석을 "성분 + 원문 단어 범위"로 바꾼다. */
@@ -149,15 +164,19 @@ export const buildAnalysisElementRanges = (
   const ranges: AnalysisElementRange[] = [];
   Object.entries(answers).forEach(([ownerId, progress]) => {
     const element = translationAnalysisElement(progress);
+    const usage = translationAnalysisToVUsage(progress);
     const unitRange = ownerUnitRange(ownerId, tokens);
-    if (!element || !unitRange) return;
+    if ((!element && !usage) || !unitRange) return;
     const idx: number[] = [];
     for (let u = unitRange[0]; u <= unitRange[1]; u += 1) {
       const d = unitToDisplayWord[u] ?? -1;
       if (d >= 0 && d < displayWords.length) idx.push(d);
     }
     if (idx.length === 0) return;
-    ranges.push({ ownerId, element, start: Math.min(...idx), end: Math.max(...idx) });
+    const start = Math.min(...idx), end = Math.max(...idx);
+    if (element) ranges.push({ ownerId, element, start, end });
+    // to부정사는 성분(S·O·C)과 별개로 용법도 함께 보낸다.
+    if (usage) ranges.push({ ownerId, element: "toV", usage, start, end });
   });
   return ranges;
 };

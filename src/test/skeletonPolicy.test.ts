@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  checkSkeleton, hasMasterMainSkeleton, isRequiredSkeletonItem, normalizeSkeletonElement, parseSkeletonItems,
+  checkSkeleton, isRequiredSkeletonItem, normalizeSkeletonElement, parseSkeletonItems,
   shouldCheckSkeletonOnEntry, WRONG_ATTEMPTS_BEFORE_REVEAL, type SkeletonItem,
 } from "../../supabase/functions/_shared/skeletonPolicy";
 
@@ -22,18 +22,6 @@ describe("AI 뼈대 정답 규칙", () => {
     expect(shouldCheckSkeletonOnEntry({ ...base, translationDone: true, redoRequested: true })).toBe(true);
     expect(shouldCheckSkeletonOnEntry({ ...base, translationDone: true, redoRequested: true, masterMode: true })).toBe(false);
     expect(shouldCheckSkeletonOnEntry({ ...base, translationDone: true, redoRequested: true, analysisIncluded: false })).toBe(false);
-  });
-
-  it("원장 정답에 C·수식어만 있으면 뼈대 완료로 보지 않고 주절 S·V가 모두 있어야 예외로 인정한다", () => {
-    const partial = [
-      { progress: { element: "C", pos: "명사", role: "주격보어" } },
-      { progress: { pos: "형용사", role: "to 명사뒤수식" } },
-      { progress: { pos: "기타", role: "병렬" } },
-    ];
-    expect(hasMasterMainSkeleton(partial)).toBe(false);
-    expect(hasMasterMainSkeleton([...partial, { progress: { element: "S", role: "주어" } }])).toBe(false);
-    expect(hasMasterMainSkeleton([...partial, { progress: { element: "S" } }, { progress: { pos: "동사" } }])).toBe(true);
-    expect(hasMasterMainSkeleton([{ progress: { role: "주어" } }, { progress: { pos: "verb" } }])).toBe(true);
   });
 
   it("주절은 S·V·O·C 모두, 종속절은 S를 뺀 V·O·C만 의무이고 준동사 안쪽은 자유다", () => {
@@ -91,5 +79,46 @@ describe("AI 뼈대 정답 규칙", () => {
     expect(parseSkeletonItems(items, 7)).toHaveLength(5);
     expect(parseSkeletonItems(items, 5)).toBeNull();
     expect(parseSkeletonItems(items.filter((i) => !(i.clause === "main" && i.element === "V")), 7)).toBeNull();
+  });
+  // "Literacy means the ability to read and write." → 0 Literacy 1 means 2 the 3 ability 4 to 5 read 6 and 7 write.
+  const literacy: SkeletonItem[] = [
+    { element: "S", clause: "main", start: 0, end: 0, head: 0 },
+    { element: "V", clause: "main", start: 1, end: 1, head: 1 },
+    { element: "C", clause: "main", start: 2, end: 7, head: 3 },
+    { element: "toV", clause: "verbal", start: 4, end: 7, head: 5, usage: "형용사" },
+  ];
+  const svc = [r("a", "S", 0), r("b", "V", 1), r("c", "C", 2, 3)];
+  const toV = (ownerId: string, usage: string, start: number, end: number) => ({ ownerId, element: "toV", usage, start, end });
+
+  it("to부정사는 용법(명사·형용사·부사)까지 맞혀야 통과한다", () => {
+    expect(parseSkeletonItems(literacy, 8)).toEqual(literacy);
+    expect(literacy.filter(isRequiredSkeletonItem)).toHaveLength(4);
+    expect(checkSkeleton(literacy, svc).unmet.map((i) => i.element)).toEqual(["toV"]);
+    expect(checkSkeleton(literacy, [...svc, toV("d", "형용사", 4, 5)]).passed).toBe(true);
+    const wrong = checkSkeleton(literacy, [...svc, toV("d", "부사", 4, 7)]);
+    expect(wrong.passed).toBe(false);
+    expect(wrong.wrongOwnerIds).toEqual(["d"]);
+  });
+
+  it("to부정사가 문장성분이면 성분과 용법을 한 분석으로 함께 인정하고, 용법 없는 AI 응답은 쓰지 않는다", () => {
+    // "I want to go." → 0 I 1 want 2 to 3 go.
+    const want: SkeletonItem[] = [
+      { element: "S", clause: "main", start: 0, end: 0, head: 0 },
+      { element: "V", clause: "main", start: 1, end: 1, head: 1 },
+      { element: "O", clause: "main", start: 2, end: 3, head: 2 },
+      { element: "toV", clause: "verbal", start: 2, end: 3, head: 3, usage: "명사" },
+    ];
+    const base = [r("a", "S", 0), r("b", "V", 1), r("c", "O", 2, 3)];
+    expect(checkSkeleton(want, base).passed).toBe(false);
+    expect(checkSkeleton(want, [...base, toV("c", "명사", 2, 3)]).passed).toBe(true);
+    expect(parseSkeletonItems([{ element: "toV", clause: "verbal", start: 2, end: 3, head: 3 }, ...want.slice(0, 2)], 4)).toBeNull();
+    expect(isRequiredSkeletonItem({ element: "toV", clause: "fragment", start: 0, end: 1, head: 1, usage: "명사" })).toBe(false);
+    // 보어 자리 to부정사는 명사·형용사 용법 모두 인정하고, 부사 용법은 인정하지 않는다.
+    const asC = want.map((i) => (i.element === "O" ? { ...i, element: "C" as const } : i));
+    const cBase = [r("a", "S", 0), r("b", "V", 1), r("c", "C", 2, 3)];
+    expect(checkSkeleton(asC, [...cBase, toV("c", "형용사", 2, 3)]).passed).toBe(true);
+    expect(checkSkeleton(asC, [...cBase, toV("c", "명사", 2, 3)]).passed).toBe(true);
+    expect(checkSkeleton(asC, [...cBase, toV("c", "부사", 2, 3)]).passed).toBe(false);
+    expect(checkSkeleton(want, [...base, toV("c", "형용사", 2, 3)]).passed).toBe(false);
   });
 });

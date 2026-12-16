@@ -20,7 +20,7 @@ const Chips = ({ items, words, showClause }: { items: SkeletonItem[]; words: str
       const label = skeletonItemLabel(item, words);
       return (
         <span key={`${item.start}-${item.end}-${item.element}-${i}`} className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-0.5 text-xs">
-          <span className="font-bold text-primary">{item.element}</span>
+          <span className="font-bold text-primary">{label.element}</span>
           <span className="text-foreground">{label.text}</span>
           {showClause && <span className="text-muted-foreground">· {label.clause}</span>}
         </span>
@@ -46,7 +46,7 @@ export const SkeletonGatePanel = ({ state, loading, error, words, staffView, reg
   if (!state.gate) {
     return staffView ? (
       <Card className="p-3 text-sm text-muted-foreground" data-testid="skeleton-gate">
-        이 문장은 원장님이 등록한 정답을 그대로 사용합니다(AI 뼈대 미사용).
+        이 문장은 원문이 등록되지 않아 뼈대 확인을 하지 않습니다.
       </Card>
     ) : null;
   }
@@ -58,7 +58,7 @@ export const SkeletonGatePanel = ({ state, loading, error, words, staffView, reg
             AI 뼈대 정답 <span className="font-normal text-muted-foreground">
               {state.requiredTotal === 0
                 ? "· 제목·구는 뼈대 의무 항목 없음"
-                : `· 학생 의무 ${state.requiredTotal}곳 (주절 S·V·O·C, 종속절 V·O·C)`}
+                : `· 학생 의무 ${state.requiredTotal}곳 (주절 S·V·O·C, 종속절 V·O·C, to부정사 용법)`}
             </span>
           </div>
           {onRegenerate && (
@@ -83,7 +83,7 @@ export const SkeletonGatePanel = ({ state, loading, error, words, staffView, reg
     <Card className="p-3 space-y-2 border-primary/30" data-testid="skeleton-gate">
       <div className="text-sm text-foreground">
         뼈대 <b>{state.requiredTotal}곳</b>을 맞혀야 한글 해석으로 넘어갈 수 있어요.
-        <span className="text-muted-foreground"> 주절은 S·V·O·C 모두, 종속절은 V·O·C만 찾으면 돼요.</span>
+        <span className="text-muted-foreground"> 주절은 S·V·O·C 모두, 종속절은 V·O·C, to부정사는 명사·형용사·부사 용법(어법테이블 5·6·7번)까지 골라야 해요.</span>
       </div>
       {state.answers ? (
         <div className="space-y-1">
