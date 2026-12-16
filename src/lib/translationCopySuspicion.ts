@@ -11,29 +11,13 @@ export function normalizeTranslationForComparison(text: string): string {
     .replace(/[\s\p{P}\p{S}]+/gu, "");
 }
 
-function levenshteinDistance(a: string, b: string): number {
-  if (a === b) return 0;
-  if (!a.length) return b.length;
-  if (!b.length) return a.length;
-
-  // 두 행만 유지해 긴 해석에서도 메모리 사용을 줄인다.
-  let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
-  let current = new Array<number>(b.length + 1);
-  for (let i = 1; i <= a.length; i += 1) {
-    current[0] = i;
-    for (let j = 1; j <= b.length; j += 1) {
-      current[j] = Math.min(
-        current[j - 1] + 1,
-        previous[j] + 1,
-        previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),
-      );
-    }
-    [previous, current] = [current, previous];
-  }
-  return previous[b.length];
+function characterCounts(text: string): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const character of text) counts.set(character, (counts.get(character) ?? 0) + 1);
+  return counts;
 }
 
-/** 0~1 사이 글자 일치율. 정답이나 학생 해석이 없으면 판정하지 않는다. */
+/** 0~1 사이 어순 무관 글자 일치율. 정답이나 학생 해석이 없으면 판정하지 않는다. */
 export function getTranslationCopySimilarity(
   studentTranslation: string | null | undefined,
   answerKey: string | null | undefined,
@@ -41,8 +25,16 @@ export function getTranslationCopySimilarity(
   const student = normalizeTranslationForComparison(studentTranslation ?? "");
   const answer = normalizeTranslationForComparison(answerKey ?? "");
   if (!student || !answer) return null;
-  const distance = levenshteinDistance(student, answer);
-  return 1 - distance / Math.max(student.length, answer.length);
+  const remaining = characterCounts(answer);
+  let matched = 0;
+  for (const character of student) {
+    const count = remaining.get(character) ?? 0;
+    if (count > 0) {
+      matched += 1;
+      remaining.set(character, count - 1);
+    }
+  }
+  return matched / Math.max(student.length, answer.length);
 }
 
 export function isTranslationCopySuspect(similarity: number | null | undefined): boolean {

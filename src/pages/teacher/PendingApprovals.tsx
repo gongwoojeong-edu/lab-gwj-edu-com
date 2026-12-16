@@ -187,7 +187,7 @@ interface Row extends SentenceApproval {
   source?: PassageSource | null;
   /** 학생 제출 시 저장된 AI 1차 분류 — 최종 승인과는 독립적 */
   aiReview?: Pick<TranslationAiReview, "status" | "reason"> | null;
-  /** 정답 해석과의 글자 일치율(0~1) — 복붙 의심 필터·배지 전용 */
+  /** 정답 해석과의 어순 무관 글자 일치율(0~1) — 복붙 의심 필터·배지 전용 */
   copySimilarity?: number | null;
 }
 
@@ -1006,7 +1006,7 @@ const PendingApprovals = () => {
                     <Badge
                       variant="outline"
                       className="text-[10px] border-destructive/50 text-destructive"
-                      title={`첫 학습 해석이 정답과 ${Math.round((row.copySimilarity ?? 0) * 100)}% 일치합니다. 코칭 후 재학습은 제외하며, 최종 판단은 선생님이 합니다.`}
+                      title={`첫 학습 해석이 어순과 관계없이 정답과 ${Math.round((row.copySimilarity ?? 0) * 100)}% 일치합니다. 코칭 후 재학습은 제외하며, 최종 판단은 선생님이 합니다.`}
                     >
                       복붙 의심 · {Math.round((row.copySimilarity ?? 0) * 100)}%
                     </Badge>
