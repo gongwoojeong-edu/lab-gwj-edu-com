@@ -1,5 +1,7 @@
 # Library rules
 
+- Represent the whole previous-sentence situation as an outside referent using PREVIOUS_SENTENCE_SITUATION in pronounReferents.ts; share its Korean display label across student choices and teacher review so existing storage and AI prechecks remain compatible.
+
 - Keep order-independent character-multiset copy similarity and its threshold in `translationCopySuspicion.ts`; automatic suspicion uses `isFirstLearningCopySuspect` (first attempt, one lifetime submission, no feedback), while badges, filters and counts share `isCopySuspect` to include teacher manual flags on any attempt. Persist manual flags per approval through `manualCopySuspicion.ts`; clearing a manual flag must not suppress automatic suspicion or change AI/approval status.
 - Map saved owner progress to original words through `translationAnalysis.ts` and render it with `AnalysisLabeledText`; approval lists load only visible rows so analysis display does not restore a full-queue read.
 - Keep bulk good approvals in `bulkGoodApprovals.ts`, reusing `approveSentenceRequest` per item after fresh referent review; remove successes immediately and retain failures for retry.

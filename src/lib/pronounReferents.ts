@@ -20,6 +20,13 @@ export const NON_PRONOUN_TYPES = [
 export type NonPronounType = (typeof NON_PRONOUN_TYPES)[number];
 
 export type ReferentKind = "in_sentence" | "outside" | "non_pronoun";
+/** 기존 outside_text에 의미가 통하는 영어로 저장하여 기존 저장·AI 점검과 호환한다. */
+export const PREVIOUS_SENTENCE_SITUATION = "the entire previous sentence (situation)";
+export const PREVIOUS_SENTENCE_SITUATION_LABEL = "앞문장 전체(상황)";
+
+export function describeOutsideReferent(text?: string | null): string {
+  return text?.trim() === PREVIOUS_SENTENCE_SITUATION ? PREVIOUS_SENTENCE_SITUATION_LABEL : text ?? "";
+}
 export interface ReferentAnswer {
   wordIndex: number;
   word: string;
@@ -78,7 +85,7 @@ export function isReferentReviewComplete(loaded: boolean, hasError: boolean, ind
 /** 승인창 표시용 한 줄 */
 export function describeAnswer(a: ReferentAnswer, words: string[]): string {
   if (a.kind === "in_sentence") return `${a.word} → ${words[a.targetIndex ?? -1] ?? "?"}`;
-  if (a.kind === "outside") return `${a.word} → ${a.outsideText ?? ""} (문장 밖)`;
+  if (a.kind === "outside") return `${a.word} → ${describeOutsideReferent(a.outsideText)} (문장 밖)`;
   return `${a.word} → ${a.nonPronounType ?? ""}`;
 }
 

@@ -1,9 +1,17 @@
 import { describe, it, expect } from "vitest";
-import { pronounCandidates, missingReferents, referentCandidates, isAnswerComplete, matchesMaster, isReferentReviewComplete } from "@/lib/pronounReferents";
+import { PREVIOUS_SENTENCE_SITUATION, describeAnswer, pronounCandidates, missingReferents, referentCandidates, isAnswerComplete, matchesMaster, isReferentReviewComplete } from "@/lib/pronounReferents";
 
 const S = "They finally solved it, and that was important.";
 
 describe("pronounReferents", () => {
+  it("앞문장 전체 상황은 완성된 지시어로 인정하며 원장 정답과 비교하고 승인창에 한글로 표시한다", () => {
+    const answer = { wordIndex: 0, word: "This", kind: "outside" as const, outsideText: PREVIOUS_SENTENCE_SITUATION };
+    expect(isAnswerComplete(answer)).toBe(true);
+    expect(missingReferents("This helped.", [answer])).toEqual([]);
+    expect(matchesMaster(answer, { ...answer })).toBe(true);
+    expect(matchesMaster(answer, { ...answer, outsideText: "the scientists" })).toBe(false);
+    expect(describeAnswer(answer, ["This", "helped"])).toBe("This → 앞문장 전체(상황) (문장 밖)");
+  });
   it("requires review of every pronoun before approval", () => {
     expect(isReferentReviewComplete(true, false, [0, 3, 5], new Set([0, 3]))).toBe(false);
     expect(isReferentReviewComplete(true, false, [0, 3, 5], new Set([0, 3, 5]))).toBe(true);
