@@ -62,7 +62,6 @@ export const BulkGoodApprovalDialog = ({ targets, onOpenChange, onItemApproved, 
   const [saving, setSaving] = useState(false);
   const [doneCount, setDoneCount] = useState(0);
   const reviewedCount = remaining.filter((item) => reviewed[item.id]).length;
-  const allReviewed = remaining.length > 0 && reviewedCount === remaining.length;
 
   const onReviewed = useCallback((approvalId: string, complete: boolean) => {
     setReviewed((prev) => ({ ...prev, [approvalId]: complete }));
@@ -70,13 +69,14 @@ export const BulkGoodApprovalDialog = ({ targets, onOpenChange, onItemApproved, 
 
   const approveAll = async () => {
     if (saving) return;
-    if (!allReviewed) {
-      toast({ title: "각 제출의 대명사 지시어를 모두 검토해 주세요", variant: "destructive" });
+    const pendingTargets = remaining.filter((item) => reviewed[item.id] === true);
+    if (pendingTargets.length === 0) {
+      toast({ title: "승인할 제출의 대명사 지시어를 검토해 주세요", variant: "destructive" });
       return;
     }
     setSaving(true);
     setFailures({});
-    const pendingTargets = remaining;
+    const unreviewedCount = remaining.length - pendingTargets.length;
     try {
       const result = await approveGoodRequests(
         pendingTargets.map((item) => ({ id: item.id, sentenceId: item.sentence_id, studentUserId: item.user_id })),
@@ -89,11 +89,11 @@ export const BulkGoodApprovalDialog = ({ targets, onOpenChange, onItemApproved, 
       setFailures(Object.fromEntries(result.failures.map((failure) => [failure.id, failure.message])));
       if (result.failures.length === 0) {
         toast({ title: `${result.succeeded.length}건을 잘함으로 승인했습니다` });
-        onOpenChange(false);
+        if (unreviewedCount === 0) onOpenChange(false);
       } else {
         toast({
           title: `${result.succeeded.length}건 승인, ${result.failures.length}건 실패`,
-          description: "실패한 항목만 남겨두었으니 다시 시도해 주세요.",
+          description: "실패한 항목은 다시 시도할 수 있고, 미검토 항목은 검토 후 승인할 수 있습니다.",
           variant: "destructive",
         });
       }
@@ -109,7 +109,7 @@ export const BulkGoodApprovalDialog = ({ targets, onOpenChange, onItemApproved, 
         <DialogHeader>
           <DialogTitle>선택한 {targets.length}건을 잘함으로 승인</DialogTitle>
           <DialogDescription>
-            기존 승인과 같이 진도와 학생 알림을 저장합니다. 각 제출의 대명사 지시어를 확인한 뒤 승인할 수 있습니다.
+            지시어 검토가 완료된 제출만 모아서 승인합니다. 지시어 대상이 없는 제출도 포함되며, 미검토 항목은 남겨둡니다.
           </DialogDescription>
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-y-auto space-y-3 pr-1">
@@ -124,17 +124,17 @@ export const BulkGoodApprovalDialog = ({ targets, onOpenChange, onItemApproved, 
         </div>
         <DialogFooter className="items-center gap-3 sm:justify-between">
           <span className="text-xs text-muted-foreground">
-            {saving ? `승인 저장 ${doneCount}/${targets.length}건` : `지시어 검토 완료 ${reviewedCount}/${remaining.length}건`}
+            {saving ? `승인 저장 중 · 누적 ${doneCount}건 완료` : `지시어 검토 완료 ${reviewedCount}/${remaining.length}건 · 미검토 ${remaining.length - reviewedCount}건`}
           </span>
           <div className="flex gap-2">
             <Button variant="outline" disabled={saving} onClick={() => onOpenChange(false)}>취소</Button>
             <Button
               data-testid="bulk-good-approve-button"
-              disabled={saving || !allReviewed}
+              disabled={saving || reviewedCount === 0}
               onClick={() => void approveAll()}
             >
               <ShieldCheck className="w-4 h-4 mr-1" />
-              {saving ? "승인 중…" : `${remaining.length}건 승인(잘함)`}
+              {saving ? "승인 중…" : `검토 완료 ${reviewedCount}건 승인(잘함)`}
             </Button>
           </div>
         </DialogFooter>

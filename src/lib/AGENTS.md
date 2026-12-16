@@ -6,4 +6,4 @@
 
 - Keep order-independent character-multiset copy similarity and its threshold in `translationCopySuspicion.ts`; automatic suspicion uses `isFirstLearningCopySuspect` (first attempt, one lifetime submission, no feedback), while badges, filters and counts share `isCopySuspect` to include teacher manual flags on any attempt. Persist manual flags per approval through `manualCopySuspicion.ts`; clearing a manual flag must not suppress automatic suspicion or change AI/approval status.
 - Map saved owner progress to original words through `translationAnalysis.ts` and render it with `AnalysisLabeledText`; approval lists load only visible rows so analysis display does not restore a full-queue read.
-- Keep bulk good approvals in `bulkGoodApprovals.ts`, reusing `approveSentenceRequest` per item after fresh referent review; remove successes immediately and retain failures for retry.
+- Keep bulk good approvals in `bulkGoodApprovals.ts`, reusing `approveSentenceRequest` per item after fresh referent review; submit only currently reviewed items, remove successes immediately, and retain unreviewed items and failures so partial batches never bypass review.
