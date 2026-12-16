@@ -30,6 +30,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Pencil, Save, X, BookOpen, Trash2, Search, Eye, EyeOff } from "lucide-react";
 import { ClassReviewBox } from "@/components/teacher/ClassReviewBox";
+import { BulkGoodApprovalDialog } from "@/components/teacher/BulkGoodApprovalDialog";
 import { WeeklySubmissionReview } from "@/components/teacher/WeeklySubmissionReview";
 import { AnalysisSkipRequestInbox } from "@/components/teacher/AnalysisSkipRequestInbox";
 import { Presentation } from "lucide-react";
@@ -278,6 +279,7 @@ const PendingApprovals = () => {
   const [classNote, setClassNote] = useState("");
   const [classSaving, setClassSaving] = useState(false);
   const [classSaveError, setClassSaveError] = useState<string | null>(null);
+  const [bulkGoodTargets, setBulkGoodTargets] = useState<Row[] | null>(null);
   // 책(시리즈)별 필터 — "level::seriesTitle" 키, "all"은 전체
   const [seriesFilter, setSeriesFilter] = useState("all");
   const [aiReviewFilter, setAiReviewFilter] = useState<TranslationReviewFilter>("all");
@@ -915,6 +917,17 @@ const PendingApprovals = () => {
                 <Presentation className="w-4 h-4 mr-1" />
                 선택 수업자료로{selectedVisibleIds.length > 0 ? ` (${selectedVisibleIds.length}건)` : ""}
               </Button>}
+              {tab === "pending" && aiReviewFilter === "looks_good" && (
+                <Button
+                  size="sm"
+                  data-testid="open-bulk-good-approval"
+                  disabled={loading || deleting || classSaving || selectedVisibleIds.length === 0}
+                  onClick={() => setBulkGoodTargets(filteredRows.filter((row) => selectedIds.has(row.id)))}
+                >
+                  <ShieldCheck className="w-4 h-4 mr-1" />
+                  승인(잘함){selectedVisibleIds.length > 0 ? ` (${selectedVisibleIds.length}건)` : ""}
+                </Button>
+              )}
               <Button
                 variant="destructive"
                 size="sm"
@@ -1165,6 +1178,22 @@ const PendingApprovals = () => {
             </div>
           )}
         </div>
+
+        {bulkGoodTargets && (
+          <BulkGoodApprovalDialog
+            targets={bulkGoodTargets}
+            onOpenChange={(open) => { if (!open) setBulkGoodTargets(null); }}
+            onItemApproved={(approvalId) => {
+              setRows((prev) => prev.filter((row) => row.id !== approvalId));
+              setSelectedIds((prev) => {
+                const next = new Set(prev);
+                next.delete(approvalId);
+                return next;
+              });
+            }}
+            onFinished={() => { void load({ silent: true }); }}
+          />
+        )}
 
         <Dialog open={!!classTargets} onOpenChange={open => { if (!open && !classSaving) setClassTargets(null); }}>
           <DialogContent>
