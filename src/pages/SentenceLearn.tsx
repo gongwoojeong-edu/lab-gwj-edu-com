@@ -92,6 +92,9 @@ import { PraiseSparkle } from "@/components/learning/PraiseSparkle";
 import { memoToPlainText } from "@/lib/approvalMemo";
 import { pickPraise, pickComebackPraise } from "@/lib/praisePhrases";
 import { getCurrentUserId, waitForAuthReady } from "@/lib/authState";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { checkMySkeleton, ensureSkeleton, recordSkeletonOverride, sentenceWords } from "@/lib/analysisSkeleton";
+import { SkeletonGatePanel } from "@/components/learning/SkeletonGatePanel";
 
 type Step = "pre" | "wordtest" | "analysis" | "translation";
 
@@ -260,6 +263,62 @@ const SentenceLearn = () => {
       (requiredGateActive
         ? requiredDone >= requiredTotal
         : analysisRate >= analysisGate));
+  // AI 뼈대(SVOC) 게이트 — 분석 단계에서만 불러오고, 이미 분석을 마친 문장은 다시 막지 않는다.
+  const queryClient = useQueryClient();
+  const skeletonKey = ["analysis-skeleton", sentence?.id ?? ""];
+  const skeletonQuery = useQuery({
+    queryKey: skeletonKey,
+    queryFn: () => ensureSkeleton(sentence!.id),
+    enabled: !!sentence && step === "analysis",
+    staleTime: Infinity,
+    retry: false,
+  });
+  const [skeletonChecking, setSkeletonChecking] = useState(false);
+  const [skeletonRegenerating, setSkeletonRegenerating] = useState(false);
+  const skeletonApplies = !masterMode;
+  const skeletonGateOn = skeletonApplies && skeletonQuery.data?.gate === true;
+  const skeletonBlocked = skeletonApplies && (skeletonQuery.isLoading || skeletonQuery.isError);
+  const runSkeletonCheck = async () => {
+    if (!sentence) return;
+    setSkeletonChecking(true);
+    try {
+      const r = await checkMySkeleton(sentence.id, sentence.english, sentence.tokens);
+      queryClient.setQueryData(skeletonKey, r);
+      if (r.passed) {
+        setHintWrongOwnerIds(new Set());
+        setSubmitDialogOpen(true);
+        return;
+      }
+      setHintWrongOwnerIds(new Set(r.wrongOwnerIds));
+      toast({
+        title: `뼈대 ${r.unmetCount}곳이 아직 맞지 않아요`,
+        description: r.answers
+          ? "아래 정답을 보고 그대로 다시 골라 보세요."
+          : `S·V·O·C를 다시 확인해 보세요. (틀린 횟수 ${r.wrongCount}/${r.revealAfter})`,
+        variant: "destructive",
+      });
+    } catch (e) {
+      toast({
+        title: "뼈대 채점을 하지 못했어요",
+        description: `${e instanceof Error ? e.message : String(e)} — 잠시 후 '한글 해석' 버튼을 다시 눌러 주세요.`,
+        variant: "destructive",
+      });
+    } finally {
+      setSkeletonChecking(false);
+    }
+  };
+  const regenerateSkeleton = async () => {
+    if (!sentence) return;
+    setSkeletonRegenerating(true);
+    try {
+      queryClient.setQueryData(skeletonKey, await ensureSkeleton(sentence.id, true));
+      toast({ title: "AI 뼈대를 다시 만들었어요" });
+    } catch (e) {
+      toast({ title: "AI 뼈대를 다시 만들지 못했어요", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
+    } finally {
+      setSkeletonRegenerating(false);
+    }
+  };
   const testWordResultForFinalSubmit = () => ({
     passed: !skipFlags.wordtest || wordtestDone || wordTestResult?.passed === true,
     score: !skipFlags.wordtest || wordtestDone ? 1 : (wordTestResult?.score ?? 0),
@@ -599,6 +658,17 @@ const SentenceLearn = () => {
           await writeMyProg(found.id, autoPatch);
         } catch (e) {
           console.warn("auto-skip upsert failed", e);
+        }
+      }
+
+      // 분석을 모두 채우면 analysis_done이 자동 저장되므로, 뼈대를 맞힌 기록이 없으면 분석 단계로 되돌린다.
+      if (!masterMode && flags.analysis && analysisDoneEff && !translationDoneEff) {
+        try {
+          const sk = await ensureSkeleton(found.id);
+          if (sk.gate && !sk.passedAt) analysisDoneEff = false;
+        } catch (e) {
+          console.warn("[skeleton] 통과 기록 확인 실패", e);
+          analysisDoneEff = false; // 분석 단계의 안내 배너에서 다시 불러오게 한다
         }
       }
 
@@ -1767,6 +1837,19 @@ const SentenceLearn = () => {
               </div>
             </div>
 
+            {(skeletonApplies || isStaff) && (
+              <SkeletonGatePanel
+                state={skeletonQuery.data}
+                loading={skeletonQuery.isLoading}
+                error={skeletonQuery.isError}
+                words={sentenceWords(sentence.english)}
+                staffView={isStaff}
+                regenerating={skeletonRegenerating}
+                onRetry={() => void skeletonQuery.refetch()}
+                onRegenerate={isStaff ? () => void regenerateSkeleton() : undefined}
+              />
+            )}
+
             <Card className="p-4 border-primary/40 bg-primary/5 flex items-center justify-between gap-3 flex-wrap">
               <div className="text-sm text-foreground">
                 {masterMode
@@ -1794,6 +1877,8 @@ const SentenceLearn = () => {
                   description="의문점이나 오류가 있을 때 선생님 PIN을 확인하면 분석 단계를 스킵하고 한글 해석으로 넘어갑니다."
                   onApproved={async () => {
                     try {
+                      // 뼈대 통과 기록을 남겨야 새로고침 후에도 해석 단계가 유지된다.
+                      queryClient.setQueryData(skeletonKey, await recordSkeletonOverride(sentence.id));
                       await writeMyProg(sentence.id, {
                         word_test_done: true,
                         analysis_done: true,
@@ -1811,8 +1896,14 @@ const SentenceLearn = () => {
                 )}
                 <Button
                   size="sm"
-                  disabled={!masterMode && !canAdvanceToTranslation}
-                  onClick={() => (masterMode ? void proceedToTranslation() : setSubmitDialogOpen(true))}
+                  disabled={!masterMode && (!canAdvanceToTranslation || skeletonBlocked || skeletonChecking)}
+                  onClick={() =>
+                    masterMode
+                      ? void proceedToTranslation()
+                      : skeletonGateOn
+                        ? void runSkeletonCheck()
+                        : setSubmitDialogOpen(true)
+                  }
                 >
                   한글 해석 →
                 </Button>

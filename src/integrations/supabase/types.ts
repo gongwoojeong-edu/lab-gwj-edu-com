@@ -1277,6 +1277,34 @@ export type Database = {
           },
         ]
       }
+      sentence_skeletons: {
+        Row: {
+          created_at: string
+          english: string
+          items: NonNullable<Json>
+          model: string | null
+          sentence_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          english: string
+          items: NonNullable<Json>
+          model?: string | null
+          sentence_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          english?: string
+          items?: NonNullable<Json>
+          model?: string | null
+          sentence_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       sentence_translations: {
         Row: {
           id: string
@@ -1333,6 +1361,31 @@ export type Database = {
           sentence_id?: string
           updated_at?: string
           words?: NonNullable<Json>
+        }
+        Relationships: []
+      }
+      skeleton_check_attempts: {
+        Row: {
+          passed_at: string | null
+          sentence_id: string
+          updated_at: string
+          user_id: string
+          wrong_count: number
+        }
+        ComputedFields: never
+        Insert: {
+          passed_at?: string | null
+          sentence_id: string
+          updated_at?: string
+          user_id: string
+          wrong_count?: number
+        }
+        Update: {
+          passed_at?: string | null
+          sentence_id?: string
+          updated_at?: string
+          user_id?: string
+          wrong_count?: number
         }
         Relationships: []
       }

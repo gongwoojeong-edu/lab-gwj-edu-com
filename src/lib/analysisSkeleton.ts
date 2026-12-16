@@ -1,0 +1,77 @@
+// AI 뼈대(SVOC) 정답 게이트 — 규칙은 supabase/functions/_shared/skeletonPolicy.ts 한 곳에 둔다.
+import { supabase } from "@/integrations/supabase/client";
+import type { SentenceToken } from "@/data/sentences";
+import { buildAnalysisElementRanges, fetchOwnCompletedAnalysis } from "@/lib/translationAnalysis";
+import type { SkeletonItem } from "../../supabase/functions/_shared/skeletonPolicy";
+
+export type { SkeletonItem };
+
+export interface SkeletonGateState {
+  /** false면 이 문장은 AI 뼈대 게이트를 쓰지 않는다(원장 정답 등록 문장 등). */
+  gate: boolean;
+  requiredTotal: number;
+  wrongCount: number;
+  revealAfter: number;
+  /** 뼈대를 맞힌(또는 선생님 확인으로 건너뛴) 시각 — 없으면 아직 통과 전 */
+  passedAt: string | null;
+  /** 3번 틀린 뒤(또는 선생님)에게만 내려오는 의무 뼈대 정답 */
+  answers: SkeletonItem[] | null;
+  /** 선생님에게만: 전체 뼈대 */
+  items?: SkeletonItem[];
+}
+
+export interface SkeletonCheckOutcome extends SkeletonGateState {
+  passed: boolean;
+  unmetCount: number;
+  wrongOwnerIds: string[];
+}
+
+const invoke = async <T,>(body: Record<string, unknown>): Promise<T> => {
+  const { data, error } = await supabase.functions.invoke("analysis-skeleton", { body });
+  if (error) throw new Error(error.message || "뼈대 정답을 불러오지 못했어요");
+  if (!data || data.ok === false) throw new Error(String(data?.error ?? "뼈대 정답을 불러오지 못했어요"));
+  return data as T;
+};
+
+const normalize = (d: Partial<SkeletonGateState>): SkeletonGateState => ({
+  gate: d.gate === true,
+  requiredTotal: d.requiredTotal ?? 0,
+  wrongCount: d.wrongCount ?? 0,
+  revealAfter: d.revealAfter ?? 3,
+  passedAt: d.passedAt ?? null,
+  answers: d.answers ?? null,
+  items: d.items,
+});
+
+export const ensureSkeleton = async (sentenceId: string, regenerate = false): Promise<SkeletonGateState> =>
+  normalize(await invoke<Partial<SkeletonGateState>>({ mode: regenerate ? "regenerate" : "ensure", sentenceId }));
+
+/** 선생님 PIN 확인으로 분석을 건너뛸 때 통과 기록을 남긴다. */
+export const recordSkeletonOverride = async (sentenceId: string): Promise<SkeletonGateState> =>
+  normalize(await invoke<Partial<SkeletonGateState>>({ mode: "override", sentenceId }));
+
+export const sentenceWords = (english: string): string[] => english.trim().split(/\s+/).filter(Boolean);
+
+/** 저장된 내 분석을 AI 뼈대와 비교한다. 정답 내용은 3번 틀리기 전에는 내려오지 않는다. */
+export const checkMySkeleton = async (
+  sentenceId: string,
+  english: string,
+  tokens: SentenceToken[],
+): Promise<SkeletonCheckOutcome> => {
+  const answers = await fetchOwnCompletedAnalysis(sentenceId);
+  const ranges = buildAnalysisElementRanges(answers, tokens, sentenceWords(english));
+  const d = await invoke<Partial<SkeletonCheckOutcome>>({ mode: "check", sentenceId, ranges });
+  return {
+    ...normalize(d),
+    passed: d.gate !== true || d.passed === true,
+    unmetCount: d.unmetCount ?? 0,
+    wrongOwnerIds: d.wrongOwnerIds ?? [],
+  };
+};
+
+const CLAUSE_LABEL: Record<SkeletonItem["clause"], string> = { main: "주절", sub: "종속절", verbal: "준동사" };
+
+export const skeletonItemLabel = (item: SkeletonItem, words: string[]): { text: string; clause: string } => ({
+  text: words.slice(item.start, item.end + 1).join(" "),
+  clause: CLAUSE_LABEL[item.clause],
+});

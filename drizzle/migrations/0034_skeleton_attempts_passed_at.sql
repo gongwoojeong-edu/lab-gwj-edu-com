@@ -1,0 +1,1 @@
+ALTER TABLE public.skeleton_check_attempts ADD COLUMN passed_at timestamptz;

@@ -118,3 +118,46 @@ export const buildTranslationAnalysisLabels = (
   });
   return labels;
 };
+
+/** 한 owner가 차지하는 unit 범위(양 끝 포함). */
+const ownerUnitRange = (ownerId: string, tokens: SentenceToken[]): [number, number] | null => {
+  const parts = ownerId.split("::");
+  if (parts[0] === "span" || parts[0] === "__span__") {
+    const [start, end] = (parts[2] ?? "").split("-").map(Number);
+    if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start) return null;
+    return [start, end];
+  }
+  const unit = ownerAnchorUnit(ownerId, tokens);
+  return unit < 0 ? null : [unit, unit];
+};
+
+export interface AnalysisElementRange {
+  ownerId: string;
+  element: string;
+  /** 공백으로 나눈 원문 단어 번호, 양 끝 포함 */
+  start: number;
+  end: number;
+}
+
+/** AI 뼈대 정답과 비교할 수 있도록 학생 분석을 "성분 + 원문 단어 범위"로 바꾼다. */
+export const buildAnalysisElementRanges = (
+  answers: TranslationAnalysisAnswers,
+  tokens: SentenceToken[],
+  displayWords: string[],
+): AnalysisElementRange[] => {
+  const unitToDisplayWord = buildUnitToDisplayWordMap(tokens, displayWords);
+  const ranges: AnalysisElementRange[] = [];
+  Object.entries(answers).forEach(([ownerId, progress]) => {
+    const element = translationAnalysisElement(progress);
+    const unitRange = ownerUnitRange(ownerId, tokens);
+    if (!element || !unitRange) return;
+    const idx: number[] = [];
+    for (let u = unitRange[0]; u <= unitRange[1]; u += 1) {
+      const d = unitToDisplayWord[u] ?? -1;
+      if (d >= 0 && d < displayWords.length) idx.push(d);
+    }
+    if (idx.length === 0) return;
+    ranges.push({ ownerId, element, start: Math.min(...idx), end: Math.max(...idx) });
+  });
+  return ranges;
+};
