@@ -93,8 +93,9 @@ export function matchesMaster(a: ReferentAnswer, master?: ReferentAnswer): boole
   return a.nonPronounType === master.nonPronounType;
 }
 
-/** 제출 전 지시어 점검: 틀린 항목이 있으면 학생이 다시 고르게 한다. 이미 이만큼 다시 골랐으면 더 막지 않고 선생님께 넘긴다. */
-export const MAX_REFERENT_RETRIES = 2;
+/** 제출 전 지시어 점검: 두 번까지 다시 고르게 하고, 그 뒤에도 틀리면 정답 확인 단계로 넘긴다. */
+export { MAX_REFERENT_RETRIES } from "../../supabase/functions/_shared/referentReviewPolicy";
+import { MAX_REFERENT_RETRIES } from "../../supabase/functions/_shared/referentReviewPolicy";
 export function shouldBlockForWrongReferents(wrong: number[], retriesSoFar: number): boolean {
   return wrong.length > 0 && retriesSoFar < MAX_REFERENT_RETRIES;
 }

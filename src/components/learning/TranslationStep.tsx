@@ -16,6 +16,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useQuery } from "@tanstack/react-query";
 import type { SentenceToken } from "@/data/sentences";
 import { buildTranslationAnalysisLabels, fetchOwnCompletedAnalysis } from "@/lib/translationAnalysis";
+import { MAX_REFERENT_RETRIES, type ReferentCorrection } from "../../../supabase/functions/_shared/referentReviewPolicy";
 
 interface Props {
   sentenceId: string;
@@ -57,6 +58,8 @@ export const TranslationStep = ({ sentenceId, englishSentence, tokens, onSubmitt
   const missing = missingReferents(safeEnglishSentence, referents, requiredRefs);
   const [wrongRefs, setWrongRefs] = useState<number[]>([]);
   const [refRetries, setRefRetries] = useState(0);
+  const [refCorrections, setRefCorrections] = useState<ReferentCorrection[]>([]);
+  const [refAnswersShown, setRefAnswersShown] = useState(false);
   const analysisQuery = useQuery({
     queryKey: ["own-completed-analysis", sentenceId],
     queryFn: () => fetchOwnCompletedAnalysis(sentenceId),
@@ -83,6 +86,8 @@ export const TranslationStep = ({ sentenceId, englishSentence, tokens, onSubmitt
     setReferents([]);
     setWrongRefs([]);
     setRefRetries(0);
+    setRefCorrections([]);
+    setRefAnswersShown(false);
     setRequiredRefs([]);
     setReferentLoadFailed(false);
     setPopupWord(null);
@@ -179,12 +184,19 @@ export const TranslationStep = ({ sentenceId, englishSentence, tokens, onSubmitt
     try {
       const { data: auth } = await supabase.auth.getUser();
       if (!auth.user) throw new Error("로그인이 필요해요");
-      const wrong = await precheckReferents(sentenceId, referents);
+      const { wrong, corrections } = await precheckReferents(sentenceId, referents, refRetries);
       if (shouldBlockForWrongReferents(wrong, refRetries)) {
         setWrongRefs(wrong);
         setRefRetries((n) => n + 1);
         const names = referents.filter((r) => wrong.includes(r.wordIndex)).map((r) => r.word).join(", ");
         toast({ title: "대명사 지시어를 다시 골라 보세요", description: `틀린 것 같은 대명사: ${names}`, variant: "destructive" });
+        return;
+      }
+      if (wrong.length && refRetries >= MAX_REFERENT_RETRIES && corrections.length && !refAnswersShown) {
+        setWrongRefs(wrong);
+        setRefCorrections(corrections);
+        setRefAnswersShown(true);
+        toast({ title: "지시어 정답을 확인해 주세요", description: "두 번 다시 골라도 틀린 항목의 정답을 보여 드려요. 정답을 확인하고 다시 제출해 주세요." });
         return;
       }
       setWrongRefs([]);
@@ -314,6 +326,15 @@ export const TranslationStep = ({ sentenceId, englishSentence, tokens, onSubmitt
           <p className="text-[11px] text-destructive text-right">
             다시 골라야 할 대명사: {referents.filter((r) => wrongRefs.includes(r.wordIndex)).map((r) => r.word).join(", ")}
           </p>
+        )}
+        {refCorrections.length > 0 && (
+          <div className="rounded-md border border-primary/30 bg-primary/5 p-3 space-y-1" role="region" aria-label="지시어 정답">
+            <p className="text-sm font-semibold">지시어 정답</p>
+            <p className="text-xs text-muted-foreground">두 번 다시 골라도 틀린 항목이에요. 정답을 확인하고 다시 제출해 주세요.</p>
+            {refCorrections.map((c) => (
+              <p key={c.wordIndex} className="text-sm">{cleanWords[c.wordIndex]} → {c.answer}</p>
+            ))}
+          </div>
         )}
         {missing.length > 0 && text.trim() && (
           <p className="text-[11px] text-destructive text-right">

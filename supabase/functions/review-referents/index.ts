@@ -2,6 +2,7 @@ import type {} from "../_shared/ai-gateway/models.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { streamChatCompletion } from "npm:@lovable.dev/ai-gateway";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { studentReferentPrecheck } from "../_shared/referentReviewPolicy.ts";
 
 const MODEL = "google/gemini-3-flash-preview";
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -31,10 +32,12 @@ Deno.serve(async (req) => {
     return { english: String(passage?.english ?? "").trim(), context };
   };
 
-  // 제출 전 학생 자가 점검: 저장하지 않고 틀린 항목 번호만 돌려준다(정답·이유는 숨김).
+  // 학생 자가 점검: 처음에는 오답 번호만, 두 번 재선택 뒤에는 틀린 항목의 정답도 돌려준다.
   if (body?.mode === "precheck") {
     const sentenceId = String(body?.sentenceId ?? "").trim();
     const answers = Array.isArray(body?.answers) ? body.answers : null;
+    const retries = body?.retries ?? 0;
+    if (!Number.isInteger(retries) || retries < 0 || retries > 100) return json({ error: "invalid retries" }, 400);
     if (!sentenceId || sentenceId.length > 200 || !answers || answers.length > 60) return json({ error: "sentenceId, answers required" }, 400);
     if (isStaff) return json({ ok: true, wrong: [] });
     const refs = answers.map((a: Record<string, unknown>) => ({
@@ -46,7 +49,7 @@ Deno.serve(async (req) => {
     if (!english || !refs.length) return json({ ok: true, wrong: [] });
     const items = await judge(refs, english, context);
     if (!items) return json({ ok: true, wrong: [] });
-    return json({ ok: true, wrong: items.filter((i) => i.verdict === "wrong").map((i) => i.word_index) });
+    return json({ ok: true, ...studentReferentPrecheck(items, retries) });
   }
 
   const approvalId = String(body?.approvalId ?? "").trim();

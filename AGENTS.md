@@ -30,6 +30,6 @@
 - Keep pronoun-referent rules (candidates, completeness, master comparison) in src/lib/pronounReferents.ts and storage in pronoun_referents via pronounReferentStore.ts; translation submit and the approval window share them, and admin rows act as the answer key.
 - Require a fresh per-item referent review in TeacherApprovalDialog for each opened submission; loading failures block grading so approval cannot bypass unread referents. Class completion remains a coaching resubmission, not final grading.
 - Unit print requests reuse UnitWorkbookPreviewDialog and bookshelf builders via requestWorkbook.ts; log printing and finish the request only after the print window opens so formats and print status stay consistent.
-- Referent AI judgments: pronoun_referent_ai_reviews via review-referents, run after submit, cached per approval (key: answers+sentence+context); admin key wins. Student precheck returns wrong indices only, never answers.
+- Referent reviews use review-referents and pronoun_referent_ai_reviews, cached per approval+answers+sentence+context; admin key wins. Shared referentReviewPolicy hides student answers before two retries, then reveals wrong-item answers before submission.
 
 - Keep mobile analysis inline to avoid source overlap.

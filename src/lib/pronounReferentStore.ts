@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
-import { wrongByMaster, type ReferentAnswer, type ReferentKind } from "@/lib/pronounReferents";
+import { describeAnswer, splitWords, wrongByMaster, type ReferentAnswer, type ReferentKind } from "@/lib/pronounReferents";
+import { MAX_REFERENT_RETRIES, type ReferentPrecheck } from "../../supabase/functions/_shared/referentReviewPolicy";
 
 type Row = { user_id: string; word_index: number; word: string; kind: string; target_index: number | null; outside_text: string | null; non_pronoun_type: string | null };
 const toAnswer = (r: Row): ReferentAnswer => ({
@@ -73,17 +74,39 @@ export async function fetchMasterReferents(sentenceId: string): Promise<Map<numb
   return out;
 }
 
-/** 제출 전 점검. 실패하면 학생 제출을 막지 않도록 빈 목록을 돌려준다. */
-export async function precheckReferents(sentenceId: string, answers: ReferentAnswer[]): Promise<number[]> {
-  if (!answers.length) return [];
+/** 제출 전 점검. 정답 공개 단계의 실패는 화면에 알리고 다시 시도하게 한다. */
+export async function precheckReferents(sentenceId: string, answers: ReferentAnswer[], retries = 0): Promise<ReferentPrecheck> {
+  const empty: ReferentPrecheck = { wrong: [], corrections: [] };
+  if (!answers.length) return empty;
   try {
-    const byMaster = wrongByMaster(answers, await fetchMasterReferents(sentenceId));
-    if (byMaster) return byMaster;
-    const { data, error } = await supabase.functions.invoke("review-referents", { body: { mode: "precheck", sentenceId, answers } });
-    if (error || !Array.isArray(data?.wrong)) return [];
-    return data.wrong.filter((n: unknown) => Number.isInteger(n));
-  } catch {
-    return [];
+    const master = await fetchMasterReferents(sentenceId);
+    const byMaster = wrongByMaster(answers, master);
+    if (byMaster) {
+      let corrections: ReferentPrecheck["corrections"] = [];
+      if (byMaster.length && retries >= MAX_REFERENT_RETRIES) {
+        const { data, error } = await supabase.from("textbook_passages").select("english").eq("code", sentenceId).maybeSingle();
+        if (error) throw error;
+        const words = splitWords(String(data?.english ?? ""));
+        corrections = byMaster.map((wordIndex) => {
+          const answer = master.get(wordIndex)!;
+          return { wordIndex, answer: describeAnswer(answer, words).split(" → ").slice(1).join(" → ") };
+        });
+      }
+      return { wrong: byMaster, corrections };
+    }
+    const { data, error } = await supabase.functions.invoke("review-referents", { body: { mode: "precheck", sentenceId, answers, retries } });
+    if (error || !Array.isArray(data?.wrong)) {
+      if (retries >= MAX_REFERENT_RETRIES) throw new Error("지시어 정답을 불러오지 못했어요. 다시 제출을 눌러 주세요.");
+      return empty;
+    }
+    return {
+      wrong: data.wrong.filter((n: unknown) => Number.isInteger(n)),
+      corrections: retries >= MAX_REFERENT_RETRIES && Array.isArray(data?.corrections)
+        ? data.corrections.filter((c: { wordIndex?: unknown; answer?: unknown }) => Number.isInteger(c?.wordIndex) && typeof c?.answer === "string") : [],
+    };
+  } catch (error) {
+    if (retries >= MAX_REFERENT_RETRIES) throw error;
+    return empty;
   }
 }
 
