@@ -5,6 +5,7 @@ vi.mock("@/integrations/supabase/client", () => ({
     const query = {
       select: () => query,
       eq: () => query,
+      or: () => query,
       order: async () => ({ error: null, data: table === "student_profiles"
         ? ["gwjs001", "gwjs002", "gwjs003", "gwjs004", "gwjs005"].map((student_no, i) => ({
           student_no, user_id: student_no, display_name: ["이주은", "홍지아", "조수완", "류지원", "박휘준"][i],

@@ -38,19 +38,23 @@ const StudentRoster = () => {
   const { isViewingAsOther, effectiveTeacherAuthUserId } = useStaff();
   const [members, setMembers] = useState<RosterMember[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [kindFilter, setKindFilter] = useState<KindFilter>("all");
   const [campusFilter, setCampusFilter] = useState<string>("all");
 
   const load = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const rows = await fetchMemberRoster();
       setMembers(rows);
     } catch (e) {
+      const message = e instanceof Error ? e.message : (e as { message?: string })?.message || String(e);
+      setLoadError(message);
       toast({
         title: "목록 불러오기 실패",
-        description: e instanceof Error ? e.message : String(e),
+        description: message,
         variant: "destructive",
       });
     } finally {
@@ -135,7 +139,7 @@ const StudentRoster = () => {
             <p className="text-xs font-semibold text-primary uppercase tracking-wide">학생관리</p>
             <h1 className="text-2xl font-bold mt-1">학생목록</h1>
             <p className="text-sm text-muted-foreground mt-1">
-              Orbit 동기화 기준 영어과 재원생·선생님 계정입니다. 선생님 {counts.teachers}명 · 학생{" "}
+              영어과 재원생·선생님 계정입니다. 학습용 선생님 계정도 함께 표시합니다. 선생님 {counts.teachers}명 · 학생{" "}
               {counts.students}명
             </p>
           </div>
@@ -191,6 +195,15 @@ const StudentRoster = () => {
             </SelectContent>
           </Select>
         </div>
+
+        {loadError && (
+          <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm">
+            <p>학생·선생님 목록을 불러오지 못했습니다. {loadError}</p>
+            <Button variant="outline" size="sm" className="mt-2" onClick={() => void load()} disabled={loading}>
+              다시 불러오기
+            </Button>
+          </div>
+        )}
 
         <div className="rounded-xl border bg-card overflow-hidden">
           {loading ? (

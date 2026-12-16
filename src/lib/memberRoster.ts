@@ -37,7 +37,7 @@ export async function fetchMemberRoster(): Promise<RosterMember[]> {
       .select(
         "user_id, student_no, display_name, campus, orbit_class_name, actual_grade, start_level, teacher_id, homeroom_teacher_id, orbit_enrollment_active",
       )
-      .eq("orbit_enrollment_active", true)
+      .or("orbit_enrollment_active.eq.true,student_no.ilike.gwjt%")
       .order("student_no"),
     db
       .from("orbit_staff_cache")
@@ -47,6 +47,7 @@ export async function fetchMemberRoster(): Promise<RosterMember[]> {
   ]);
 
   if (profilesRes.error) throw profilesRes.error;
+  if (staffRes.error) throw staffRes.error;
 
   const members: RosterMember[] = [];
 
@@ -100,6 +101,33 @@ export async function fetchMemberRoster(): Promise<RosterMember[]> {
         homeroomTeacherId: null,
       });
     }
+  }
+
+  // Learning-only teacher accounts may have no active staff-cache row.
+  // Listing them must not change enrollment status or grant a staff role.
+  const seenTeacherAuth = new Set(members.filter((m) => m.kind === "teacher").map((m) => m.authUserId));
+  const seenTeacherLogin = new Set(members.filter((m) => m.kind === "teacher").map((m) => m.loginId));
+  for (const row of profilesRes.data ?? []) {
+    const no = (row.student_no ?? "").trim().toLowerCase();
+    if (!TEACHER_NO_RE.test(no)) continue;
+    const loginId = displayLoginId(no);
+    if (seenTeacherAuth.has(row.user_id) || seenTeacherLogin.has(loginId)) continue;
+    seenTeacherAuth.add(row.user_id);
+    seenTeacherLogin.add(loginId);
+    members.push({
+      key: `teacher-profile:${row.user_id}`,
+      kind: "teacher",
+      name: row.display_name?.trim() || no,
+      loginId,
+      authUserId: row.user_id,
+      campus: row.campus ?? null,
+      englishClass: null,
+      grade: row.actual_grade ?? null,
+      learningLevel: row.start_level ?? null,
+      teacherRank: null,
+      teacherId: row.teacher_id ?? null,
+      homeroomTeacherId: row.homeroom_teacher_id ?? null,
+    });
   }
 
   const gradeOrder = (g: string | null): number => {
