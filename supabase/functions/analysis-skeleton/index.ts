@@ -14,7 +14,7 @@ const json = (body: unknown, status = 200) =>
 const words = (s: string) => s.trim().split(/\s+/).filter(Boolean);
 
 const Body = z.object({
-  mode: z.enum(["ensure", "check", "regenerate", "override"]),
+  mode: z.enum(["ensure", "check", "regenerate"]),
   sentenceId: z.string().trim().min(1).max(200),
   ranges: z.array(z.object({
     ownerId: z.string().max(200),
@@ -128,12 +128,6 @@ Deno.serve(async (req) => {
     return { ok: !error, passedAt: passed ? now : null };
   };
 
-  // 선생님 PIN 확인으로 분석을 건너뛴 경우 — 통과 기록만 남긴다(틀린 횟수는 그대로).
-  if (mode === "override") {
-    const saved = await saveAttempt(true);
-    if (!saved.ok) return json({ error: "save failed" }, 500);
-    return json({ ...base, wrongCount, passedAt: saved.passedAt, answers: answersFor(wrongCount) });
-  }
   if (mode !== "check") {
     return json({ ...base, wrongCount, passedAt: att?.passed_at ?? null, answers: answersFor(wrongCount), items: isStaff ? items : undefined });
   }

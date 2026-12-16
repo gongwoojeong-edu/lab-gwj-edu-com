@@ -46,14 +46,13 @@ import { cn } from "@/lib/utils";
 import { useViewMode } from "@/hooks/useViewMode";
 import { gradeAnalysis, rateLabel, type OwnerDiffEntry } from "@/lib/analysisGrading";
 import { fetchMyProfile, type StudentProfile } from "@/lib/studentProfile";
-import { fetchMyOverrideForSentence, skipSentenceWithTeacherPin } from "@/lib/studentPassageOverrides";
+import { fetchMyOverrideForSentence } from "@/lib/studentPassageOverrides";
 import { fetchTeachingQuestions } from "@/lib/teachingQuestions";
-import { TeacherSkipButton } from "@/components/learning/TeacherSkipButton";
 import {
   resolveEarlierIncompleteInAssignment,
   resolveNextAfterPass,
 } from "@/lib/nextSentence";
-import { TeacherAnalysisOverride } from "@/components/learning/TeacherAnalysisOverride";
+import { AnalysisSkipRequestButton } from "@/components/learning/AnalysisSkipRequestButton";
 import { applyMasterKeyFlags, isMasterKeyMode } from "@/lib/masterKeyMode";
 import { hasMasterForSentence } from "@/lib/masterAvailability";
 import { AnalysisSubmitConfirmDialog } from "@/components/learning/AnalysisSubmitConfirmDialog";
@@ -93,7 +92,7 @@ import { memoToPlainText } from "@/lib/approvalMemo";
 import { pickPraise, pickComebackPraise } from "@/lib/praisePhrases";
 import { getCurrentUserId, waitForAuthReady } from "@/lib/authState";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { checkMySkeleton, ensureSkeleton, recordSkeletonOverride, sentenceWords } from "@/lib/analysisSkeleton";
+import { checkMySkeleton, ensureSkeleton, sentenceWords } from "@/lib/analysisSkeleton";
 import { SkeletonGatePanel } from "@/components/learning/SkeletonGatePanel";
 
 type Step = "pre" | "wordtest" | "analysis" | "translation";
@@ -662,10 +661,12 @@ const SentenceLearn = () => {
       }
 
       // 분석을 모두 채우면 analysis_done이 자동 저장되므로, 뼈대를 맞힌 기록이 없으면 분석 단계로 되돌린다.
-      if (!masterMode && flags.analysis && analysisDoneEff && !translationDoneEff) {
+      if (!masterMode && flags.analysis && !translationDoneEff) {
         try {
           const sk = await ensureSkeleton(found.id);
-          if (sk.gate && !sk.passedAt) analysisDoneEff = false;
+          // 선생님이 요청을 승인한 경우에도 passedAt이 생기므로 다음 접속에서는 해석 단계부터 연다.
+          if (sk.gate && sk.passedAt) analysisDoneEff = true;
+          else if (sk.gate) analysisDoneEff = false;
         } catch (e) {
           console.warn("[skeleton] 통과 기록 확인 실패", e);
           analysisDoneEff = false; // 분석 단계의 안내 배너에서 다시 불러오게 한다
@@ -1031,22 +1032,6 @@ const SentenceLearn = () => {
       navigate("/learn");
     }
 
-  };
-
-  /** 선생님 PIN 확인 후: 이 문장을 건너뛰기로 지정하고 다음 문장으로 이동 */
-  const handleTeacherSkipSentence = async (pin: string) => {
-    const sid = sentence?.id;
-    if (!sid) return;
-    try {
-      await skipSentenceWithTeacherPin(sid, pin);
-      toast({
-        title: "이 문장을 건너뜁니다",
-        description: "선생님이 언제든 스킵을 해제할 수 있습니다.",
-      });
-      await handleSkipToNext(sid);
-    } catch (e) {
-      toast({ title: "건너뛰기 실패", description: String(e), variant: "destructive" });
-    }
   };
 
   const advanceAfterApproval = async (approval: SentenceApproval) => {
@@ -1423,10 +1408,6 @@ const SentenceLearn = () => {
             </div>
           </div>
           <div className="flex items-center justify-end gap-2 w-full sm:w-auto shrink-0">
-            <TeacherSkipButton
-              label="선생님 확인 후 문장 건너뛰기"
-              onApproved={handleTeacherSkipSentence}
-            />
             {isStaff && (
               <button
                 type="button"
@@ -1872,27 +1853,17 @@ const SentenceLearn = () => {
               </div>
               <div className="flex items-center gap-2">
                 {!masterMode && (
-                <TeacherAnalysisOverride
-                  label="선생님 확인 후 분석 스킵"
-                  description="의문점이나 오류가 있을 때 선생님 PIN을 확인하면 분석 단계를 스킵하고 한글 해석으로 넘어갑니다."
-                  onApproved={async () => {
-                    try {
-                      // 뼈대 통과 기록을 남겨야 새로고침 후에도 해석 단계가 유지된다.
-                      queryClient.setQueryData(skeletonKey, await recordSkeletonOverride(sentence.id));
-                      await writeMyProg(sentence.id, {
-                        word_test_done: true,
-                        analysis_done: true,
-                        analysis_match_rate: Math.max(analysisRate, 1),
-                      });
-                    } catch (e) {
-                      toast({ title: "진행 저장 실패", description: String(e), variant: "destructive" });
-                    }
-                    setAnalysisRate(1);
-                    setWordtestDone(true);
-                    setAnalysisDone(true);
-                    advanceFrom("analysis");
-                  }}
-                />
+                  <AnalysisSkipRequestButton
+                    sentenceId={sentence.id}
+                    onApproved={async () => {
+                      const refreshed = await skeletonQuery.refetch();
+                      if (!refreshed.data?.passedAt) throw new Error("승인 기록을 아직 확인하지 못했어요. 잠시 후 다시 눌러 주세요.");
+                      setAnalysisRate(1);
+                      setWordtestDone(true);
+                      setAnalysisDone(true);
+                      advanceFrom("analysis");
+                    }}
+                  />
                 )}
                 <Button
                   size="sm"
@@ -2118,28 +2089,19 @@ const SentenceLearn = () => {
           </div>
         )}
 
-        {/* 분석 게이트에 막혀 PASS 처리되지 않은 경우 — 자기 첨삭 요청 + 선생님 PIN 통과 */}
+        {/* 분석 게이트에 막혀 PASS 처리되지 않은 경우 — 자기 첨삭 요청 */}
         {/* 분석 단계(analysis)에서만 노출 — 단어시험 완료 화면(post)에선 숨김 */}
         {step === "analysis" && analysisGrade && !analysisGrade.passed && (
           <Card className="p-4 border-2 border-amber-500/40 bg-amber-50/30 dark:bg-amber-500/5 space-y-3">
             <div className="text-sm text-foreground">
               <div className="font-bold">분석 결과에 의문점이 있나요?</div>
               <div className="text-xs text-muted-foreground mt-0.5">
-                분석 일치율 {Math.round(analysisGrade.rate * 100)}% · 선생님분석본보기 요청을 보내거나 선생님 PIN으로 즉시 통과할 수 있어요.
+                분석 일치율 {Math.round(analysisGrade.rate * 100)}% · 선생님분석본보기를 요청할 수 있어요.
               </div>
             </div>
             <div className="flex items-center justify-end gap-2 flex-wrap">
               {renderReviewRequestButton()}
-              <TeacherAnalysisOverride
-                label="선생님 확인 후 통과"
-                description="분석 결과에 의문점이 있을 때 선생님 PIN을 확인하면 이 지문이 PASS 처리됩니다."
-                variant="outline"
-                className="text-xs"
-                onApproved={async () => {
-                  await recordAttempt(testWordResultForFinalSubmit(), { teacherOverride: true });
-                  navigate("/learn");
-                }}
-              />
+
             </div>
           </Card>
         )}

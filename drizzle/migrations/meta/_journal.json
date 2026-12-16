@@ -246,6 +246,20 @@
       "when": 1797408811820,
       "tag": "0034_skeleton_attempts_passed_at",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1797411659935,
+      "tag": "0035_analysis_skip_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797411685124,
+      "tag": "0036_tune_analysis_skip_request_policies",
+      "breakpoints": true
     }
   ]
 }

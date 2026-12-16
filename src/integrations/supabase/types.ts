@@ -66,6 +66,40 @@ export type Database = {
         }
         Relationships: []
       }
+      analysis_skip_requests: {
+        Row: {
+          id: string
+          requested_at: string
+          review_note: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          sentence_id: string
+          status: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          requested_at?: string
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          sentence_id: string
+          status?: string
+          user_id: string
+        }
+        Update: {
+          id?: string
+          requested_at?: string
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          sentence_id?: string
+          status?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       assignments: {
         Row: {
           created_at: string

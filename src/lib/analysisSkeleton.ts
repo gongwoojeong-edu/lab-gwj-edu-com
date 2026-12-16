@@ -46,10 +46,6 @@ const normalize = (d: Partial<SkeletonGateState>): SkeletonGateState => ({
 export const ensureSkeleton = async (sentenceId: string, regenerate = false): Promise<SkeletonGateState> =>
   normalize(await invoke<Partial<SkeletonGateState>>({ mode: regenerate ? "regenerate" : "ensure", sentenceId }));
 
-/** 선생님 PIN 확인으로 분석을 건너뛸 때 통과 기록을 남긴다. */
-export const recordSkeletonOverride = async (sentenceId: string): Promise<SkeletonGateState> =>
-  normalize(await invoke<Partial<SkeletonGateState>>({ mode: "override", sentenceId }));
-
 export const sentenceWords = (english: string): string[] => english.trim().split(/\s+/).filter(Boolean);
 
 /** 저장된 내 분석을 AI 뼈대와 비교한다. 정답 내용은 3번 틀리기 전에는 내려오지 않는다. */
