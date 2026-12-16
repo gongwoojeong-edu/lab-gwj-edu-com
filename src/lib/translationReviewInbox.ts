@@ -1,10 +1,13 @@
 import type { TranslationAiReview } from "@/lib/translationAiReview";
+import { isTranslationCopySuspect } from "@/lib/translationCopySuspicion";
 
 export type TranslationReviewGroup = "needs_review" | "looks_good" | "uncertain" | "unreviewed";
-export type TranslationReviewFilter = "all" | TranslationReviewGroup;
+export type TranslationReviewFilter = "all" | TranslationReviewGroup | "copy_suspect";
 
 export interface TranslationReviewInboxItem {
   aiReview?: Pick<TranslationAiReview, "status" | "reason"> | null;
+  /** 정답 해석과의 글자 일치율(0~1). 정답·학생 해석이 없으면 null */
+  copySimilarity?: number | null;
 }
 
 export const TRANSLATION_REVIEW_GROUPS: TranslationReviewGroup[] = [
@@ -21,6 +24,11 @@ export const TRANSLATION_REVIEW_GROUP_LABELS: Record<TranslationReviewGroup, str
   unreviewed: "미검수",
 };
 
+export const TRANSLATION_REVIEW_FILTER_LABELS: Record<Exclude<TranslationReviewFilter, "all">, string> = {
+  ...TRANSLATION_REVIEW_GROUP_LABELS,
+  copy_suspect: "복붙 의심",
+};
+
 /** 분류 결과가 없거나 기술 오류로 실패한 제출은 미검수함에 남긴다. */
 export function getTranslationReviewGroup(item: TranslationReviewInboxItem): TranslationReviewGroup {
   const status = item.aiReview?.status;
@@ -34,6 +42,9 @@ export function filterTranslationReviewInbox<T extends TranslationReviewInboxIte
   filter: TranslationReviewFilter,
 ): T[] {
   if (filter === "all") return items;
+  if (filter === "copy_suspect") {
+    return items.filter((item) => isTranslationCopySuspect(item.copySimilarity));
+  }
   return items.filter((item) => getTranslationReviewGroup(item) === filter);
 }
 
@@ -48,4 +59,8 @@ export function countTranslationReviewGroups(
   };
   items.forEach((item) => { counts[getTranslationReviewGroup(item)] += 1; });
   return counts;
+}
+
+export function countTranslationCopySuspects(items: TranslationReviewInboxItem[]): number {
+  return items.filter((item) => isTranslationCopySuspect(item.copySimilarity)).length;
 }

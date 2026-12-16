@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  countTranslationCopySuspects,
   countTranslationReviewGroups,
   filterTranslationReviewInbox,
   getTranslationReviewGroup,
@@ -11,12 +12,13 @@ const rows = [
   { id: "uncertain", aiReview: { status: "uncertain" as const, reason: null } },
   { id: "failed", aiReview: { status: "failed" as const, reason: "일시 오류" } },
   { id: "missing", aiReview: null },
+  { id: "copy", aiReview: { status: "looks_good" as const, reason: null }, copySimilarity: 0.95 },
 ];
 
 describe("AI 검수 승인대기함 분류", () => {
   it("검토 필요·대체로 양호·판단 불가를 각각의 함으로 분리한다", () => {
     expect(filterTranslationReviewInbox(rows, "needs_review").map((row) => row.id)).toEqual(["review"]);
-    expect(filterTranslationReviewInbox(rows, "looks_good").map((row) => row.id)).toEqual(["good"]);
+    expect(filterTranslationReviewInbox(rows, "looks_good").map((row) => row.id)).toEqual(["good", "copy"]);
     expect(filterTranslationReviewInbox(rows, "uncertain").map((row) => row.id)).toEqual(["uncertain"]);
   });
 
@@ -26,13 +28,19 @@ describe("AI 검수 승인대기함 분류", () => {
   });
 
   it("전체 보기는 모든 제출을 유지한다", () => {
-    expect(filterTranslationReviewInbox(rows, "all")).toHaveLength(5);
+    expect(filterTranslationReviewInbox(rows, "all")).toHaveLength(6);
+  });
+
+  it("복붙 의심은 AI 분류와 별도로 걸러내고 개수를 센다", () => {
+    expect(filterTranslationReviewInbox(rows, "copy_suspect").map((row) => row.id)).toEqual(["copy"]);
+    expect(countTranslationCopySuspects(rows)).toBe(1);
+    expect(filterTranslationReviewInbox(rows, "looks_good").map((row) => row.id)).toEqual(["good", "copy"]);
   });
 
   it("각 함의 개수를 정확히 센다", () => {
     expect(countTranslationReviewGroups(rows)).toEqual({
       needs_review: 1,
-      looks_good: 1,
+      looks_good: 2,
       uncertain: 1,
       unreviewed: 2,
     });

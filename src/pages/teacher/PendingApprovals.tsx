@@ -38,10 +38,13 @@ import { canViewHeldApproval, canViewLearningStudent } from "@/lib/learningVisib
 import { fetchAllPages, fetchInChunks } from "@/lib/paginatedQuery";
 import { useAuth } from "@/hooks/useAuth";
 import type { TranslationAiReview } from "@/lib/translationAiReview";
+import { getTranslationCopySimilarity, isTranslationCopySuspect } from "@/lib/translationCopySuspicion";
 import {
+  countTranslationCopySuspects,
   countTranslationReviewGroups,
   filterTranslationReviewInbox,
   getTranslationReviewGroup,
+  TRANSLATION_REVIEW_FILTER_LABELS,
   TRANSLATION_REVIEW_GROUP_LABELS,
   type TranslationReviewFilter,
 } from "@/lib/translationReviewInbox";
@@ -178,6 +181,8 @@ interface Row extends SentenceApproval {
   source?: PassageSource | null;
   /** 학생 제출 시 저장된 AI 1차 분류 — 최종 승인과는 독립적 */
   aiReview?: Pick<TranslationAiReview, "status" | "reason"> | null;
+  /** 정답 해석과의 글자 일치율(0~1) — 복붙 의심 필터·배지 전용 */
+  copySimilarity?: number | null;
 }
 
 
@@ -238,7 +243,9 @@ const PendingApprovals = () => {
     try {
       await updatePassageKorean(sentenceId, val);
       setRows((prev) =>
-        prev.map((r) => (r.sentence_id === sentenceId ? { ...r, korean: val } : r)),
+        prev.map((r) => (r.sentence_id === sentenceId
+          ? { ...r, korean: val, copySimilarity: getTranslationCopySimilarity(r.translation, val) }
+          : r)),
       );
       toast({ title: "정답이 저장되었습니다" });
       cancelEdit();
@@ -477,6 +484,10 @@ const PendingApprovals = () => {
         feedback_count: cMap.get(`${r.user_id}::${r.sentence_id}`)?.feedbacks ?? 0,
         source: sourceByCode.get(r.sentence_id) ?? null,
         aiReview: aiReviewMap.get(r.id) ?? null,
+        copySimilarity: getTranslationCopySimilarity(
+          tMap.get(`${r.user_id}::${r.sentence_id}`),
+          (sMap.get(r.sentence_id) as any)?.korean,
+        ),
       }));
 
       if (tabRef.current !== tab) return;
@@ -545,6 +556,7 @@ const PendingApprovals = () => {
   }, [rows]);
 
   const aiReviewCounts = useMemo(() => countTranslationReviewGroups(rows), [rows]);
+  const copySuspectCount = useMemo(() => countTranslationCopySuspects(rows), [rows]);
 
   const filteredRows = useMemo(() => {
     const q = deferredQuery.trim().toLowerCase();
@@ -719,15 +731,16 @@ const PendingApprovals = () => {
         {tab === "weekly" && <WeeklySubmissionReview viewerId={effectiveTeacherAuthUserId ?? null} isAdmin={isAdmin} onOpenPending={(studentNo) => { setQuery(studentNo); setSeriesFilter("all"); setAiReviewFilter("all"); setTab("pending"); }} />}
 
         {tab === "pending" && (
-          <div className="space-y-1.5" aria-label="AI 검수함 선택">
-            <div className="text-xs font-semibold text-muted-foreground">AI 검수함</div>
+          <div className="space-y-1.5" aria-label="검수 필터 선택">
+            <div className="text-xs font-semibold text-muted-foreground">검수 필터</div>
             <Tabs value={aiReviewFilter} onValueChange={(value) => setAiReviewFilter(value as TranslationReviewFilter)}>
-              <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-5">
+              <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-6">
                 <TabsTrigger value="all" className="gap-1.5">전체 <Badge variant="secondary">{rows.length}</Badge></TabsTrigger>
                 <TabsTrigger value="needs_review" className="gap-1.5">검토 필요 <Badge variant="secondary">{aiReviewCounts.needs_review}</Badge></TabsTrigger>
                 <TabsTrigger value="looks_good" className="gap-1.5">대체로 양호 <Badge variant="secondary">{aiReviewCounts.looks_good}</Badge></TabsTrigger>
                 <TabsTrigger value="uncertain" className="gap-1.5">판단 불가 <Badge variant="secondary">{aiReviewCounts.uncertain}</Badge></TabsTrigger>
                 <TabsTrigger value="unreviewed" className="gap-1.5">미검수 <Badge variant="secondary">{aiReviewCounts.unreviewed}</Badge></TabsTrigger>
+                <TabsTrigger value="copy_suspect" className="gap-1.5">복붙 의심 <Badge variant="secondary">{copySuspectCount}</Badge></TabsTrigger>
               </TabsList>
             </Tabs>
           </div>
@@ -802,7 +815,7 @@ const PendingApprovals = () => {
             {query
               ? `“${query}”에 해당하는 항목이 없어요.`
               : aiReviewFilter !== "all" && tab === "pending"
-                ? `${TRANSLATION_REVIEW_GROUP_LABELS[aiReviewFilter]}함에 해당하는 항목이 없어요.`
+                ? `‘${TRANSLATION_REVIEW_FILTER_LABELS[aiReviewFilter]}’에 해당하는 항목이 없어요.`
                 : "선택한 책에 해당하는 항목이 없어요."}
           </Card>
         )}
@@ -913,6 +926,15 @@ const PendingApprovals = () => {
                   >
                     AI {TRANSLATION_REVIEW_GROUP_LABELS[aiReviewGroup]}
                   </Badge>
+                  {isTranslationCopySuspect(row.copySimilarity) && (
+                    <Badge
+                      variant="outline"
+                      className="text-[10px] border-destructive/50 text-destructive"
+                      title={`정답 해석과 ${Math.round((row.copySimilarity ?? 0) * 100)}% 일치합니다. 공백·문장부호를 제외한 참고 표시이며, 최종 판단은 선생님이 합니다.`}
+                    >
+                      복붙 의심 · {Math.round((row.copySimilarity ?? 0) * 100)}%
+                    </Badge>
+                  )}
                   <Badge
                     variant="outline"
                     className="text-[10px] border-sky-500/50 text-sky-700 dark:text-sky-300"
