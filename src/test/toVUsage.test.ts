@@ -14,7 +14,7 @@ describe("to부정사 용법 읽기", () => {
     expect(translationAnalysisVerbal({ pos: "형용사", form: "V-ing/PP" })).toBeUndefined();
   });
 
-  it("동명사 분석은 주어 성분과 준동사 의무 증거를 함께 전송한다", () => {
+  it("동명사 분석은 주어 성분과 준동사 선택 기록을 함께 전송한다", () => {
     const english = "Reading books helps.";
     const tokens = buildTokensFromEnglish(english);
     const choice = makeGrammarChoice("8", "S")!;

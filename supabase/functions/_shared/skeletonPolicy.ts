@@ -1,6 +1,7 @@
 // AI 뼈대(SVOC) 정답 규칙 — 서버 함수와 화면이 함께 쓰는 순수 모듈.
 // 주절은 S·V·O·C 모두, 종속절은 V·O·C만 의무(종속절 S는 생략 가능), 제목/구는 자유.
-// 준동사 전체의 형태·용법은 의무, 준동사 안쪽 목적어·보어는 자유.
+// 준동사 형태·용법은 커리큘럼 기준으로 초·중등부(L01~L06)는 의무, 고등부(L07~L10)는 선택이다.
+// 학생의 실제 학년은 사용하지 않으며, 준동사 안쪽 목적어·보어는 항상 자유다.
 export type SkeletonElement = "S" | "V" | "O" | "C" | "toV" | "gerund" | "participle";
 export type ToVUsage = "명사" | "형용사" | "부사";
 /** 저장된 AI 정답이 이 규칙판으로 만들어졌는지 구분한다. 규칙이 늘면 올려서 다시 만들게 한다. */
@@ -41,14 +42,19 @@ const CLAUSES = ["main", "sub", "verbal", "fragment"];
 export const isVerbalSkeletonElement = (element: string): boolean =>
   ["toV", "gerund", "participle"].includes(element);
 
-/** 예전 화면이 보낼 수 있는 증거만 채점한다. */
+/** 예비고부터 고3까지는 고등부 커리큘럼으로 본다. 알 수 없는 레벨은 안전하게 준동사 의무를 유지한다. */
+export const isHighSchoolCurriculum = (level: string | null | undefined): boolean =>
+  ["L07", "L08", "L09", "L10"].includes(String(level ?? ""));
+export const requiresVerbalSkeleton = (level: string | null | undefined): boolean => !isHighSchoolCurriculum(level);
+
+/** 예전 화면이 볼 수 있는 정답 범위를 유지한다. */
 export const skeletonItemsForRules = (items: SkeletonItem[], rules?: string): SkeletonItem[] =>
   rules === SKELETON_RULES_VERSION ? items : items.filter((i) =>
     !isVerbalSkeletonElement(i.element) || (rules === "toV1" && i.element === "toV"));
 
-export const isRequiredSkeletonItem = (item: SkeletonItem): boolean =>
+export const isRequiredSkeletonItem = (item: SkeletonItem, curriculumLevel?: string | null): boolean =>
   isVerbalSkeletonElement(item.element)
-    ? item.clause !== "fragment"
+    ? requiresVerbalSkeleton(curriculumLevel) && item.clause !== "fragment"
     : item.clause === "main" || (item.clause === "sub" && item.element !== "S");
 
 /** 첫 학습과 재학습은 뼈대를 확인하고, 과거 해석 열람은 다시 막지 않는다. */
@@ -105,12 +111,19 @@ const covers = (s: StudentSkeletonRange, item: SkeletonItem) =>
   isVerbalSkeletonElement(item.element)
     ? isVerbalSkeletonElement(s.element) && s.start <= item.head && item.head <= s.end
     : !isVerbalSkeletonElement(s.element) && overlaps(s, item) && (item.element === "V" || (s.start <= item.head && item.head <= s.end));
-/** 보어 자리의 to부정사는 교재마다 명사·형용사 용법으로 달리 가르치므로 둘 다 인정한다. */
-const acceptedUsages = (item: SkeletonItem, items: SkeletonItem[]): string[] =>
-  items.some((c) => c.element === "C" && c.start === item.start && item.usage !== "부사") ? ["명사", "형용사"] : [String(item.usage)];
-const matches = (s: StudentSkeletonRange, item: SkeletonItem, items: SkeletonItem[]) =>
+const plainWord = (word: string | undefined) => String(word ?? "").toLowerCase().replace(/^[^a-z]+|[^a-z]+$/g, "");
+/** 보어 자리와 "no choice but to V"는 명사·형용사 용법으로 달리 가르치므로 둘 다 인정한다. */
+export const acceptedSkeletonUsages = (item: SkeletonItem, items: SkeletonItem[], words: string[] = []): string[] => {
+  if (item.element !== "toV") return [String(item.usage)];
+  const noChoiceBut = plainWord(words[item.start - 1]) === "but"
+    && words.slice(Math.max(0, item.start - 4), item.start - 1).some((word) => plainWord(word) === "choice");
+  if (noChoiceBut) return ["명사", "형용사"];
+  return items.some((c) => c.element === "C" && c.start === item.start && item.usage !== "부사")
+    ? ["명사", "형용사"] : [String(item.usage)];
+};
+const matches = (s: StudentSkeletonRange, item: SkeletonItem, items: SkeletonItem[], words: string[]) =>
   covers(s, item) && (isVerbalSkeletonElement(item.element)
-    ? s.element === item.element && (item.element === "toV" ? acceptedUsages(item, items) : [String(item.usage)]).includes(String(s.usage))
+    ? s.element === item.element && acceptedSkeletonUsages(item, items, words).includes(String(s.usage))
       && (item.element !== "participle" || s.form === item.form)
     : normalizeSkeletonElement(s.element) === item.element);
 
@@ -123,18 +136,18 @@ export interface SkeletonCheckResult {
   wrongOwnerIds: string[];
 }
 
-export const checkSkeleton = (items: SkeletonItem[], student: StudentSkeletonRange[]): SkeletonCheckResult => {
-  const required = items.filter(isRequiredSkeletonItem);
-  const unmet = required.filter((item) => !student.some((s) => matches(s, item, items)));
+export const checkSkeleton = (items: SkeletonItem[], student: StudentSkeletonRange[], words: string[] = [], curriculumLevel?: string | null): SkeletonCheckResult => {
+  const required = items.filter((item) => isRequiredSkeletonItem(item, curriculumLevel));
+  const unmet = required.filter((item) => !student.some((s) => matches(s, item, items, words)));
   const wrong = new Set<string>();
   // 다른 뼈대를 이미 맞힌 분석은 틀렸다고 표시하지 않는다 — 큰 주어·목적어 덩어리 안에 아직 안 고른 뼈대가 있을 뿐이다.
-  const correct = (s: StudentSkeletonRange) => items.some((i) => matches(s, i, items));
+  const correct = (s: StudentSkeletonRange) => items.some((i) => matches(s, i, items, words));
   unmet.forEach((item) => {
     if (!isVerbalSkeletonElement(item.element)) {
       student.forEach((s) => { if (covers(s, item) && !correct(s)) wrong.add(s.ownerId); });
       return;
     }
-    // 준동사는 그 자리를 가장 좁게 덮은 학생 분석을 표시한다 — 일반 명사(1번)로 고른 경우도 어디가 틀렸는지 보이게.
+    // 초·중등부의 의무 준동사는 그 자리를 가장 좁게 덮은 분석만 표시해 맞은 큰 덩어리를 틀렸다고 하지 않는다.
     const over = student.filter((s) => s.start <= item.head && item.head <= s.end);
     const tightest = Math.min(...over.map((s) => s.end - s.start));
     over.forEach((s) => {

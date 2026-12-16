@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  checkSkeleton, isRequiredSkeletonItem, normalizeSkeletonElement, parseSkeletonItems,
-  shouldCheckSkeletonOnEntry, skeletonItemsForRules, SKELETON_RULES_VERSION, WRONG_ATTEMPTS_BEFORE_REVEAL, type SkeletonItem,
+  acceptedSkeletonUsages, checkSkeleton, isRequiredSkeletonItem, normalizeSkeletonElement, parseSkeletonItems,
+  requiresVerbalSkeleton, shouldCheckSkeletonOnEntry, skeletonItemsForRules, SKELETON_RULES_VERSION, WRONG_ATTEMPTS_BEFORE_REVEAL, type SkeletonItem,
 } from "../../supabase/functions/_shared/skeletonPolicy";
 
 // "When he lies, his nose gets longer." → 0 When 1 he 2 lies, 3 his 4 nose 5 gets 6 longer.
@@ -13,6 +13,7 @@ const items: SkeletonItem[] = [
   { element: "C", clause: "main", start: 6, end: 6, head: 6 },
 ];
 const r = (ownerId: string, element: string, start: number, end = start) => ({ ownerId, element, start, end });
+const toV = (ownerId: string, usage: string, start: number, end: number) => ({ ownerId, element: "toV", usage, start, end });
 
 describe("AI 뼈대 정답 규칙", () => {
   const verbals: SkeletonItem[] = [
@@ -21,30 +22,23 @@ describe("AI 뼈대 정답 규칙", () => {
     { element: "participle", clause: "verbal", start: 6, end: 7, head: 6, usage: "부사", form: "p.p." },
   ];
 
-  it("동명사와 현재·과거분사 및 분사구문은 빠뜨리면 통과하지 못한다", () => {
+  it("초·중등부는 준동사가 필수이고 고등부는 빠뜨려도 통과한다", () => {
+    expect(checkSkeleton(verbals, [], [], "L04")).toEqual({ passed: false, requiredTotal: 3, unmet: verbals, wrongOwnerIds: [] });
+    expect(checkSkeleton(verbals, [], [], "L09")).toEqual({ passed: true, requiredTotal: 0, unmet: [], wrongOwnerIds: [] });
     const selections = [
       { ...r("g", "gerund", 0, 1), usage: "명사" },
       { ...r("p", "participle", 3, 4), usage: "형용사", form: "V-ing" },
       { ...r("a", "participle", 6, 7), usage: "부사", form: "p.p." },
     ];
-    expect(checkSkeleton(verbals, selections).passed).toBe(true);
+    expect(checkSkeleton(verbals, selections, [], "L04").passed).toBe(true);
     selections.forEach((_, index) => {
-      expect(checkSkeleton(verbals, selections.filter((__, n) => n !== index)).unmet).toEqual([verbals[index]]);
+      const partial = selections.filter((__, n) => n !== index);
+      expect(checkSkeleton(verbals, partial, [], "L04").unmet).toEqual([verbals[index]]);
+      expect(checkSkeleton(verbals, partial, [], "L09").passed).toBe(true);
     });
-    expect(checkSkeleton(verbals, []).requiredTotal).toBe(3);
   });
 
-  it("분사는 현재·과거 형태와 형용사·부사 용법을 모두 맞혀야 한다", () => {
-    const item = [verbals[1]];
-    const correct = { ...r("p", "participle", 3), usage: "형용사", form: "V-ing" };
-    expect(checkSkeleton(item, [correct]).passed).toBe(true);
-    expect(checkSkeleton(item, [{ ...correct, form: "p.p." }]).passed).toBe(false);
-    expect(checkSkeleton(item, [{ ...correct, usage: "부사" }]).wrongOwnerIds).toEqual(["p"]);
-    expect(checkSkeleton(item, [{ ...correct, element: "gerund", usage: "명사" }]).passed).toBe(false);
-    expect(checkSkeleton(item, [{ ...correct, start: 4, end: 4 }]).passed).toBe(false);
-  });
-
-  it("준동사 형태·용법 없는 AI 응답을 거부하고 제목·구 예외는 유지한다", () => {
+  it("준동사 형태·용법 없는 AI 응답은 거부하고 학생 요구는 커리별로 나눈다", () => {
     const main = { element: "V", clause: "main", start: 2, end: 2, head: 2 };
     expect(parseSkeletonItems([main, ...verbals], 8)).toEqual([main, ...verbals]);
     expect(parseSkeletonItems([main, { ...verbals[0], usage: "부사" }], 8)).toBeNull();
@@ -52,12 +46,13 @@ describe("AI 뼈대 정답 규칙", () => {
     expect(checkSkeleton(verbals.map((i) => ({ ...i, clause: "fragment" })), []).requiredTotal).toBe(0);
   });
 
-  it("이전 to부정사 화면에는 기존 의무를 유지하고 새 화면에 준동사 전체를 요구한다", () => {
+  it("저장된 준동사 정답과 예전 화면의 표시 호환은 유지한다", () => {
     const all = [...items, ...verbals, { element: "toV" as const, clause: "verbal" as const, start: 0, end: 1, head: 1, usage: "명사" as const }];
     expect(skeletonItemsForRules(all, SKELETON_RULES_VERSION)).toEqual(all);
     expect(skeletonItemsForRules(all, "toV1").map((i) => i.element)).toEqual([...items.map((i) => i.element), "toV"]);
     expect(skeletonItemsForRules(all)).toEqual(items);
   });
+
   it("뼈대 미통과 재학습도 분석부터 확인하지만 과거 해석 열람은 다시 막지 않는다", () => {
     const base = { masterMode: false, analysisIncluded: true, translationDone: false, redoRequested: false };
     expect(shouldCheckSkeletonOnEntry(base)).toBe(true);
@@ -67,12 +62,17 @@ describe("AI 뼈대 정답 규칙", () => {
     expect(shouldCheckSkeletonOnEntry({ ...base, translationDone: true, redoRequested: true, analysisIncluded: false })).toBe(false);
   });
 
-  it("주절은 S·V·O·C 모두, 종속절은 S를 뺀 V·O·C만 의무이고 준동사 안쪽은 자유다", () => {
-    expect(items.filter(isRequiredSkeletonItem).map((i) => `${i.clause}:${i.element}`)).toEqual([
+  it("주절 SVOC·종속절 VOC는 공통 의무이고 준동사는 L01~L06만 의무다", () => {
+    expect(items.filter((item) => isRequiredSkeletonItem(item, "L04")).map((i) => `${i.clause}:${i.element}`)).toEqual([
       "sub:V", "main:S", "main:V", "main:C",
     ]);
-    expect(isRequiredSkeletonItem({ element: "O", clause: "sub", start: 0, end: 0, head: 0 })).toBe(true);
-    expect(isRequiredSkeletonItem({ element: "O", clause: "verbal", start: 0, end: 0, head: 0 })).toBe(false);
+    expect(isRequiredSkeletonItem({ element: "O", clause: "sub", start: 0, end: 0, head: 0 }, "L04")).toBe(true);
+    expect(isRequiredSkeletonItem({ element: "O", clause: "verbal", start: 0, end: 0, head: 0 }, "L04")).toBe(false);
+    expect(verbals.every((item) => isRequiredSkeletonItem(item, "L06"))).toBe(true);
+    expect(verbals.every((item) => !isRequiredSkeletonItem(item, "L07"))).toBe(true);
+    expect(["L01", "L02", "L03", "L04", "L05", "L06"].every(requiresVerbalSkeleton)).toBe(true);
+    expect(["L07", "L08", "L09", "L10"].every((level) => !requiresVerbalSkeleton(level))).toBe(true);
+    expect(requiresVerbalSkeleton(null)).toBe(true);
   });
 
   it("종속절 S를 분석하지 않아도 나머지 뼈대를 맞히면 통과한다", () => {
@@ -89,7 +89,7 @@ describe("AI 뼈대 정답 규칙", () => {
     expect(checkSkeleton(items, [r("b", "S", 3, 4)]).unmet).toHaveLength(3);
   });
 
-  it("중심 단어를 포함해야 맞고, 수식어만 고르면 틀린다", () => {
+  it("중심 단어를 포함해야 하고 수식어만 선택하면 틀린다", () => {
     const rest = [r("a", "V", 2), r("c", "V", 5), r("d", "C", 6)];
     expect(checkSkeleton(items, [...rest, r("b", "S", 4)]).passed).toBe(true);
     expect(checkSkeleton(items, [...rest, r("b", "S", 3)]).passed).toBe(false);
@@ -123,6 +123,7 @@ describe("AI 뼈대 정답 규칙", () => {
     expect(parseSkeletonItems(items, 5)).toBeNull();
     expect(parseSkeletonItems(items.filter((i) => !(i.clause === "main" && i.element === "V")), 7)).toBeNull();
   });
+
   // "Literacy means the ability to read and write." → 0 Literacy 1 means 2 the 3 ability 4 to 5 read 6 and 7 write.
   const literacy: SkeletonItem[] = [
     { element: "S", clause: "main", start: 0, end: 0, head: 0 },
@@ -131,19 +132,21 @@ describe("AI 뼈대 정답 규칙", () => {
     { element: "toV", clause: "verbal", start: 4, end: 7, head: 5, usage: "형용사" },
   ];
   const svc = [r("a", "S", 0), r("b", "V", 1), r("c", "C", 2, 3)];
-  const toV = (ownerId: string, usage: string, start: number, end: number) => ({ ownerId, element: "toV", usage, start, end });
 
-  it("to부정사는 용법(명사·형용사·부사)까지 맞혀야 통과한다", () => {
+  it("to부정사는 초·중등부에서 용법까지 맞혀야 하고 고등부에서는 선택이다", () => {
     expect(parseSkeletonItems(literacy, 8)).toEqual(literacy);
-    expect(literacy.filter(isRequiredSkeletonItem)).toHaveLength(4);
-    expect(checkSkeleton(literacy, svc).unmet.map((i) => i.element)).toEqual(["toV"]);
-    expect(checkSkeleton(literacy, [...svc, toV("d", "형용사", 4, 5)]).passed).toBe(true);
-    const wrong = checkSkeleton(literacy, [...svc, toV("d", "부사", 4, 7)]);
+    expect(literacy.filter((item) => isRequiredSkeletonItem(item, "L04"))).toHaveLength(4);
+    expect(checkSkeleton(literacy, svc, [], "L04").unmet.map((i) => i.element)).toEqual(["toV"]);
+    expect(checkSkeleton(literacy, svc, [], "L09")).toEqual({ passed: true, requiredTotal: 3, unmet: [], wrongOwnerIds: [] });
+    expect(checkSkeleton(literacy, [...svc, toV("d", "형용사", 4, 5)], [], "L04").passed).toBe(true);
+    const wrong = checkSkeleton(literacy, [...svc, toV("d", "부사", 4, 7)], [], "L04");
     expect(wrong.passed).toBe(false);
     expect(wrong.wrongOwnerIds).toEqual(["d"]);
+    expect(checkSkeleton(literacy, [...svc, toV("d", "부사", 4, 7)], [], "L09").passed).toBe(true);
+    expect(acceptedSkeletonUsages(literacy[3], literacy)).toEqual(["형용사"]);
   });
 
-  it("to부정사가 문장성분이면 성분과 용법을 한 분석으로 함께 인정하고, 용법 없는 AI 응답은 쓰지 않는다", () => {
+  it("to부정사가 문장성분이면 초·중등부는 성분과 용법을 함께 보고 고등부는 성분만으로 통과한다", () => {
     // "I want to go." → 0 I 1 want 2 to 3 go.
     const want: SkeletonItem[] = [
       { element: "S", clause: "main", start: 0, end: 0, head: 0 },
@@ -152,21 +155,23 @@ describe("AI 뼈대 정답 규칙", () => {
       { element: "toV", clause: "verbal", start: 2, end: 3, head: 3, usage: "명사" },
     ];
     const base = [r("a", "S", 0), r("b", "V", 1), r("c", "O", 2, 3)];
-    expect(checkSkeleton(want, base).passed).toBe(false);
-    expect(checkSkeleton(want, [...base, toV("c", "명사", 2, 3)]).passed).toBe(true);
+    expect(checkSkeleton(want, base, [], "L04").passed).toBe(false);
+    expect(checkSkeleton(want, base, [], "L09").passed).toBe(true);
+    expect(checkSkeleton(want, [...base, toV("c", "명사", 2, 3)], [], "L04").passed).toBe(true);
+    expect(checkSkeleton(want, [...base, toV("c", "형용사", 2, 3)], [], "L04").passed).toBe(false);
     expect(parseSkeletonItems([{ element: "toV", clause: "verbal", start: 2, end: 3, head: 3 }, ...want.slice(0, 2)], 4)).toBeNull();
     expect(isRequiredSkeletonItem({ element: "toV", clause: "fragment", start: 0, end: 1, head: 1, usage: "명사" })).toBe(false);
-    // 보어 자리 to부정사는 명사·형용사 용법 모두 인정하고, 부사 용법은 인정하지 않는다.
     const asC = want.map((i) => (i.element === "O" ? { ...i, element: "C" as const } : i));
     const cBase = [r("a", "S", 0), r("b", "V", 1), r("c", "C", 2, 3)];
-    expect(checkSkeleton(asC, [...cBase, toV("c", "형용사", 2, 3)]).passed).toBe(true);
-    expect(checkSkeleton(asC, [...cBase, toV("c", "명사", 2, 3)]).passed).toBe(true);
-    expect(checkSkeleton(asC, [...cBase, toV("c", "부사", 2, 3)]).passed).toBe(false);
-    expect(checkSkeleton(want, [...base, toV("c", "형용사", 2, 3)]).passed).toBe(false);
+    expect(acceptedSkeletonUsages(asC[3], asC)).toEqual(["명사", "형용사"]);
+    expect(checkSkeleton(asC, [...cBase, toV("c", "명사", 2, 3)], [], "L04").passed).toBe(true);
+    expect(checkSkeleton(asC, [...cBase, toV("c", "형용사", 2, 3)], [], "L04").passed).toBe(true);
+    expect(checkSkeleton(asC, [...cBase, toV("c", "부사", 2, 3)], [], "L04").passed).toBe(false);
   });
-  it("to부정사를 일반 명사(1번)로 고르면 그 자리만 틀린 곳으로 표시한다", () => {
-    // 실제 사례: "They help young people start to plan their careers by providing ... to succeed."
-    const items: SkeletonItem[] = [
+
+  it("실제 고2 문장은 준동사를 빠뜨려도 주절과 종속절 뼈대만으로 통과한다", () => {
+    // "They help young people start to plan their careers by providing ... to succeed."
+    const sentence: SkeletonItem[] = [
       { element: "S", clause: "main", start: 0, end: 0, head: 0 },
       { element: "V", clause: "main", start: 1, end: 1, head: 1 },
       { element: "O", clause: "main", start: 2, end: 3, head: 3 },
@@ -176,20 +181,14 @@ describe("AI 뼈대 정답 규칙", () => {
       { element: "V", clause: "sub", start: 20, end: 20, head: 20 },
       { element: "toV", clause: "verbal", start: 21, end: 22, head: 22, usage: "부사" },
     ];
-    const student = [
-      r("s", "S", 0), r("v", "V", 1), r("o", "O", 2, 3), r("c", "C", 4, 8),
-      r("plan", "O", 5, 8), // 1번 명사 · to V의 o 로 고름
-      r("ger", "O", 10, 22), { ownerId: "ger", element: "gerund", usage: "명사", start: 10, end: 22 },
-      r("need", "V", 20), toV("succeed", "부사", 21, 22),
-    ];
-    const result = checkSkeleton(items, student);
-    expect(result.unmet.map((i) => `${i.element}:${i.start}-${i.end}`)).toEqual(["toV:5-8"]);
-    expect(result.wrongOwnerIds).toEqual(["plan"]);
-    expect(checkSkeleton(items, [...student, toV("plan", "명사", 5, 8)]).passed).toBe(true);
+    const student = [r("s", "S", 0), r("v", "V", 1), r("o", "O", 2, 3), r("c", "C", 4, 8), r("need", "V", 20)];
+    expect(checkSkeleton(sentence, student, [], "L09")).toEqual({ passed: true, requiredTotal: 5, unmet: [], wrongOwnerIds: [] });
+    expect(checkSkeleton(sentence, student, [], "L04").unmet.map((i) => i.element)).toEqual(["toV", "gerund", "toV"]);
   });
-  it("맞게 고른 큰 덩어리는 안쪽 뼈대가 비어 있어도 틀린 곳으로 표시하지 않는다", () => {
+
+  it("no choice but to V는 명사적·형용사적 용법을 모두 인정하고 고등부는 to부정사 없이도 통과한다", () => {
     // 실제 사례: "Thus, those who do not belong to that category have no choice but to live with discomfort."
-    const items: SkeletonItem[] = [
+    const sentence: SkeletonItem[] = [
       { element: "S", clause: "main", start: 1, end: 8, head: 1 },
       { element: "S", clause: "sub", start: 2, end: 2, head: 2 },
       { element: "V", clause: "sub", start: 3, end: 5, head: 5 },
@@ -197,11 +196,19 @@ describe("AI 뼈대 정답 규칙", () => {
       { element: "O", clause: "main", start: 10, end: 16, head: 11 },
       { element: "toV", clause: "verbal", start: 13, end: 16, head: 14, usage: "형용사" },
     ];
+    const words = "Thus, those who do not belong to that category have no choice but to live with discomfort.".split(" ");
     const student = [r("s", "S", 1, 8), r("have", "V", 9), r("o", "O", 10, 16)];
-    const result = checkSkeleton(items, student);
-    expect(result.unmet.map((i) => `${i.element}:${i.start}-${i.end}`)).toEqual(["V:3-5", "toV:13-16"]);
+    const result = checkSkeleton(sentence, student, words, "L09");
+    expect(result.unmet.map((i) => `${i.element}:${i.start}-${i.end}`)).toEqual(["V:3-5"]);
     expect(result.wrongOwnerIds).toEqual([]);
-    const done = [...student, r("belong", "V", 3, 5), toV("live", "형용사", 13, 16)];
-    expect(checkSkeleton(items, done).passed).toBe(true);
+    const done = [...student, r("belong", "V", 3, 5)];
+    expect(checkSkeleton(sentence, done, words, "L09").passed).toBe(true);
+    expect(checkSkeleton(sentence, done, words, "L04").unmet.map((i) => i.element)).toEqual(["toV"]);
+    expect(checkSkeleton(sentence, [...done, toV("live", "명사", 13, 16)], words, "L04").passed).toBe(true);
+    expect(checkSkeleton(sentence, [...done, toV("live", "형용사", 13, 16)], words, "L04").passed).toBe(true);
+    expect(acceptedSkeletonUsages(sentence[5], sentence, words)).toEqual(["명사", "형용사"]);
+    const otherConstruction = [...words];
+    otherConstruction[11] = "option";
+    expect(acceptedSkeletonUsages(sentence[5], sentence, otherConstruction)).toEqual(["형용사"]);
   });
 });

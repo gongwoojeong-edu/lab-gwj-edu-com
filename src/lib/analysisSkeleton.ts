@@ -19,6 +19,9 @@ export interface SkeletonGateState {
   answers: SkeletonItem[] | null;
   /** 정답 공개 뒤 채점에서 아직 맞지 않은 항목 */
   unmet?: SkeletonItem[] | null;
+  /** 문장의 교재 커리큘럼 기준 준동사 의무 여부 (학생 실제 학년 아님) */
+  verbalRequired: boolean;
+  curriculumLevel?: string | null;
   /** 선생님에게만: 전체 뼈대 */
   items?: SkeletonItem[];
 }
@@ -44,6 +47,8 @@ const normalize = (d: Partial<SkeletonGateState>): SkeletonGateState => ({
   passedAt: d.passedAt ?? null,
   answers: d.answers ?? null,
   unmet: d.unmet ?? null,
+  verbalRequired: d.verbalRequired ?? true,
+  curriculumLevel: d.curriculumLevel ?? null,
   items: d.items,
 });
 

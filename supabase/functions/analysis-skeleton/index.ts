@@ -4,7 +4,7 @@ import { streamResponse } from "npm:@lovable.dev/ai-gateway";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
 import {
-  checkSkeleton, isRequiredSkeletonItem, parseSkeletonItems, skeletonItemsForRules, SKELETON_RULES_VERSION, WRONG_ATTEMPTS_BEFORE_REVEAL,
+  checkSkeleton, isRequiredSkeletonItem, parseSkeletonItems, requiresVerbalSkeleton, skeletonItemsForRules, SKELETON_RULES_VERSION, WRONG_ATTEMPTS_BEFORE_REVEAL,
   type SkeletonItem,
 } from "../_shared/skeletonPolicy.ts";
 
@@ -18,7 +18,7 @@ const words = (s: string) => s.trim().split(/\s+/).filter(Boolean);
 const Body = z.object({
   mode: z.enum(["ensure", "check", "regenerate"]),
   sentenceId: z.string().trim().min(1).max(200),
-  /** 화면이 아는 규칙판 — 예전 화면이 보낼 수 없는 새 준동사 증거는 요구하지 않는다. */
+  /** 화면이 아는 규칙판 — 저장된 준동사 정답의 표시·선택 기록 호환을 위해 유지한다. */
   rules: z.string().max(20).optional(),
   ranges: z.array(z.object({
     ownerId: z.string().max(200),
@@ -96,10 +96,15 @@ Deno.serve(async (req) => {
   const isStaff = rn.includes("admin") || rn.includes("teacher");
   if (mode === "regenerate" && !isStaff) return json({ error: "Forbidden" }, 403);
 
-  const { data: passage, error: pErr } = await admin.from("textbook_passages").select("english").eq("code", sentenceId).maybeSingle();
+  const { data: passage, error: pErr } = await admin.from("textbook_passages").select("english,textbook_id").eq("code", sentenceId).maybeSingle();
   if (pErr) return json({ error: "read failed" }, 500);
   const english = String(passage?.english ?? "").trim();
   if (!english) return json({ ok: true, gate: false, reason: "no_passage" });
+  // 학생 실제 학년이 아니라 문장이 속한 교재의 커리큘럼 레벨로 준동사 의무 여부를 정한다.
+  const { data: textbook, error: tErr } = await admin.from("textbooks").select("level").eq("id", passage.textbook_id).maybeSingle();
+  if (tErr) return json({ error: "read failed" }, 500);
+  const curriculumLevel = (textbook?.level as string | undefined) ?? null;
+  const verbalRequired = requiresVerbalSkeleton(curriculumLevel);
 
   // 원장 정답이 등록된 문장도 예외 없이 AI 뼈대 검사를 거친다(원장 정답은 ★필수 규칙으로 따로 적용).
   const { data: existing, error: sErr } = await admin.from("sentence_skeletons").select("english,items,model").eq("sentence_id", sentenceId).maybeSingle();
@@ -119,12 +124,12 @@ Deno.serve(async (req) => {
   }
 
   items = skeletonItemsForRules(items, rules);
-  const required = items.filter(isRequiredSkeletonItem);
+  const required = items.filter((item) => isRequiredSkeletonItem(item, curriculumLevel));
   const { data: att, error: aErr } = await admin.from("skeleton_check_attempts").select("wrong_count,passed_at").eq("user_id", u.user.id).eq("sentence_id", sentenceId).maybeSingle();
   if (aErr) return json({ error: "read failed" }, 500);
   let wrongCount = att?.wrong_count ?? 0;
   const answersFor = (n: number) => (isStaff || n >= WRONG_ATTEMPTS_BEFORE_REVEAL ? required : null);
-  const base = { ok: true, gate: true, requiredTotal: required.length, revealAfter: WRONG_ATTEMPTS_BEFORE_REVEAL };
+  const base = { ok: true, gate: true, requiredTotal: required.length, revealAfter: WRONG_ATTEMPTS_BEFORE_REVEAL, curriculumLevel, verbalRequired };
 
   const saveAttempt = async (passed: boolean) => {
     const now = new Date().toISOString();
@@ -138,7 +143,7 @@ Deno.serve(async (req) => {
     return json({ ...base, wrongCount, passedAt: att?.passed_at ?? null, answers: answersFor(wrongCount), items: isStaff ? items : undefined });
   }
 
-  const result = checkSkeleton(items, ranges ?? []);
+  const result = checkSkeleton(items, ranges ?? [], words(english), curriculumLevel);
   // 틀리면 횟수를 올리고 통과 기록을 지운다. 맞히면 횟수를 0으로 되돌려 다음 재학습은 처음부터 센다.
   wrongCount = result.passed ? 0 : isStaff ? wrongCount : wrongCount + 1;
   const saved = await saveAttempt(result.passed);

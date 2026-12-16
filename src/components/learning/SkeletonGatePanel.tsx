@@ -69,7 +69,7 @@ export const SkeletonGatePanel = ({ state, loading, error, words, staffView, reg
             AI 뼈대 정답 <span className="font-normal text-muted-foreground">
               {state.requiredTotal === 0
                 ? "· 제목·구는 뼈대 의무 항목 없음"
-                : `· 학생 의무 ${state.requiredTotal}곳 (주절 S·V·O·C, 종속절 V·O·C, 준동사 전체)`}
+                : `· 학생 의무 ${state.requiredTotal}곳 (주절 S·V·O·C, 종속절 V·O·C, ${state.verbalRequired ? "준동사 전체" : "준동사 선택"})`}
             </span>
           </div>
           {onRegenerate && (
@@ -94,7 +94,7 @@ export const SkeletonGatePanel = ({ state, loading, error, words, staffView, reg
     <Card className="p-3 space-y-2 border-primary/30" data-testid="skeleton-gate">
       <div className="text-sm text-foreground">
         뼈대 <b>{state.requiredTotal}곳</b>을 맞혀야 한글 해석으로 넘어갈 수 있어요.
-        <span className="text-muted-foreground"> 주절은 S·V·O·C 모두, 종속절은 V·O·C, to부정사·동명사·분사는 형태와 용법(어법테이블 5~10번)까지 골라야 해요.</span>
+        <span className="text-muted-foreground"> 주절은 S·V·O·C 모두, 종속절은 V·O·C를 골라야 해요. {state.verbalRequired ? "to부정사·동명사·분사는 형태와 용법(어법테이블 5~10번)까지 골라야 해요." : "to부정사·동명사·분사는 선택해서 기록할 수 있지만 필수는 아니에요."}</span>
       </div>
       {state.answers ? (
         <div className="space-y-1">
@@ -102,7 +102,7 @@ export const SkeletonGatePanel = ({ state, loading, error, words, staffView, reg
           <Chips items={state.answers} words={words} showClause unmet={state.unmet} />
           {state.unmet && state.unmet.length > 0 && (
             <div className="text-xs text-destructive">
-              빨간 항목만 아직 달라요. to부정사·동명사·분사는 어법테이블 1번(명사)이 아니라 5~10번에서 골라야 해요.
+              빨간 항목만 아직 달라요. {state.verbalRequired ? "to부정사·동명사·분사는 어법테이블 1번(명사)이 아니라 5~10번에서 골라야 해요." : "해당 자리의 문장성분을 다시 골라 보세요."}
             </div>
           )}
         </div>
