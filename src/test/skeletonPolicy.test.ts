@@ -187,4 +187,21 @@ describe("AI 뼈대 정답 규칙", () => {
     expect(result.wrongOwnerIds).toEqual(["plan"]);
     expect(checkSkeleton(items, [...student, toV("plan", "명사", 5, 8)]).passed).toBe(true);
   });
+  it("맞게 고른 큰 덩어리는 안쪽 뼈대가 비어 있어도 틀린 곳으로 표시하지 않는다", () => {
+    // 실제 사례: "Thus, those who do not belong to that category have no choice but to live with discomfort."
+    const items: SkeletonItem[] = [
+      { element: "S", clause: "main", start: 1, end: 8, head: 1 },
+      { element: "S", clause: "sub", start: 2, end: 2, head: 2 },
+      { element: "V", clause: "sub", start: 3, end: 5, head: 5 },
+      { element: "V", clause: "main", start: 9, end: 9, head: 9 },
+      { element: "O", clause: "main", start: 10, end: 16, head: 11 },
+      { element: "toV", clause: "verbal", start: 13, end: 16, head: 14, usage: "형용사" },
+    ];
+    const student = [r("s", "S", 1, 8), r("have", "V", 9), r("o", "O", 10, 16)];
+    const result = checkSkeleton(items, student);
+    expect(result.unmet.map((i) => `${i.element}:${i.start}-${i.end}`)).toEqual(["V:3-5", "toV:13-16"]);
+    expect(result.wrongOwnerIds).toEqual([]);
+    const done = [...student, r("belong", "V", 3, 5), toV("live", "형용사", 13, 16)];
+    expect(checkSkeleton(items, done).passed).toBe(true);
+  });
 });

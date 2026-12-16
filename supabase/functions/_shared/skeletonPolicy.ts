@@ -127,15 +127,20 @@ export const checkSkeleton = (items: SkeletonItem[], student: StudentSkeletonRan
   const required = items.filter(isRequiredSkeletonItem);
   const unmet = required.filter((item) => !student.some((s) => matches(s, item, items)));
   const wrong = new Set<string>();
+  // 다른 뼈대를 이미 맞힌 분석은 틀렸다고 표시하지 않는다 — 큰 주어·목적어 덩어리 안에 아직 안 고른 뼈대가 있을 뿐이다.
+  const correct = (s: StudentSkeletonRange) => items.some((i) => matches(s, i, items));
   unmet.forEach((item) => {
     if (!isVerbalSkeletonElement(item.element)) {
-      student.forEach((s) => { if (covers(s, item)) wrong.add(s.ownerId); });
+      student.forEach((s) => { if (covers(s, item) && !correct(s)) wrong.add(s.ownerId); });
       return;
     }
     // 준동사는 그 자리를 가장 좁게 덮은 학생 분석을 표시한다 — 일반 명사(1번)로 고른 경우도 어디가 틀렸는지 보이게.
     const over = student.filter((s) => s.start <= item.head && item.head <= s.end);
     const tightest = Math.min(...over.map((s) => s.end - s.start));
-    over.forEach((s) => { if (s.end - s.start === tightest) wrong.add(s.ownerId); });
+    over.forEach((s) => {
+      const sameSpan = s.start === item.start && s.end === item.end;
+      if (s.end - s.start === tightest && (sameSpan || !correct(s))) wrong.add(s.ownerId);
+    });
   });
   return { passed: unmet.length === 0, requiredTotal: required.length, unmet, wrongOwnerIds: [...wrong] };
 };

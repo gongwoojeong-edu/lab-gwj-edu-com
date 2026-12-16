@@ -99,7 +99,7 @@ export const SkeletonGatePanel = ({ state, loading, error, words, staffView, reg
       {state.answers ? (
         <div className="space-y-1">
           <div className="text-xs font-semibold text-foreground">정답을 보고 그대로 다시 골라 보세요.</div>
-          <Chips items={state.answers} words={words} showClause={false} unmet={state.unmet} />
+          <Chips items={state.answers} words={words} showClause unmet={state.unmet} />
           {state.unmet && state.unmet.length > 0 && (
             <div className="text-xs text-destructive">
               빨간 항목만 아직 달라요. to부정사·동명사·분사는 어법테이블 1번(명사)이 아니라 5~10번에서 골라야 해요.
