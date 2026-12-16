@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, HelpCircle, Loader2, RefreshCw } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Eye, EyeOff, HelpCircle, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -23,13 +23,20 @@ function StatusIcon({ status }: { status: TranslationAiReviewStatus }) {
   return <AlertTriangle className="size-4 shrink-0" />;
 }
 
-/** 학생 제출본에 대한 참고용 1차 분류만 표시한다. 등급·승인은 선생님이 결정한다. */
+/**
+ * 학생 제출본에 대한 참고용 1차 분류만 표시한다. 등급·승인은 선생님이 결정한다.
+ * 기본은 가려 둔다(한글해석 정답과 같은 방식) — 코칭 화면을 캡처해 보낼 때 AI 안내가 함께 찍히지 않도록.
+ */
 export function TranslationAiReviewPanel({ approvalId }: { approvalId: string }) {
   const [review, setReview] = useState<TranslationAiReview | null>(null);
   const [loading, setLoading] = useState(true);
   const [requesting, setRequesting] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
+  const [open, setOpen] = useState(false);
+
+  // 다른 제출로 넘어가면 다시 가린다.
+  useEffect(() => { setOpen(false); }, [approvalId]);
 
   useEffect(() => {
     let alive = true;
@@ -77,6 +84,20 @@ export function TranslationAiReviewPanel({ approvalId }: { approvalId: string })
   // 조회 오류는 다시 읽기만 한다. 결과가 정말 없거나 분류 실패인 경우에만 실행한다.
   const canClassify = !loadError && (!review || review.status === "failed");
   const currentMeta = review ? meta[review.status] : null;
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="inline-flex items-center gap-1 self-start text-[11px] px-1.5 py-0.5 rounded border border-border text-muted-foreground hover:bg-muted"
+        title="참고 검토 보기"
+        aria-label="참고 검토 보기"
+        data-testid="ai-review-reveal"
+      >
+        <Eye className="w-3 h-3" />
+      </button>
+    );
+  }
   return (
     <section aria-label="AI 1차 검수 결과" className={cn("rounded-md border p-2.5 text-xs", currentMeta?.className ?? "border-border bg-muted/30")}>
       <div className="flex items-center gap-2 flex-wrap">
@@ -89,6 +110,15 @@ export function TranslationAiReviewPanel({ approvalId }: { approvalId: string })
             <RefreshCw className="size-3 mr-1" />{canClassify ? review ? "다시 분류" : "AI 검수 실행" : "다시 불러오기"}
           </Button>
         )}
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          className={cn("inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded border border-border bg-background text-muted-foreground hover:bg-muted", busy || !(loadError || !review || review.status === "failed") ? "ml-auto" : "")}
+          title="가리기"
+          aria-label="가리기"
+        >
+          <EyeOff className="w-3 h-3" />
+        </button>
       </div>
       {loadError && <p className="mt-1 text-destructive">결과를 불러오지 못했어요. 직접 검토는 계속할 수 있어요.</p>}
       {!loadError && review?.reason && <p className="mt-1.5 leading-relaxed text-foreground">{review.reason}</p>}

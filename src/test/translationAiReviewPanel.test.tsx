@@ -10,6 +10,8 @@ vi.mock("@/hooks/use-toast", () => ({ toast: vi.fn() }));
 import { TranslationAiReviewPanel } from "@/components/learning/TranslationAiReviewPanel";
 
 const review = { approval_id: "pending-1", status: "looks_good", reason: "의미가 정확합니다." };
+const open = () => fireEvent.click(screen.getByRole("button", { name: "참고 검토 보기" }));
+const action = () => screen.getByRole("button", { name: /AI 검수 실행|다시 분류|다시 불러오기/ });
 async function finishPolling() {
   await act(async () => { await vi.advanceTimersByTimeAsync(20000); });
 }
@@ -27,7 +29,8 @@ describe("AI 검수 결과가 없는 승인대기 복구", () => {
     render(<TranslationAiReviewPanel approvalId="pending-1" />);
     await finishPolling();
     expect(api.request).not.toHaveBeenCalled();
-    await act(async () => { fireEvent.click(screen.getByRole("button")); });
+    open();
+    await act(async () => { fireEvent.click(action()); });
     expect(api.request).toHaveBeenCalledExactlyOnceWith("pending-1");
   });
 
@@ -36,7 +39,8 @@ describe("AI 검수 결과가 없는 승인대기 복구", () => {
     render(<TranslationAiReviewPanel approvalId="pending-1" />);
     await finishPolling();
     api.fetch.mockResolvedValue(review);
-    await act(async () => { fireEvent.click(screen.getByRole("button")); });
+    open();
+    await act(async () => { fireEvent.click(action()); });
     expect(api.request).not.toHaveBeenCalled();
     expect(api.fetch).toHaveBeenCalledTimes(2);
   });
@@ -53,9 +57,23 @@ describe("AI 검수 결과가 없는 승인대기 복구", () => {
     api.request.mockRejectedValueOnce(new Error("network"));
     render(<TranslationAiReviewPanel approvalId="pending-1" />);
     await finishPolling();
-    await act(async () => { fireEvent.click(screen.getByRole("button")); });
+    open();
+    await act(async () => { fireEvent.click(action()); });
     await finishPolling();
-    await act(async () => { fireEvent.click(screen.getByRole("button")); });
+    await act(async () => { fireEvent.click(action()); });
     expect(api.request).toHaveBeenCalledTimes(2);
+  });
+
+  it("AI 검수 결과는 기본으로 가려 두고, 눈 버튼을 눌러야 보이며 다시 가릴 수 있다", async () => {
+    api.fetch.mockResolvedValue(review);
+    render(<TranslationAiReviewPanel approvalId="pending-1" />);
+    await finishPolling();
+    expect(screen.queryByText(/AI/)).toBeNull();
+    expect(screen.queryByText("의미가 정확합니다.")).toBeNull();
+    open();
+    expect(screen.getByText("AI 대체로 양호")).toBeTruthy();
+    expect(screen.getByText("의미가 정확합니다.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "가리기" }));
+    expect(screen.queryByText(/AI/)).toBeNull();
   });
 });
