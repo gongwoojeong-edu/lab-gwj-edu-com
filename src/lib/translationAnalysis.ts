@@ -69,6 +69,22 @@ export const translationAnalysisToVUsage = (progress: NestedAnalysisProgress | n
   return flat.form === "to V" && ["명사", "형용사", "부사"].includes(flat.pos ?? "") ? (flat.pos as string) : undefined;
 };
 
+/** 어법테이블 5~10번의 준동사 형태와 용법을 읽는다. */
+export const translationAnalysisVerbal = (progress: NestedAnalysisProgress | null | undefined):
+  { element: "toV" | "gerund" | "participle"; usage: string; form?: "V-ing" | "p.p." } | undefined => {
+  if (!progress) return undefined;
+  const flat = flattenAnalysisProgress(progress);
+  const usage = translationAnalysisToVUsage(progress);
+  if (usage) return { element: "toV", usage };
+  if (flat.pos === "명사" && flat.form === "V-ing") return { element: "gerund", usage: "명사" };
+  if (!["형용사", "부사"].includes(flat.pos ?? "")) return undefined;
+  if (!["V-ing/PP", "ing/pp", "V-ing", "p.p.", "PP"].includes(flat.form ?? "")) return undefined;
+  const role = flat.role ?? "";
+  const form = role.includes("p.p.") || flat.form === "p.p." || flat.form === "PP" ? "p.p."
+    : role.includes("V-ing") || flat.form === "V-ing" ? "V-ing" : undefined;
+  return form ? { element: "participle", usage: flat.pos as string, form } : undefined;
+};
+
 /** 분석 화면의 unit 번호를 문장부호를 붙여 보여 주는 해석 화면의 단어 번호로 변환한다. */
 const buildUnitToDisplayWordMap = (tokens: SentenceToken[], displayWords: string[]): number[] => {
   const units = buildWordUnitsFromTokens(tokens);
@@ -150,8 +166,9 @@ export interface AnalysisElementRange {
   /** 공백으로 나눈 원문 단어 번호, 양 끝 포함 */
   start: number;
   end: number;
-  /** element가 "toV"일 때 학생이 고른 용법 */
+  /** 준동사에 대해 학생이 고른 용법 */
   usage?: string;
+  form?: string;
 }
 
 /** AI 뼈대 정답과 비교할 수 있도록 학생 분석을 "성분 + 원문 단어 범위"로 바꾼다. */
@@ -164,9 +181,9 @@ export const buildAnalysisElementRanges = (
   const ranges: AnalysisElementRange[] = [];
   Object.entries(answers).forEach(([ownerId, progress]) => {
     const element = translationAnalysisElement(progress);
-    const usage = translationAnalysisToVUsage(progress);
+    const verbal = translationAnalysisVerbal(progress);
     const unitRange = ownerUnitRange(ownerId, tokens);
-    if ((!element && !usage) || !unitRange) return;
+    if ((!element && !verbal) || !unitRange) return;
     const idx: number[] = [];
     for (let u = unitRange[0]; u <= unitRange[1]; u += 1) {
       const d = unitToDisplayWord[u] ?? -1;
@@ -175,8 +192,8 @@ export const buildAnalysisElementRanges = (
     if (idx.length === 0) return;
     const start = Math.min(...idx), end = Math.max(...idx);
     if (element) ranges.push({ ownerId, element, start, end });
-    // to부정사는 성분(S·O·C)과 별개로 용법도 함께 보낸다.
-    if (usage) ranges.push({ ownerId, element: "toV", usage, start, end });
+    // 준동사는 문장성분과 별개로 형태·용법도 함께 보낸다.
+    if (verbal) ranges.push({ ownerId, ...verbal, start, end });
   });
   return ranges;
 };

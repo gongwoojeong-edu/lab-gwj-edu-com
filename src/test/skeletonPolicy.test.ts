@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   checkSkeleton, isRequiredSkeletonItem, normalizeSkeletonElement, parseSkeletonItems,
-  shouldCheckSkeletonOnEntry, WRONG_ATTEMPTS_BEFORE_REVEAL, type SkeletonItem,
+  shouldCheckSkeletonOnEntry, skeletonItemsForRules, SKELETON_RULES_VERSION, WRONG_ATTEMPTS_BEFORE_REVEAL, type SkeletonItem,
 } from "../../supabase/functions/_shared/skeletonPolicy";
 
 // "When he lies, his nose gets longer." → 0 When 1 he 2 lies, 3 his 4 nose 5 gets 6 longer.
@@ -15,6 +15,49 @@ const items: SkeletonItem[] = [
 const r = (ownerId: string, element: string, start: number, end = start) => ({ ownerId, element, start, end });
 
 describe("AI 뼈대 정답 규칙", () => {
+  const verbals: SkeletonItem[] = [
+    { element: "gerund", clause: "verbal", start: 0, end: 1, head: 0, usage: "명사" },
+    { element: "participle", clause: "verbal", start: 3, end: 4, head: 3, usage: "형용사", form: "V-ing" },
+    { element: "participle", clause: "verbal", start: 6, end: 7, head: 6, usage: "부사", form: "p.p." },
+  ];
+
+  it("동명사와 현재·과거분사 및 분사구문은 빠뜨리면 통과하지 못한다", () => {
+    const selections = [
+      { ...r("g", "gerund", 0, 1), usage: "명사" },
+      { ...r("p", "participle", 3, 4), usage: "형용사", form: "V-ing" },
+      { ...r("a", "participle", 6, 7), usage: "부사", form: "p.p." },
+    ];
+    expect(checkSkeleton(verbals, selections).passed).toBe(true);
+    selections.forEach((_, index) => {
+      expect(checkSkeleton(verbals, selections.filter((__, n) => n !== index)).unmet).toEqual([verbals[index]]);
+    });
+    expect(checkSkeleton(verbals, []).requiredTotal).toBe(3);
+  });
+
+  it("분사는 현재·과거 형태와 형용사·부사 용법을 모두 맞혀야 한다", () => {
+    const item = [verbals[1]];
+    const correct = { ...r("p", "participle", 3), usage: "형용사", form: "V-ing" };
+    expect(checkSkeleton(item, [correct]).passed).toBe(true);
+    expect(checkSkeleton(item, [{ ...correct, form: "p.p." }]).passed).toBe(false);
+    expect(checkSkeleton(item, [{ ...correct, usage: "부사" }]).wrongOwnerIds).toEqual(["p"]);
+    expect(checkSkeleton(item, [{ ...correct, element: "gerund", usage: "명사" }]).passed).toBe(false);
+    expect(checkSkeleton(item, [{ ...correct, start: 4, end: 4 }]).passed).toBe(false);
+  });
+
+  it("준동사 형태·용법 없는 AI 응답을 거부하고 제목·구 예외는 유지한다", () => {
+    const main = { element: "V", clause: "main", start: 2, end: 2, head: 2 };
+    expect(parseSkeletonItems([main, ...verbals], 8)).toEqual([main, ...verbals]);
+    expect(parseSkeletonItems([main, { ...verbals[0], usage: "부사" }], 8)).toBeNull();
+    expect(parseSkeletonItems([main, { ...verbals[1], form: undefined }], 8)).toBeNull();
+    expect(checkSkeleton(verbals.map((i) => ({ ...i, clause: "fragment" })), []).requiredTotal).toBe(0);
+  });
+
+  it("이전 to부정사 화면에는 기존 의무를 유지하고 새 화면에 준동사 전체를 요구한다", () => {
+    const all = [...items, ...verbals, { element: "toV" as const, clause: "verbal" as const, start: 0, end: 1, head: 1, usage: "명사" as const }];
+    expect(skeletonItemsForRules(all, SKELETON_RULES_VERSION)).toEqual(all);
+    expect(skeletonItemsForRules(all, "toV1").map((i) => i.element)).toEqual([...items.map((i) => i.element), "toV"]);
+    expect(skeletonItemsForRules(all)).toEqual(items);
+  });
   it("뼈대 미통과 재학습도 분석부터 확인하지만 과거 해석 열람은 다시 막지 않는다", () => {
     const base = { masterMode: false, analysisIncluded: true, translationDone: false, redoRequested: false };
     expect(shouldCheckSkeletonOnEntry(base)).toBe(true);

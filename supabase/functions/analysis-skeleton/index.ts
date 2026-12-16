@@ -4,7 +4,7 @@ import { streamResponse } from "npm:@lovable.dev/ai-gateway";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
 import {
-  checkSkeleton, isRequiredSkeletonItem, parseSkeletonItems, SKELETON_RULES_VERSION, WRONG_ATTEMPTS_BEFORE_REVEAL,
+  checkSkeleton, isRequiredSkeletonItem, parseSkeletonItems, skeletonItemsForRules, SKELETON_RULES_VERSION, WRONG_ATTEMPTS_BEFORE_REVEAL,
   type SkeletonItem,
 } from "../_shared/skeletonPolicy.ts";
 
@@ -18,7 +18,7 @@ const words = (s: string) => s.trim().split(/\s+/).filter(Boolean);
 const Body = z.object({
   mode: z.enum(["ensure", "check", "regenerate"]),
   sentenceId: z.string().trim().min(1).max(200),
-  /** 화면이 아는 규칙판 — 예전 화면은 to부정사 용법을 보내지 못하므로 그 항목을 요구하지 않는다. */
+  /** 화면이 아는 규칙판 — 예전 화면이 보낼 수 없는 새 준동사 증거는 요구하지 않는다. */
   rules: z.string().max(20).optional(),
   ranges: z.array(z.object({
     ownerId: z.string().max(200),
@@ -26,6 +26,7 @@ const Body = z.object({
     start: z.number().int().min(0).max(2000),
     end: z.number().int().min(0).max(2000),
     usage: z.string().max(10).optional(),
+    form: z.enum(["V-ing", "p.p."]).optional(),
   })).max(300).optional(),
 });
 
@@ -38,10 +39,13 @@ Words are numbered from 0. Return one item per skeleton element:
 - For every text containing a finite clause, set isFragment=false and never use clause "fragment".
 - start/end: inclusive word numbers of the whole phrase (include its modifiers). A whole subordinate clause acting as S/O/C of a higher clause is one item spanning the clause, with the higher clause's type.
 - head: the core word of the phrase (head noun/pronoun/adjective; main verb for V; the first word for a clause used as S/O/C). In a relative clause, the relative pronoun is the S or O of that clause when it plays that role.
-Do not mark modifiers, prepositional objects, adverbials, gerunds or participles. Dummy 'it'/'there' subjects count as S. In imperatives there is no S.
+Do not mark ordinary modifiers, prepositional objects or adverbials as S/V/O/C. Mark verbals separately as specified below. Dummy 'it'/'there' subjects count as S. In imperatives there is no S.
 - Additionally return one item with element "toV" for every to-infinitive (to + base verb, including "in order to V", "so as to V", "too ... to V", "enough to V", "wh-word + to V", and the real subject/object after dummy 'it'). Set usage to its function: "명사" (noun use: subject, object, complement, wh-word + to V), "형용사" (adjective use: modifies a preceding noun, or the 'be to' predicate), "부사" (adverb use: purpose, cause of emotion, ground of judgment, result, modifying an adjective/adverb). start = the word "to", end = last word of the infinitive phrase, head = the base verb right after "to". For coordinated infinitives sharing one "to" ("to read and write") return one item. Use clause "verbal" (or "fragment" when isFragment=true). A noun-use infinitive that is the S/O/C of a clause gets both its S/O/C item and its toV item.
 - Never return toV for the preposition "to" (to + noun/gerund), bare infinitives, or to inside semi-modals that belong to V (have to, ought to, used to, be going to, be able to, be supposed to, be about to).
-- Set usage only on toV items; use null for S/V/O/C items.`;
+- Additionally return element "gerund" for EVERY gerund (V-ing acting as a noun, including objects of prepositions). Set usage="명사", start=head=the gerund verb, end=last word of its phrase. Include its S/O/C item separately when it has that clause role.
+- Additionally return element "participle" for EVERY present/past participle used as a noun modifier or complement (usage="형용사") or participial adverbial clause, including absolute constructions (usage="부사"). Set form="V-ing" or "p.p." to distinguish present and past participles; start=head=the participle verb, end=last word of its phrase. Include nested verbals too. Do not mark ordinary adjectives with no verbal function.
+- For gerund/participle items use clause="verbal", or "fragment" if isFragment=true. Do not emit a separate participle for a word inside a finite progressive, perfect, or passive V phrase (is running, has eaten, was written): these belong to V. Do not mark bare infinitives as these types.
+- Set usage on toV/gerund/participle items only; use null for S/V/O/C. Set form only on participle items; null on all others.`;
 
 async function generate(english: string): Promise<SkeletonItem[] | null> {
   const w = words(english);
@@ -55,9 +59,10 @@ async function generate(english: string): Promise<SkeletonItem[] | null> {
       properties: {
         isFragment: { type: "boolean" },
         items: { type: "array", items: {
-          type: "object", additionalProperties: false, required: ["element", "clause", "start", "end", "head", "usage"],
+          type: "object", additionalProperties: false, required: ["element", "clause", "start", "end", "head", "usage", "form"],
           properties: {
-            element: { type: "string", enum: ["S", "V", "O", "C", "toV"] },
+            element: { type: "string", enum: ["S", "V", "O", "C", "toV", "gerund", "participle"] },
+            form: { type: ["string", "null"], enum: ["V-ing", "p.p.", null] },
             usage: { type: ["string", "null"], enum: ["명사", "형용사", "부사", null] },
             clause: { type: "string", enum: ["main", "sub", "verbal", "fragment"] },
             start: { type: "integer" }, end: { type: "integer" }, head: { type: "integer" },
@@ -113,7 +118,7 @@ Deno.serve(async (req) => {
     if (error) return json({ error: "save failed" }, 500);
   }
 
-  if (rules !== SKELETON_RULES_VERSION) items = items.filter((i) => i.element !== "toV");
+  items = skeletonItemsForRules(items, rules);
   const required = items.filter(isRequiredSkeletonItem);
   const { data: att, error: aErr } = await admin.from("skeleton_check_attempts").select("wrong_count,passed_at").eq("user_id", u.user.id).eq("sentence_id", sentenceId).maybeSingle();
   if (aErr) return json({ error: "read failed" }, 500);

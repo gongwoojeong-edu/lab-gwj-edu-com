@@ -295,7 +295,7 @@ const SentenceLearn = () => {
         title: `뼈대 ${r.unmetCount}곳이 아직 맞지 않아요`,
         description: r.answers
           ? "아래 정답을 보고 그대로 다시 골라 보세요."
-          : `S·V·O·C와 to부정사 용법을 다시 확인해 보세요. (틀린 횟수 ${r.wrongCount}/${r.revealAfter})`,
+          : `S·V·O·C와 준동사 형태·용법을 다시 확인해 보세요. (틀린 횟수 ${r.wrongCount}/${r.revealAfter})`,
         variant: "destructive",
       });
     } catch (e) {

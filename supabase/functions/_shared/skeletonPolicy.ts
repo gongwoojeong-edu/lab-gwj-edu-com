@@ -1,10 +1,10 @@
 // AI 뼈대(SVOC) 정답 규칙 — 서버 함수와 화면이 함께 쓰는 순수 모듈.
 // 주절은 S·V·O·C 모두, 종속절은 V·O·C만 의무(종속절 S는 생략 가능), 제목/구는 자유.
-// to부정사는 용법(명사·형용사·부사 = 어법테이블 5·6·7번)까지 의무, 준동사 안쪽 목적어·보어는 자유.
-export type SkeletonElement = "S" | "V" | "O" | "C" | "toV";
+// 준동사 전체의 형태·용법은 의무, 준동사 안쪽 목적어·보어는 자유.
+export type SkeletonElement = "S" | "V" | "O" | "C" | "toV" | "gerund" | "participle";
 export type ToVUsage = "명사" | "형용사" | "부사";
 /** 저장된 AI 정답이 이 규칙판으로 만들어졌는지 구분한다. 규칙이 늘면 올려서 다시 만들게 한다. */
-export const SKELETON_RULES_VERSION = "toV1";
+export const SKELETON_RULES_VERSION = "verbals1";
 export type SkeletonClause = "main" | "sub" | "verbal" | "fragment";
 
 export interface SkeletonItem {
@@ -15,8 +15,10 @@ export interface SkeletonItem {
   end: number;
   /** 성분의 중심 단어 번호 (to부정사는 to 뒤의 동사) */
   head: number;
-  /** to부정사일 때만: 명사·형용사·부사적 용법 */
+  /** 준동사의 명사·형용사·부사적 용법 */
   usage?: ToVUsage;
+  /** 분사의 형태: 현재분사 또는 과거분사 */
+  form?: "V-ing" | "p.p.";
 }
 
 export interface StudentSkeletonRange {
@@ -24,19 +26,28 @@ export interface StudentSkeletonRange {
   element: string;
   start: number;
   end: number;
-  /** element가 "toV"일 때 학생이 고른 용법(품사) */
+  /** 준동사에 대해 학생이 고른 용법(품사) */
   usage?: string;
+  form?: string;
 }
 
 /** 세 번 틀리면 정답을 공개한다. */
 export const WRONG_ATTEMPTS_BEFORE_REVEAL = 3;
 
-const ELEMENTS = ["S", "V", "O", "C", "toV"];
+const ELEMENTS = ["S", "V", "O", "C", "toV", "gerund", "participle"];
 const USAGES = ["명사", "형용사", "부사"];
 const CLAUSES = ["main", "sub", "verbal", "fragment"];
 
+export const isVerbalSkeletonElement = (element: string): boolean =>
+  ["toV", "gerund", "participle"].includes(element);
+
+/** 예전 화면이 보낼 수 있는 증거만 채점한다. */
+export const skeletonItemsForRules = (items: SkeletonItem[], rules?: string): SkeletonItem[] =>
+  rules === SKELETON_RULES_VERSION ? items : items.filter((i) =>
+    !isVerbalSkeletonElement(i.element) || (rules === "toV1" && i.element === "toV"));
+
 export const isRequiredSkeletonItem = (item: SkeletonItem): boolean =>
-  item.element === "toV"
+  isVerbalSkeletonElement(item.element)
     ? item.clause !== "fragment"
     : item.clause === "main" || (item.clause === "sub" && item.element !== "S");
 
@@ -75,11 +86,14 @@ export const parseSkeletonItems = (
     if (options.allowFragment !== true && o.clause === "fragment") return null;
     if (![start, end, head].every(Number.isInteger)) return null;
     if (start < 0 || end >= wordCount || start > end || head < start || head > end) return null;
-    const isToV = o.element === "toV";
-    if (isToV && !USAGES.includes(String(o?.usage))) return null;
+    const isVerbal = isVerbalSkeletonElement(String(o.element));
+    if (isVerbal && !USAGES.includes(String(o?.usage))) return null;
+    if (o.element === "gerund" && o.usage !== "명사") return null;
+    if (o.element === "participle" && (o.usage === "명사" || !["V-ing", "p.p."].includes(String(o.form)))) return null;
     items.push({
       element: o.element as SkeletonElement, clause: o.clause as SkeletonClause, start, end, head,
-      ...(isToV ? { usage: o.usage as ToVUsage } : {}),
+      ...(isVerbal ? { usage: o.usage as ToVUsage } : {}),
+      ...(o.element === "participle" ? { form: o.form as "V-ing" | "p.p." } : {}),
     });
   }
   if (options.allowFragment !== true && !items.some((i) => i.clause === "main" && i.element === "V")) return null;
@@ -88,15 +102,16 @@ export const parseSkeletonItems = (
 
 const overlaps = (a: { start: number; end: number }, b: { start: number; end: number }) => a.start <= b.end && b.start <= a.end;
 const covers = (s: StudentSkeletonRange, item: SkeletonItem) =>
-  item.element === "toV"
-    ? s.element === "toV" && overlaps(s, { start: item.start, end: item.head })
-    : s.element !== "toV" && overlaps(s, item) && (item.element === "V" || (s.start <= item.head && item.head <= s.end));
+  isVerbalSkeletonElement(item.element)
+    ? isVerbalSkeletonElement(s.element) && s.start <= item.head && item.head <= s.end
+    : !isVerbalSkeletonElement(s.element) && overlaps(s, item) && (item.element === "V" || (s.start <= item.head && item.head <= s.end));
 /** 보어 자리의 to부정사는 교재마다 명사·형용사 용법으로 달리 가르치므로 둘 다 인정한다. */
 const acceptedUsages = (item: SkeletonItem, items: SkeletonItem[]): string[] =>
   items.some((c) => c.element === "C" && c.start === item.start && item.usage !== "부사") ? ["명사", "형용사"] : [String(item.usage)];
 const matches = (s: StudentSkeletonRange, item: SkeletonItem, items: SkeletonItem[]) =>
-  covers(s, item) && (item.element === "toV"
-    ? acceptedUsages(item, items).includes(String(s.usage))
+  covers(s, item) && (isVerbalSkeletonElement(item.element)
+    ? s.element === item.element && (item.element === "toV" ? acceptedUsages(item, items) : [String(item.usage)]).includes(String(s.usage))
+      && (item.element !== "participle" || s.form === item.form)
     : normalizeSkeletonElement(s.element) === item.element);
 
 export interface SkeletonCheckResult {
