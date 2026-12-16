@@ -3,6 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { streamResponse } from "npm:@lovable.dev/ai-gateway";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
+import { approvedSkipOutcome } from "./skipApprovalPolicy.ts";
 import {
   checkSkeleton, isRequiredSkeletonItem, parseSkeletonItems, requiresVerbalSkeleton, skeletonItemsForRules, SKELETON_RULES_VERSION, WRONG_ATTEMPTS_BEFORE_REVEAL,
   type SkeletonItem,
@@ -95,6 +96,17 @@ Deno.serve(async (req) => {
   const rn = (roleRows ?? []).map((r) => r.role);
   const isStaff = rn.includes("admin") || rn.includes("teacher");
   if (mode === "regenerate" && !isStaff) return json({ error: "Forbidden" }, 403);
+
+  // A teacher-approved skip is authoritative, even if a later/stale check erased passed_at.
+  // Resolve it before AI generation or grading so neither can block the approval.
+  const { data: skip, error: skipErr } = await admin.from("analysis_skip_requests")
+    .select("reviewed_at").eq("user_id", u.user.id).eq("sentence_id", sentenceId)
+    .eq("status", "approved").order("reviewed_at", { ascending: false }).limit(1).maybeSingle();
+  if (skipErr) return json({ error: "read failed" }, 500);
+  const skipOutcome = approvedSkipOutcome(skip?.reviewed_at, mode);
+  if (skipOutcome) {
+    return json({ ...skipOutcome, revealAfter: WRONG_ATTEMPTS_BEFORE_REVEAL });
+  }
 
   const { data: passage, error: pErr } = await admin.from("textbook_passages").select("english,textbook_id").eq("code", sentenceId).maybeSingle();
   if (pErr) return json({ error: "read failed" }, 500);

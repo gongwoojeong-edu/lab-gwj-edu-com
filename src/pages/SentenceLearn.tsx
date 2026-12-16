@@ -279,6 +279,7 @@ const SentenceLearn = () => {
   const skeletonApplies = !masterMode;
   const skeletonGateOn = skeletonApplies && skeletonQuery.data?.gate === true;
   const skeletonBlocked = skeletonApplies && (skeletonQuery.isLoading || skeletonQuery.isError);
+  const teacherSkipApproved = skeletonQuery.data?.skippedByTeacher === true;
   const runSkeletonCheck = async () => {
     if (!sentence) return;
     setSkeletonChecking(true);
@@ -1857,6 +1858,8 @@ const SentenceLearn = () => {
               <div className="text-sm text-foreground">
                 {masterMode
                   ? "마스터키 분석을 마쳤으면 한글 해석으로 넘어가세요. 분석은 입력하는 대로 저장돼요."
+                  : teacherSkipApproved
+                  ? "선생님이 분석 스킵을 승인했어요. 한글 해석으로 넘어가세요."
                   : !analysisMasterLoaded
                   ? "정답 정보를 불러오는 중…"
                   : canAdvanceToTranslation
@@ -1890,10 +1893,17 @@ const SentenceLearn = () => {
                 )}
                 <Button
                   size="sm"
-                  disabled={!masterMode && (!canAdvanceToTranslation || skeletonBlocked || skeletonChecking)}
+                  disabled={!masterMode && ((!teacherSkipApproved && !canAdvanceToTranslation) || skeletonBlocked || skeletonChecking)}
                   onClick={() =>
                     masterMode
                       ? void proceedToTranslation()
+                      : teacherSkipApproved
+                        ? (() => {
+                          setSkeletonReviewRequired(false);
+                          setWordtestDone(true);
+                          setAnalysisDone(true);
+                          advanceFrom("analysis");
+                        })()
                       : skeletonGateOn
                         ? void runSkeletonCheck()
                         : setSubmitDialogOpen(true)

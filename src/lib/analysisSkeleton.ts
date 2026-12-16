@@ -15,6 +15,8 @@ export interface SkeletonGateState {
   revealAfter: number;
   /** 뼈대를 맞힌(또는 선생님 확인으로 건너뛴) 시각 — 없으면 아직 통과 전 */
   passedAt: string | null;
+  /** Saved teacher approval overrides grading and analysis-completion gates. */
+  skippedByTeacher?: boolean;
   /** 3번 틀린 뒤(또는 선생님)에게만 내려오는 의무 뼈대 정답 */
   answers: SkeletonItem[] | null;
   /** 정답 공개 뒤 채점에서 아직 맞지 않은 항목 */
@@ -45,6 +47,7 @@ const normalize = (d: Partial<SkeletonGateState>): SkeletonGateState => ({
   wrongCount: d.wrongCount ?? 0,
   revealAfter: d.revealAfter ?? 3,
   passedAt: d.passedAt ?? null,
+  skippedByTeacher: d.skippedByTeacher === true,
   answers: d.answers ?? null,
   unmet: d.unmet ?? null,
   verbalRequired: d.verbalRequired ?? true,

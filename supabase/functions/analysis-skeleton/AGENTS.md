@@ -1,4 +1,5 @@
 # Analysis skeleton rules
+- Resolve signed-in user's teacher-approved analysis_skip_requests before generation/grading; approval is authoritative even if a stale check cleared passed_at, so checks cannot revoke a skip.
 - Never bypass the AI skeleton gate for admin answer keys (owner decision 2026-12-16); admin keys only feed the separate ★required rule.
 - Use the passage textbook's curriculum level, never the student's actual grade: verbals are required for L01–L06 and optional for L07–L10; main-clause S/V/O/C and subordinate-clause V/O/C remain required. Accept both noun and adjective usage for "no choice but to V". Bump SKELETON_RULES_VERSION only when generated AI items change, not when pass requirements change.
 - Check the skeleton on first learning and active redo when no pass exists, but do not send past-translation viewing back to analysis.

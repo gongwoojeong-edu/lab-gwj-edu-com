@@ -54,6 +54,9 @@ export const SkeletonGatePanel = ({ state, loading, error, words, staffView, reg
     );
   }
   if (!state) return null;
+  if (state.skippedByTeacher) {
+    return <Card className="p-3 text-sm text-foreground border-primary/30" data-testid="skeleton-gate">선생님이 분석 스킵을 승인했어요. 다시 채점하지 않고 한글 해석으로 넘어갈 수 있어요.</Card>;
+  }
   if (!state.gate) {
     return staffView ? (
       <Card className="p-3 text-sm text-muted-foreground" data-testid="skeleton-gate">
