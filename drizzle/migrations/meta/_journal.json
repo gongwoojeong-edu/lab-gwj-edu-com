@@ -260,6 +260,20 @@
       "when": 1797411685124,
       "tag": "0036_tune_analysis_skip_request_policies",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797414807668,
+      "tag": "0037_speed_up_approval_queue",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797415360866,
+      "tag": "0038_fast_learning_scope_checks",
+      "breakpoints": true
     }
   ]
 }

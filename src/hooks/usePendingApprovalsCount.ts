@@ -125,8 +125,11 @@ const ensureStarted = () => {
   started = true;
   primeApprovalChime();
   void refresh();
+  // 제출·승인이 몰릴 때 변동마다 대기 목록 전체를 다시 읽지 않도록 잠깐 모아서 한 번만 읽는다.
+  let timer: ReturnType<typeof setTimeout> | null = null;
   unsubRealtime = subscribeAllApprovals(() => {
-    void refresh();
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => { timer = null; void refresh(); }, 1200);
   });
   if (typeof document !== "undefined") {
     document.addEventListener("visibilitychange", () => {

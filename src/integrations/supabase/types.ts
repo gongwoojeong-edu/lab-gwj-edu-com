@@ -2381,6 +2381,14 @@ export type Database = {
           name: string
         }[]
       }
+      learning_viewer_student_ids: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
+      learning_viewer_unrestricted: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       master_analysis_spots: {
         Args: { p_sentence_id: string }
         Returns: {

@@ -1,0 +1,2 @@
+CREATE INDEX IF NOT EXISTS sentence_approvals_status_requested_idx ON public.sentence_approvals (status, requested_at DESC, id);
+CREATE INDEX IF NOT EXISTS sentence_approvals_held_at_idx ON public.sentence_approvals (held_at DESC, id) WHERE status = 'held';

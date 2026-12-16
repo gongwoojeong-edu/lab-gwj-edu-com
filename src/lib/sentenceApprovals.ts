@@ -149,18 +149,33 @@ export const approveSentenceRequest = async (input: {
   const approverId = await getCurrentUserId();
   const nowIso = new Date().toISOString();
 
-  // 승인 대상 행에서 assignment_id 를 읽어 라운드 격리에 사용한다.
-  const { data: approvalRow } = await supabase
-    .from("sentence_approvals")
-    .select("assignment_id")
-    .eq("id", input.approvalId)
-    .maybeSingle();
-  const assignmentId =
-    (approvalRow as { assignment_id: string | null } | null)?.assignment_id ?? null;
+  const historyUserId = input.studentUserId ?? approverId;
+  // 이전 보류/재학습 이력은 이번 승인 행과 무관하므로 승인 저장과 동시에 읽는다 (대기 시간 단축).
+  const priorRoundsPromise: Promise<number> =
+    input.grade !== "redo" && historyUserId
+      ? Promise.resolve(
+          supabase
+            .from("sentence_approvals")
+            .select("id,status,grade,held_at")
+            .eq("user_id", historyUserId)
+            .eq("sentence_id", input.sentenceId)
+            .neq("id", input.approvalId),
+        ).then(({ data: history }) =>
+          (history ?? []).filter(
+            (r) =>
+              (r as { status: string | null }).status === "held" ||
+              (r as { grade: string | null }).grade === "redo" ||
+              !!(r as { held_at: string | null }).held_at,
+          ).length,
+        ).catch((e) => {
+          console.warn("[sentenceApprovals] history lookup failed", e);
+          return 0;
+        })
+      : Promise.resolve(0);
 
-  // 1) 승인 행 갱신
+  // 1) 승인 행 갱신 — 라운드 격리에 쓰는 assignment_id 를 같은 요청으로 돌려받는다.
   const praiseTrimmed = input.praise?.trim() || null;
-  const { error: apErr } = await supabase
+  const { data: approvalRow, error: apErr } = await supabase
     .from("sentence_approvals")
     .update({
       status: "approved",
@@ -171,8 +186,12 @@ export const approveSentenceRequest = async (input: {
       approved_by: approverId,
       approved_at: nowIso,
     } as never)
-    .eq("id", input.approvalId);
+    .eq("id", input.approvalId)
+    .select("assignment_id")
+    .maybeSingle();
   if (apErr) throw apErr;
+  const assignmentId =
+    (approvalRow as { assignment_id: string | null } | null)?.assignment_id ?? null;
 
   // 2) sentence_progress 갱신
   //    redo(추가학습) 등급: 기존 통과 기록은 보존하고 redo_requested_at 만 켠다.
@@ -240,25 +259,7 @@ export const approveSentenceRequest = async (input: {
 
   // 3) 학생 알림함에 평가 전송 (실패해도 승인 흐름은 진행)
   //    보류/재학습 이력이 있던 문장을 최종 승인하면 "첨삭 해결 축하" 메시지를 함께 보낸다.
-  let priorRounds = 0;
-  if (!isRedo) {
-    try {
-      const { data: history } = await supabase
-        .from("sentence_approvals")
-        .select("id,status,grade,held_at")
-        .eq("user_id", targetUserId)
-        .eq("sentence_id", input.sentenceId)
-        .neq("id", input.approvalId);
-      priorRounds = (history ?? []).filter(
-        (r) =>
-          (r as { status: string | null }).status === "held" ||
-          (r as { grade: string | null }).grade === "redo" ||
-          !!(r as { held_at: string | null }).held_at,
-      ).length;
-    } catch (e) {
-      console.warn("[sentenceApprovals] history lookup failed", e);
-    }
-  }
+  const priorRounds = await priorRoundsPromise;
 
   const memoText = memoToPlainText(memoTrimmed) || null;
   // 선생님이 "해결됨" 체크 후 승인했거나 이전 보류/재학습 이력이 있으면 재학습 해결 칭찬.
@@ -466,16 +467,8 @@ export const holdApprovalRequest = async (input: {
   const nowIso = new Date().toISOString();
   const memoTrimmed = input.memo?.trim() || null;
 
-  // 라운드 격리를 위해 승인 행의 assignment_id 를 먼저 읽는다.
-  const { data: approvalRow } = await supabase
-    .from("sentence_approvals")
-    .select("assignment_id")
-    .eq("id", input.approvalId)
-    .maybeSingle();
-  const assignmentId =
-    (approvalRow as { assignment_id: string | null } | null)?.assignment_id ?? null;
-
-  const { error } = await supabase
+  // 라운드 격리에 쓰는 assignment_id 는 보류 저장과 같은 요청으로 돌려받는다.
+  const { data: approvalRow, error } = await supabase
     .from("sentence_approvals")
     .update({
       status: "held",
@@ -484,8 +477,12 @@ export const holdApprovalRequest = async (input: {
       held_teacher_id: input.heldTeacherId,
       held_memo: memoTrimmed,
     } as never)
-    .eq("id", input.approvalId);
+    .eq("id", input.approvalId)
+    .select("assignment_id")
+    .maybeSingle();
   if (error) throw error;
+  const assignmentId =
+    (approvalRow as { assignment_id: string | null } | null)?.assignment_id ?? null;
 
   // sentence_progress 를 임시 통과 처리해 학생 학습 흐름을 잠그지 않는다.
   const targetUserId = input.studentUserId ?? approverId;

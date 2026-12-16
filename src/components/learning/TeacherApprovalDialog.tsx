@@ -731,7 +731,7 @@ export const TeacherApprovalDialog = ({
         studentUserId,
         resolvedFeedback,
       });
-      await endTeaching();
+      void endTeaching(); // 창 닫기를 기다리게 하지 않는다
       clearDraft();
       toast({
         title: effectiveGrade === "redo" ? "추가학습 요청을 보냈어요" : `승인 완료 — ${GRADE_LABEL[effectiveGrade]}`,
@@ -771,7 +771,7 @@ export const TeacherApprovalDialog = ({
         sentenceId,
         memo: serializeMemo(memo) ?? "",
       });
-      await endTeaching();
+      void endTeaching(); // 창 닫기를 기다리게 하지 않는다
       clearDraft();
       localStorage.setItem(LAST_HELD_TEACHER_KEY, heldTeacherId);
       toast({
@@ -792,7 +792,7 @@ export const TeacherApprovalDialog = ({
     setSaving(true);
     try {
       await deleteApprovalRequest(approvalId);
-      await endTeaching();
+      void endTeaching(); // 창 닫기를 기다리게 하지 않는다
       clearDraft();
       toast({
         title: "보류 항목을 삭제했어요",

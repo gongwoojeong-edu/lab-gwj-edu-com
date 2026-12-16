@@ -61,8 +61,8 @@ const QnaInbox = ({ onCount }: { onCount: (n: number) => void }) => {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const list = await fetchAnsweredUnjudgedQuestions();
       setRows(list);
@@ -102,7 +102,9 @@ const QnaInbox = ({ onCount }: { onCount: (n: number) => void }) => {
     setBusyId(id);
     try {
       await judgeTeachingQuestion(id, verdict);
-      await load();
+      // 판정한 건은 바로 빼고 목록은 그대로 둔 채 뒤에서 최신화한다
+      setRows((prev) => prev.filter((r) => r.id !== id));
+      void load(true).catch(() => toast({ title: "문답 목록을 새로 불러오지 못했어요", description: "새로고침해 주세요.", variant: "destructive" }));
     } catch (e: any) {
       toast({ title: "판정 저장 실패", description: e?.message ?? String(e), variant: "destructive" });
     } finally {
@@ -308,7 +310,7 @@ const PendingApprovals = () => {
       setRows((prev) => prev.filter((r) => !gone.has(r.id)));
       setSelectedIds((prev) => new Set([...prev].filter((id) => !gone.has(id))));
       toast({ title: `🗑️ ${label} ${ids.length}건을 삭제했습니다` });
-      await load();
+      void load({ silent: true });
     } catch (e: any) {
       toast({ title: "삭제 실패", description: e?.message ?? String(e), variant: "destructive" });
     } finally {
@@ -316,12 +318,24 @@ const PendingApprovals = () => {
     }
   };
 
-  const load = useCallback(async () => {
+  /** 진행 중인 불러오기가 있으면 겹쳐 돌리지 않고 끝난 뒤 한 번만 더 돈다. */
+  const loadBusyRef = useRef(false);
+  const loadQueuedRef = useRef(false);
+  const loadRef = useRef<(opts?: { silent?: boolean }) => Promise<void>>(async () => {});
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
+  const load = useCallback(async (opts?: { silent?: boolean }) => {
     if (tab === "qna" || tab === "class" || tab === "weekly" || tab === "analysisSkip") {
       setLoading(false);
       return;
     }
-    setLoading(true);
+    if (loadBusyRef.current) {
+      loadQueuedRef.current = true;
+      return;
+    }
+    loadBusyRef.current = true;
+    // silent: 목록을 그대로 둔 채 뒤에서만 최신화 (승인 직후·실시간 변동)
+    if (opts?.silent !== true) setLoading(true);
     try {
       const [rawList, rawOtherList] = await Promise.all([
         fetchApprovalsByStatus(tab),
@@ -368,6 +382,7 @@ const PendingApprovals = () => {
         setPendingCount(otherList.length);
         syncPendingApprovalsCount(otherList.length);
       }
+      if (tabRef.current !== tab) return; // 그 사이 탭이 바뀌었으면 이전 탭 결과는 버린다
       if (list.length === 0) {
         setRows([]);
         setLoadError(null);
@@ -464,6 +479,7 @@ const PendingApprovals = () => {
         aiReview: aiReviewMap.get(r.id) ?? null,
       }));
 
+      if (tabRef.current !== tab) return;
       setRows(merged);
       setLoadError(null);
 
@@ -475,9 +491,15 @@ const PendingApprovals = () => {
         variant: "destructive",
       });
     } finally {
+      loadBusyRef.current = false;
       setLoading(false);
+      if (loadQueuedRef.current) {
+        loadQueuedRef.current = false;
+        void loadRef.current({ silent: true });
+      }
     }
   }, [tab, isAdmin, effectiveTeacherAuthUserId]);
+  loadRef.current = load;
 
   // 프로젝터 수업 중에는 실시간 새로고침을 멈춘다 (판서가 끊기지 않도록)
   const projectorOpenRef = useRef(false);
@@ -487,9 +509,15 @@ const PendingApprovals = () => {
   }, [load]);
 
   useEffect(() => {
-    load();
-    const unsub = subscribeAllApprovals(() => { if (!projectorOpenRef.current) load(); });
-    return () => unsub();
+    void load();
+    // 학생 제출이 몰릴 때 변동마다 전체를 다시 읽지 않도록 잠깐 모아서 한 번만 조용히 최신화한다.
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const unsub = subscribeAllApprovals(() => {
+      if (projectorOpenRef.current) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => { timer = null; void loadRef.current({ silent: true }); }, 1200);
+    });
+    return () => { if (timer) clearTimeout(timer); unsub(); };
   }, [load]);
 
   // 문답 탭 배지 — 다른 탭에 있어도 개수는 보이도록
@@ -594,14 +622,15 @@ const PendingApprovals = () => {
       const ids = new Set(classTargets.map(r => r.id));
       setSelectedIds(prev => new Set([...prev].filter(id => !ids.has(id))));
       setClassTargets(null);
+      if (tab === "pending") setRows(prev => prev.filter(r => !ids.has(r.id)));
       toast({ title: `${heldTeachers.find(t => t.id === classTeacherId)?.name ?? "선생님"} 수업 자료함에 ${count}건을 담았어요` });
-      await load();
+      void load({ silent: true });
     } catch (e) {
       const message = e && typeof e === "object" && "message" in e ? String(e.message) : String(e);
       setClassSaveError(message);
       toast({ title: "수업 자료함에 담지 못했어요", description: message, variant: "destructive" });
       // A large batch may have saved earlier chunks; refresh without discarding the retry targets.
-      await load();
+      void load({ silent: true });
     } finally { setClassSaving(false); }
   };
 
@@ -649,7 +678,7 @@ const PendingApprovals = () => {
               {hideKorean ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
             </Button>
 
-            <Button variant="outline" size="sm" onClick={load} disabled={loading}>
+            <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
               <RefreshCw className={loading ? "w-4 h-4 mr-1 animate-spin" : "w-4 h-4 mr-1"} />
               새로고침
             </Button>
@@ -658,7 +687,7 @@ const PendingApprovals = () => {
 
         {tab !== "weekly" && tab !== "analysisSkip" && loadError && <div role="alert" className="flex items-center gap-2 text-sm text-destructive">
           목록을 모두 불러오지 못했습니다. 이전 표시를 유지하고 있습니다.
-          <Button size="sm" variant="outline" disabled={loading} onClick={load}>다시 불러오기</Button>
+          <Button size="sm" variant="outline" disabled={loading} onClick={() => void load()}>다시 불러오기</Button>
         </div>}
         <Tabs value={tab} onValueChange={(v) => setTab(v as ApprovalTab)}>
           <TabsList className="h-auto flex flex-wrap justify-start gap-1">
@@ -1092,9 +1121,12 @@ const PendingApprovals = () => {
             presentationMode={hideKorean}
 
             onApproved={() => {
-              
+              // 처리한 건은 바로 목록에서 빼고, 최신화는 뒤에서 조용히 한다 (다음 건을 곧바로 열 수 있게)
+              const doneId = target.id;
+              setRows((prev) => prev.filter((r) => r.id !== doneId));
+              setSelectedIds((prev) => { const next = new Set(prev); next.delete(doneId); return next; });
               setTarget(null);
-              load();
+              void load({ silent: true });
             }}
             onClassQueued={() => {
               const queuedId = target.id;

@@ -35,8 +35,8 @@ export const AnalysisSkipRequestInbox = ({ onCount }: { onCount: (count: number)
   const [target, setTarget] = useState<{ row: Row; decision: "approved" | "rejected" } | null>(null);
   const [reviewing, setReviewing] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     setLoadError(null);
     try {
       const requests = await fetchPendingAnalysisSkipRequests();
@@ -80,8 +80,11 @@ export const AnalysisSkipRequestInbox = ({ onCount }: { onCount: (count: number)
         title: target.decision === "approved" ? "분석 스킵을 승인했어요" : "요청을 반려했어요",
         description: target.decision === "approved" ? "학생이 [승인 확인]을 선택하면 한글 해석으로 이동합니다." : "학생 화면에 반려 상태가 표시됩니다.",
       });
+      // 처리한 요청은 바로 빼고 목록은 뒤에서 최신화한다 (실패하면 load 가 안내한다)
+      const doneId = target.row.id;
+      setRows((prev) => prev.filter((row) => row.id !== doneId));
       setTarget(null);
-      await load();
+      void load(true);
     } catch (error) {
       toast({ title: "요청을 처리하지 못했어요", description: error instanceof Error ? error.message : String(error), variant: "destructive" });
     } finally {
