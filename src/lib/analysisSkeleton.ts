@@ -5,6 +5,7 @@ import { buildAnalysisElementRanges, fetchOwnCompletedAnalysis } from "@/lib/tra
 import type { SkeletonItem } from "../../supabase/functions/_shared/skeletonPolicy";
 
 export type { SkeletonItem };
+export { shouldCheckSkeletonOnEntry } from "../../supabase/functions/_shared/skeletonPolicy";
 
 export interface SkeletonGateState {
   /** false면 이 문장은 AI 뼈대 게이트를 쓰지 않는다(원장 정답 등록 문장 등). */

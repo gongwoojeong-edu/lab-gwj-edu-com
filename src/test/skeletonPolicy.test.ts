@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   checkSkeleton, hasMasterMainSkeleton, isRequiredSkeletonItem, normalizeSkeletonElement, parseSkeletonItems,
-  WRONG_ATTEMPTS_BEFORE_REVEAL, type SkeletonItem,
+  shouldCheckSkeletonOnEntry, WRONG_ATTEMPTS_BEFORE_REVEAL, type SkeletonItem,
 } from "../../supabase/functions/_shared/skeletonPolicy";
 
 // "When he lies, his nose gets longer." → 0 When 1 he 2 lies, 3 his 4 nose 5 gets 6 longer.
@@ -15,6 +15,15 @@ const items: SkeletonItem[] = [
 const r = (ownerId: string, element: string, start: number, end = start) => ({ ownerId, element, start, end });
 
 describe("AI 뼈대 정답 규칙", () => {
+  it("뼈대 미통과 재학습도 분석부터 확인하지만 과거 해석 열람은 다시 막지 않는다", () => {
+    const base = { masterMode: false, analysisIncluded: true, translationDone: false, redoRequested: false };
+    expect(shouldCheckSkeletonOnEntry(base)).toBe(true);
+    expect(shouldCheckSkeletonOnEntry({ ...base, translationDone: true })).toBe(false);
+    expect(shouldCheckSkeletonOnEntry({ ...base, translationDone: true, redoRequested: true })).toBe(true);
+    expect(shouldCheckSkeletonOnEntry({ ...base, translationDone: true, redoRequested: true, masterMode: true })).toBe(false);
+    expect(shouldCheckSkeletonOnEntry({ ...base, translationDone: true, redoRequested: true, analysisIncluded: false })).toBe(false);
+  });
+
   it("원장 정답에 C·수식어만 있으면 뼈대 완료로 보지 않고 주절 S·V가 모두 있어야 예외로 인정한다", () => {
     const partial = [
       { progress: { element: "C", pos: "명사", role: "주격보어" } },

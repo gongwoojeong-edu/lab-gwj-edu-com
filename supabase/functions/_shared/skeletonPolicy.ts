@@ -29,6 +29,14 @@ const CLAUSES = ["main", "sub", "verbal", "fragment"];
 export const isRequiredSkeletonItem = (item: SkeletonItem): boolean =>
   item.clause === "main" || (item.clause === "sub" && item.element !== "S");
 
+/** 첫 학습과 재학습은 뼈대를 확인하고, 과거 해석 열람은 다시 막지 않는다. */
+export const shouldCheckSkeletonOnEntry = (input: {
+  masterMode: boolean;
+  analysisIncluded: boolean;
+  translationDone: boolean;
+  redoRequested: boolean;
+}): boolean => !input.masterMode && input.analysisIncluded && (!input.translationDone || input.redoRequested);
+
 /** 원장 정답 예외는 주절의 S·V가 실제로 등록된 경우에만 적용한다. */
 export const hasMasterMainSkeleton = (rows: Array<{ progress: unknown }>): boolean => {
   let hasSubject = false;

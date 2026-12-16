@@ -92,7 +92,7 @@ import { memoToPlainText } from "@/lib/approvalMemo";
 import { pickPraise, pickComebackPraise } from "@/lib/praisePhrases";
 import { getCurrentUserId, waitForAuthReady } from "@/lib/authState";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { checkMySkeleton, ensureSkeleton, sentenceWords } from "@/lib/analysisSkeleton";
+import { checkMySkeleton, ensureSkeleton, sentenceWords, shouldCheckSkeletonOnEntry } from "@/lib/analysisSkeleton";
 import { SkeletonGatePanel } from "@/components/learning/SkeletonGatePanel";
 
 type Step = "pre" | "wordtest" | "analysis" | "translation";
@@ -274,6 +274,7 @@ const SentenceLearn = () => {
   });
   const [skeletonChecking, setSkeletonChecking] = useState(false);
   const [skeletonRegenerating, setSkeletonRegenerating] = useState(false);
+  const [skeletonReviewRequired, setSkeletonReviewRequired] = useState(false);
   const skeletonApplies = !masterMode;
   const skeletonGateOn = skeletonApplies && skeletonQuery.data?.gate === true;
   const skeletonBlocked = skeletonApplies && (skeletonQuery.isLoading || skeletonQuery.isError);
@@ -284,6 +285,7 @@ const SentenceLearn = () => {
       const r = await checkMySkeleton(sentence.id, sentence.english, sentence.tokens);
       queryClient.setQueryData(skeletonKey, r);
       if (r.passed) {
+        setSkeletonReviewRequired(false);
         setHintWrongOwnerIds(new Set());
         setSubmitDialogOpen(true);
         return;
@@ -660,18 +662,29 @@ const SentenceLearn = () => {
         }
       }
 
-      // 분석을 모두 채우면 analysis_done이 자동 저장되므로, 뼈대를 맞힌 기록이 없으면 분석 단계로 되돌린다.
-      if (!masterMode && flags.analysis && !translationDoneEff) {
+      // 첫 학습과 재학습은 뼈대 통과를 확인한다. 과거 해석 열람은 이전 단계로 되돌리지 않는다.
+      let skeletonReviewRequiredEff = false;
+      if (shouldCheckSkeletonOnEntry({
+        masterMode,
+        analysisIncluded: flags.analysis,
+        translationDone: translationDoneEff,
+        redoRequested: !!prog?.redo_requested_at,
+      })) {
         try {
           const sk = await ensureSkeleton(found.id);
           // 선생님이 요청을 승인한 경우에도 passedAt이 생기므로 다음 접속에서는 해석 단계부터 연다.
           if (sk.gate && sk.passedAt) analysisDoneEff = true;
-          else if (sk.gate) analysisDoneEff = false;
+          else if (sk.gate) {
+            analysisDoneEff = false;
+            skeletonReviewRequiredEff = true;
+          }
         } catch (e) {
           console.warn("[skeleton] 통과 기록 확인 실패", e);
           analysisDoneEff = false; // 분석 단계의 안내 배너에서 다시 불러오게 한다
+          skeletonReviewRequiredEff = true;
         }
       }
+      setSkeletonReviewRequired(skeletonReviewRequiredEff);
 
       setPreDone(preDoneEff);
       setAnalysisDone(analysisDoneEff);
@@ -739,6 +752,7 @@ const SentenceLearn = () => {
       setWordtestDone(wtEff);
 
       if (masterMode) setStep("analysis");
+      else if (skeletonReviewRequiredEff) setStep("analysis");
       else if (translationDoneEff) setStep("translation");
       else if (analysisDoneEff && flags.translation) setStep("translation");
       else if (!preEff && flags.pre) setStep("pre");
@@ -1531,10 +1545,15 @@ const SentenceLearn = () => {
                 variant="default"
                 onClick={() => {
                   setTranslationDone(false);
-                  setStep("translation");
+                  if (skeletonReviewRequired) {
+                    setAnalysisDone(false);
+                    setStep("analysis");
+                  } else {
+                    setStep("translation");
+                  }
                 }}
               >
-                추가학습 시작 — 한글 해석 다시 제출
+                {skeletonReviewRequired ? "추가학습 시작 — 뼈대 분석부터" : "추가학습 시작 — 한글 해석 다시 제출"}
               </Button>
             </div>
           </Card>
@@ -1858,6 +1877,7 @@ const SentenceLearn = () => {
                     onApproved={async () => {
                       const refreshed = await skeletonQuery.refetch();
                       if (!refreshed.data?.passedAt) throw new Error("승인 기록을 아직 확인하지 못했어요. 잠시 후 다시 눌러 주세요.");
+                      setSkeletonReviewRequired(false);
                       setAnalysisRate(1);
                       setWordtestDone(true);
                       setAnalysisDone(true);
