@@ -1,5 +1,7 @@
 # Library rules
 
+- Approval referent review skips answer/master/AI reads when original-text candidates are absent, checking only designated indices for possible staff referent words; empty or failed scope reads must not pass. Punctuation summaries skip reads when scanPunctuation has no targets. Share these guards between individual and bulk approvals.
+
 - Represent the whole previous-sentence situation as an outside referent using PREVIOUS_SENTENCE_SITUATION in pronounReferents.ts; share its Korean display label across student choices and teacher review so existing storage and AI prechecks remain compatible.
 
 - Keep order-independent character-multiset copy similarity and its threshold in `translationCopySuspicion.ts`; automatic suspicion uses `isFirstLearningCopySuspect` (first attempt, one lifetime submission, no feedback), while badges, filters and counts share `isCopySuspect` to include teacher manual flags on any attempt. Persist manual flags per approval through `manualCopySuspicion.ts`; clearing a manual flag must not suppress automatic suspicion or change AI/approval status.

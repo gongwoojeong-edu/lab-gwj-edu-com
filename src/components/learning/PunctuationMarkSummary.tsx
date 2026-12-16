@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { describePunctuation, scanPunctuation, type PunctuationAnswer } from "@/lib/punctuationMarks";
 import { fetchPunctuationMarks } from "@/lib/punctuationMarkStore";
 
@@ -6,16 +6,20 @@ import { fetchPunctuationMarks } from "@/lib/punctuationMarkStore";
 export const PunctuationMarkSummary = ({ studentUserId, sentenceId, english }: { studentUserId: string; sentenceId: string; english: string }) => {
   const [rows, setRows] = useState<PunctuationAnswer[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const targets = useMemo(() => scanPunctuation(english), [english]);
   useEffect(() => {
     let alive = true;
     setRows(null);
     setFailed(false);
+    if (!targets.length) {
+      setRows([]);
+      return;
+    }
     fetchPunctuationMarks(studentUserId, sentenceId)
       .then((r) => { if (alive) setRows(r); })
       .catch(() => { if (alive) setFailed(true); });
     return () => { alive = false; };
-  }, [studentUserId, sentenceId]);
-  const targets = scanPunctuation(english);
+  }, [studentUserId, sentenceId, targets]);
   if (!targets.length) return null;
   if (failed) return <div className="text-sm text-destructive">문장부호 성격을 불러오지 못했어요. 창을 다시 열어 주세요.</div>;
   if (!rows) return <div className="text-sm text-muted-foreground">문장부호 성격 확인 중…</div>;
