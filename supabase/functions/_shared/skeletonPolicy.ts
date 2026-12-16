@@ -1,7 +1,7 @@
 // AI 뼈대(SVOC) 정답 규칙 — 서버 함수와 화면이 함께 쓰는 순수 모듈.
-// 주절은 S·V·O·C 모두, 종속절은 V·O·C만 의무(종속절 S는 생략 가능), 준동사 안쪽은 자유.
+// 주절은 S·V·O·C 모두, 종속절은 V·O·C만 의무(종속절 S는 생략 가능), 준동사·제목/구는 자유.
 export type SkeletonElement = "S" | "V" | "O" | "C";
-export type SkeletonClause = "main" | "sub" | "verbal";
+export type SkeletonClause = "main" | "sub" | "verbal" | "fragment";
 
 export interface SkeletonItem {
   element: SkeletonElement;
@@ -24,7 +24,7 @@ export interface StudentSkeletonRange {
 export const WRONG_ATTEMPTS_BEFORE_REVEAL = 3;
 
 const ELEMENTS = ["S", "V", "O", "C"];
-const CLAUSES = ["main", "sub", "verbal"];
+const CLAUSES = ["main", "sub", "verbal", "fragment"];
 
 export const isRequiredSkeletonItem = (item: SkeletonItem): boolean =>
   item.clause === "main" || (item.clause === "sub" && item.element !== "S");
@@ -40,19 +40,25 @@ export const normalizeSkeletonElement = (raw: string | null | undefined): Skelet
   return null;
 };
 
-/** AI 응답 검증 — 범위를 벗어나거나 주절 동사가 없으면 사용하지 않는다. */
-export const parseSkeletonItems = (raw: unknown, wordCount: number): SkeletonItem[] | null => {
+/** AI 응답 검증 — 일반 문장은 주절 동사가 필요하고, 명시된 제목·구만 동사와 성분이 없을 수 있다. */
+export const parseSkeletonItems = (
+  raw: unknown,
+  wordCount: number,
+  options: { allowFragment?: boolean } = {},
+): SkeletonItem[] | null => {
   if (!Array.isArray(raw) || wordCount <= 0) return null;
   const items: SkeletonItem[] = [];
   for (const r of raw) {
     const o = r as Record<string, unknown>;
     const start = Number(o?.start), end = Number(o?.end), head = Number(o?.head);
     if (!ELEMENTS.includes(String(o?.element)) || !CLAUSES.includes(String(o?.clause))) return null;
+    if (options.allowFragment === true && o.clause !== "fragment") return null;
+    if (options.allowFragment !== true && o.clause === "fragment") return null;
     if (![start, end, head].every(Number.isInteger)) return null;
     if (start < 0 || end >= wordCount || start > end || head < start || head > end) return null;
     items.push({ element: o.element as SkeletonElement, clause: o.clause as SkeletonClause, start, end, head });
   }
-  if (!items.some((i) => i.clause === "main" && i.element === "V")) return null;
+  if (options.allowFragment !== true && !items.some((i) => i.clause === "main" && i.element === "V")) return null;
   return items;
 };
 

@@ -69,7 +69,7 @@ export const checkMySkeleton = async (
   };
 };
 
-const CLAUSE_LABEL: Record<SkeletonItem["clause"], string> = { main: "주절", sub: "종속절", verbal: "준동사" };
+const CLAUSE_LABEL: Record<SkeletonItem["clause"], string> = { main: "주절", sub: "종속절", verbal: "준동사", fragment: "제목·구" };
 
 export const skeletonItemLabel = (item: SkeletonItem, words: string[]): { text: string; clause: string } => ({
   text: words.slice(item.start, item.end + 1).join(" "),

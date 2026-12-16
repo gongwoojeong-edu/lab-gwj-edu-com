@@ -55,7 +55,11 @@ export const SkeletonGatePanel = ({ state, loading, error, words, staffView, reg
       <Card className="p-3 space-y-2" data-testid="skeleton-gate">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="text-sm font-semibold text-foreground">
-            AI 뼈대 정답 <span className="font-normal text-muted-foreground">· 학생 의무 {state.requiredTotal}곳 (주절 S·V·O·C, 종속절 V·O·C)</span>
+            AI 뼈대 정답 <span className="font-normal text-muted-foreground">
+              {state.requiredTotal === 0
+                ? "· 제목·구는 뼈대 의무 항목 없음"
+                : `· 학생 의무 ${state.requiredTotal}곳 (주절 S·V·O·C, 종속절 V·O·C)`}
+            </span>
           </div>
           {onRegenerate && (
             <Button size="sm" variant="outline" disabled={regenerating} onClick={onRegenerate}>
@@ -64,6 +68,13 @@ export const SkeletonGatePanel = ({ state, loading, error, words, staffView, reg
           )}
         </div>
         <Chips items={state.items ?? state.answers ?? []} words={words} showClause />
+      </Card>
+    );
+  }
+  if (state.requiredTotal === 0) {
+    return (
+      <Card className="p-3 text-sm text-foreground border-primary/30" data-testid="skeleton-gate">
+        제목·구처럼 절이 아닌 문장은 뼈대 필수 항목이 없어요. 분석을 마치면 한글 해석으로 넘어갈 수 있어요.
       </Card>
     );
   }

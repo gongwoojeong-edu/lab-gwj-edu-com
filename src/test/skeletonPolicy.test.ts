@@ -47,6 +47,24 @@ describe("AI 뼈대 정답 규칙", () => {
     expect(["I.O", "D.O", "O.C", "S.C", "S", "V", "M"].map(normalizeSkeletonElement)).toEqual(["O", "O", "C", "C", "S", "V", null]);
   });
 
+  it("제목·구의 보어는 선택 분석으로 보존하되 해석 진행의 의무 항목에서 제외한다", () => {
+    const title: SkeletonItem[] = [
+      { element: "C", clause: "fragment", start: 1, end: 1, head: 1 },
+      { element: "C", clause: "fragment", start: 3, end: 3, head: 3 },
+    ];
+    const parsed = parseSkeletonItems(title, 4, { allowFragment: true });
+    expect(parsed).toEqual(title);
+    expect(checkSkeleton(parsed ?? [], [])).toEqual({ passed: true, requiredTotal: 0, unmet: [], wrongOwnerIds: [] });
+    expect(checkSkeleton(parsed ?? [], [r("a", "C", 1), r("b", "C", 3)]).passed).toBe(true);
+    expect(parseSkeletonItems(title, 4)).toBeNull();
+  });
+
+  it("성분이 없는 제목도 명시적으로 구라고 판단한 경우에만 의무 0곳으로 통과한다", () => {
+    expect(parseSkeletonItems([], 4, { allowFragment: true })).toEqual([]);
+    expect(checkSkeleton([], []).passed).toBe(true);
+    expect(parseSkeletonItems([], 4)).toBeNull();
+  });
+
   it("세 번 틀리면 정답을 공개하고, 잘못된 AI 응답은 쓰지 않는다", () => {
     expect(WRONG_ATTEMPTS_BEFORE_REVEAL).toBe(3);
     expect(parseSkeletonItems(items, 7)).toHaveLength(5);

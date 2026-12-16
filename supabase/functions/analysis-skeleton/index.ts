@@ -28,6 +28,8 @@ const SYSTEM = `You mark the grammatical skeleton (S, V, O, C) of one English se
 Words are numbered from 0. Return one item per skeleton element:
 - element: S (subject), V (finite verb phrase incl. auxiliaries/negation), O (object, incl. indirect and direct objects as separate items), C (subject or object complement).
 - clause: "main" for every independent clause (including coordinated ones and imperatives/questions), "sub" for elements inside a finite subordinate clause (noun, adjective/relative, adverb clauses), "verbal" for objects/complements of non-finite verbals (to-infinitive, gerund, participle).
+- A title, heading, or phrase with no finite clause is a fragment. Set isFragment=true, use clause "fragment" for any S/V/O/C roles the class teaches through an omitted-subject/verb pattern, and return no other clause types. It may have an empty items array. For example, in the title "[Different but Together]", Different and Together are C items with clause "fragment". Do not invent an omitted S or V item.
+- For every text containing a finite clause, set isFragment=false and never use clause "fragment".
 - start/end: inclusive word numbers of the whole phrase (include its modifiers). A whole subordinate clause acting as S/O/C of a higher clause is one item spanning the clause, with the higher clause's type.
 - head: the core word of the phrase (head noun/pronoun/adjective; main verb for V; the first word for a clause used as S/O/C). In a relative clause, the relative pronoun is the S or O of that clause when it plays that role.
 Do not mark modifiers, prepositional objects, adverbials, or the verbals themselves. Dummy 'it'/'there' subjects count as S. In imperatives there is no S.`;
@@ -40,19 +42,25 @@ async function generate(english: string): Promise<SkeletonItem[] | null> {
     input: `Sentence: ${english}\n\nWords (number:word): ${w.map((x, i) => `${i}:${x}`).join(" ")}`,
     reasoning: { effort: "low" },
     text: { format: { type: "json_schema", name: "skeleton", strict: true, schema: {
-      type: "object", additionalProperties: false, required: ["items"],
-      properties: { items: { type: "array", items: {
-        type: "object", additionalProperties: false, required: ["element", "clause", "start", "end", "head"],
-        properties: {
-          element: { type: "string", enum: ["S", "V", "O", "C"] },
-          clause: { type: "string", enum: ["main", "sub", "verbal"] },
-          start: { type: "integer" }, end: { type: "integer" }, head: { type: "integer" },
-        } } } },
+      type: "object", additionalProperties: false, required: ["items", "isFragment"],
+      properties: {
+        isFragment: { type: "boolean" },
+        items: { type: "array", items: {
+          type: "object", additionalProperties: false, required: ["element", "clause", "start", "end", "head"],
+          properties: {
+            element: { type: "string", enum: ["S", "V", "O", "C"] },
+            clause: { type: "string", enum: ["main", "sub", "verbal", "fragment"] },
+            start: { type: "integer" }, end: { type: "integer" }, head: { type: "integer" },
+          } } },
+      },
     } } },
   });
   let content = "";
   for await (const ev of stream) if (ev.type === "response.output_text.delta") content += ev.delta;
-  try { return parseSkeletonItems(JSON.parse(content).items, w.length); } catch { return null; }
+  try {
+    const parsed = JSON.parse(content);
+    return parseSkeletonItems(parsed.items, w.length, { allowFragment: parsed.isFragment === true });
+  } catch { return null; }
 }
 
 Deno.serve(async (req) => {
@@ -91,8 +99,9 @@ Deno.serve(async (req) => {
 
   const { data: existing, error: sErr } = await admin.from("sentence_skeletons").select("english,items").eq("sentence_id", sentenceId).maybeSingle();
   if (sErr) return json({ error: "read failed" }, 500);
+  const storedIsFragment = Array.isArray(existing?.items) && existing.items.every((r) => (r as { clause?: unknown })?.clause === "fragment");
   let items = existing && existing.english === english && mode !== "regenerate"
-    ? parseSkeletonItems(existing.items, words(english).length) : null;
+    ? parseSkeletonItems(existing.items, words(english).length, { allowFragment: storedIsFragment }) : null;
   if (!items) {
     try { items = await generate(english); } catch (e) {
       console.error("skeleton generation failed", e);
