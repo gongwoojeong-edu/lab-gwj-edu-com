@@ -40,19 +40,62 @@ describe("승인 검토 대상 없는 문장은 조회 생략", () => {
     expect(mocks.invoke).not.toHaveBeenCalled();
   });
 
-  it("원장이 지정한 the는 대명사 단어가 없어도 검토를 유지한다", async () => {
+  it("원장이 지정한 the가 정답과 같으면 숨기고 체크 없이 통과한다", async () => {
     mocks.rpc.mockResolvedValue({ data: [0], error: null });
     const answer = { wordIndex: 0, word: "The", kind: "outside", outsideText: "a known bird" };
     mocks.refs.mockResolvedValue([answer]);
     mocks.master.mockResolvedValue(new Map([[0, answer]]));
     render(wrap(<PronounReferentReview {...props} english="The bird sang." />));
+    await waitFor(() => expect(props.onReviewChange).toHaveBeenLastCalledWith(true));
+    expect(screen.getByText(/틀린 항목 없음/)).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(mocks.invoke).not.toHaveBeenCalled();
+  });
+
+  it("원장 정답과 다른 지시어는 정답과 함께 보이고 체크해야 통과한다", async () => {
+    mocks.rpc.mockResolvedValue({ data: [0], error: null });
+    mocks.refs.mockResolvedValue([{ wordIndex: 0, word: "The", kind: "outside", outsideText: "a cat" }]);
+    mocks.master.mockResolvedValue(new Map([[0, { wordIndex: 0, word: "The", kind: "outside", outsideText: "a known bird" }]]));
+    render(wrap(<PronounReferentReview {...props} english="The bird sang." />));
     const checkbox = await screen.findByRole("checkbox", { name: "The 지시어 검토 완료" });
+    expect(screen.getByText(/정답: The → a known bird/)).toBeInTheDocument();
     expect(props.onReviewChange).toHaveBeenLastCalledWith(false);
     fireEvent.click(checkbox);
     await waitFor(() => expect(props.onReviewChange).toHaveBeenLastCalledWith(true));
   });
 
-  it("대명사가 있으면 기존 건별 검토를 유지한다", async () => {
+  it("맞은 항목은 숨기고 틀린 항목만 보여 주며, 틀린 것만 체크하면 통과한다", async () => {
+    mocks.refs.mockResolvedValue([
+      { wordIndex: 0, word: "They", kind: "outside", outsideText: "the students" },
+      { wordIndex: 2, word: "it", kind: "outside", outsideText: "the book" },
+    ]);
+    mocks.invoke.mockResolvedValue({ data: { items: [
+      { word_index: 0, verdict: "correct", correct_answer: "the students", reason: "맞음" },
+      { word_index: 2, verdict: "wrong", correct_answer: "the letter", reason: "앞 문장" },
+    ] }, error: null });
+    render(wrap(<PronounReferentReview {...props} english="They read it." />));
+    const checkbox = await screen.findByRole("checkbox", { name: "it 지시어 검토 완료" });
+    expect(screen.queryByRole("checkbox", { name: "They 지시어 검토 완료" })).toBeNull();
+    expect(screen.getByText(/the letter/)).toBeInTheDocument();
+    expect(props.onReviewChange).toHaveBeenLastCalledWith(false);
+    fireEvent.click(checkbox);
+    await waitFor(() => expect(props.onReviewChange).toHaveBeenLastCalledWith(true));
+  });
+
+  it("판정이 모두 맞으면 체크 없이 통과하고, 미제출·판단 불가는 확인 필요로 남긴다", async () => {
+    mocks.refs.mockResolvedValue([{ wordIndex: 0, word: "They", kind: "outside", outsideText: "the students" }]);
+    mocks.invoke.mockResolvedValue({ data: { items: [{ word_index: 0, verdict: "correct", correct_answer: "the students", reason: "맞음" }] }, error: null });
+    const view = render(wrap(<PronounReferentReview {...props} english="They study." />));
+    await waitFor(() => expect(props.onReviewChange).toHaveBeenLastCalledWith(true));
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    mocks.invoke.mockResolvedValue({ data: { items: [{ word_index: 0, verdict: "uncertain", correct_answer: "", reason: "문맥 부족" }] }, error: null });
+    view.rerender(wrap(<PronounReferentReview {...props} english="They study it." />));
+    expect(await screen.findByRole("checkbox", { name: "They 지시어 검토 완료" })).toBeInTheDocument();
+    expect(screen.getByText(/it → 미제출/)).toBeInTheDocument();
+    expect(props.onReviewChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it("판정이 없는 대명사는 확인 필요로 보이고 체크해야 통과한다", async () => {
     mocks.refs.mockResolvedValue([{ wordIndex: 0, word: "They", kind: "outside", outsideText: "the students" }]);
     render(wrap(<PronounReferentReview {...props} english="They study." />));
     const checkbox = await screen.findByRole("checkbox", { name: "They 지시어 검토 완료" });

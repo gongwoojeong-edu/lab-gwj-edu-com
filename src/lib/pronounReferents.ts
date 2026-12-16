@@ -82,6 +82,15 @@ export function isReferentReviewComplete(loaded: boolean, hasError: boolean, ind
   return loaded && !hasError && indices.every((index) => reviewed.has(index));
 }
 
+/** 승인창 항목 상태: 맞으면 숨기고 자동 통과, 틀림·확인 필요만 선생님에게 보인다. 원장 정답이 AI보다 우선. */
+export type ReferentReviewStatus = "correct" | "wrong" | "check";
+export function referentReviewStatus(answer: ReferentAnswer | undefined, master: ReferentAnswer | undefined, aiVerdict?: "correct" | "wrong" | "uncertain"): ReferentReviewStatus {
+  if (!answer) return "check";
+  if (master) return matchesMaster(answer, master) ? "correct" : "wrong";
+  if (aiVerdict === "correct") return "correct";
+  return aiVerdict === "wrong" ? "wrong" : "check";
+}
+
 /** 승인창 표시용 한 줄 */
 export function describeAnswer(a: ReferentAnswer, words: string[]): string {
   if (a.kind === "in_sentence") return `${a.word} → ${words[a.targetIndex ?? -1] ?? "?"}`;
