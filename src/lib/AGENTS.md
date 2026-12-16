@@ -9,3 +9,4 @@
 - Keep bulk good approvals in `bulkGoodApprovals.ts`, reusing `approveSentenceRequest` per item after fresh referent review; submit only currently reviewed items, remove successes immediately, and retain unreviewed items and failures so partial batches never bypass review.
 
 - Classify approval referent items through `referentReviewStatus` in pronounReferents.ts: correct items are hidden and pass without a teacher check, only wrong/unresolved ones gate approval; individual and bulk approvals share it via PronounReferentReview.
+- Compute workbook bold marks for wrong referents/punctuation in `workbookEmphasisMeta.ts` (pure, reuses `referentReviewStatus`; admin punctuation rows are the key) and load them through `workbookEmphasis.ts`; every syntax workbook template renders originals via `emphasizeEnglishHtml` so print and approval never disagree on what is wrong.

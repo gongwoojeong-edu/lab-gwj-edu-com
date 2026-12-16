@@ -9,6 +9,7 @@
 //   - lucide/Button/QR 등 React 의존성 없음
 //   - 데이터는 호출자가 미리 fetch 해서 payload 로 넘긴다
 // ============================================================
+import { emphasizeEnglishHtml, type WorkbookEmphasis } from "./workbookEmphasisMeta";
 import type { ClozeSegment } from "./handoutCloze";
 import type { CompareDetailRow, FlatWordUnit } from "./analysisCompare";
 import { gradeBadgeHtml, redoRoundBadgeHtml } from "./gradeMeta";
@@ -193,6 +194,8 @@ export interface HandoutPayload {
   /** 수업에서 다룬 기록 (횟수·최근 날짜) */
   classSession?: ClassSessionSummary | null;
   english: string;
+  /** 틀린 지시어·문장부호 — 원문에 굵게 */
+  emphasis?: WorkbookEmphasis | null;
   segments: ClozeSegment[] | null;
   structureHint: string | null;
   studentName: string | null;
@@ -210,7 +213,7 @@ export const buildHandoutPrintHtml = (p: HandoutPayload): string => {
             : `${escapeHtml(s.text)} `,
         )
         .join("")
-    : escapeHtml(p.english);
+    : emphasizeEnglishHtml(p.english, p.emphasis);
 
   const sName = p.studentName ? escapeHtml(p.studentName) : "_______";
   const sNo = p.studentNo ? `(${escapeHtml(p.studentNo)})` : "";
@@ -1224,6 +1227,8 @@ export interface BookCombinedItem {
   /** 수업에서 다룬 기록 (횟수·최근 날짜) */
   classSession?: ClassSessionSummary | null;
   english: string;
+  /** 틀린 지시어·문장부호 — 원문에 굵게 */
+  emphasis?: WorkbookEmphasis | null;
   /** 분석 채점본 데이터 (없으면 평문 출력) */
   analysis: AnalysisPayload | null;
   studentTranslation: string;
@@ -1366,7 +1371,7 @@ export const buildBookCombinedWorkbookHtml = (p: BookCombinedPayload): string =>
       const rows = u.items
         .map((it) => {
           idx += 1;
-          const passageHtml = `<div class="body-text">${escapeHtml(it.english)}</div>`;
+          const passageHtml = `<div class="body-text">${emphasizeEnglishHtml(it.english, it.emphasis)}</div>`;
           const grammar = it.grammarNote.trim()
             ? `<div class="bk-gram"><span class="bk-gram-tag">중요어법</span>${escapeHtml(it.grammarNote)}</div>`
             : "";
