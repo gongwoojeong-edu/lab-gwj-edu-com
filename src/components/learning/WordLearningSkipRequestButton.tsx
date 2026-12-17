@@ -75,6 +75,7 @@ export const WordLearningSkipRequestButton = ({
     try {
       const created = await requestWordLearningSkip({ sentenceId, activityId, word, wordSet: requestedWordSet, stage, scope });
       setRequest(created);
+      setLoadError(false);
       setConfirmOpen(false);
       toast({
         title: "선생님께 단어학습 스킵을 요청했어요",
@@ -128,16 +129,16 @@ export const WordLearningSkipRequestButton = ({
       {!loadError && request?.status === "pending" && <span className="text-[11px] text-muted-foreground">선생님 승인 대기 중</span>}
       {!loadError && request?.status === "rejected" && <span className="text-[11px] text-destructive">반려됨 · 다시 요청할 수 있어요</span>}
       {!loadError && request?.status === "approved" && <span className="text-[11px] font-semibold text-primary">선생님 승인 완료</span>}
-      {!loadError && (request?.status === "pending" || request?.status === "approved") ? (
+      {(request?.status === "pending" || request?.status === "approved") ? (
         <Button type="button" variant="outline" size="sm" className="text-[11px]" disabled={busy} onClick={() => void checkApproval()}>
           {busy ? <Loader2 className="size-3.5 animate-spin" /> : request.status === "approved" ? <CheckCircle2 className="size-3.5" /> : <RefreshCw className="size-3.5" />}
           {request.status === "approved" ? "승인된 스킵 적용" : "승인 확인"}
         </Button>
-      ) : !loadError ? (
+      ) : (
         <Button type="button" variant="ghost" size="sm" className="text-[11px] text-muted-foreground" onClick={() => setConfirmOpen(true)}>
           <Send className="size-3.5" />{request?.status === "rejected" ? `${actionLabel} 다시 요청` : `선생님께 ${actionLabel} 요청`}
         </Button>
-      ) : null}
+      )}
 
       <Dialog open={confirmOpen} onOpenChange={(open) => !busy && setConfirmOpen(open)}>
         <DialogContent className="max-w-sm">

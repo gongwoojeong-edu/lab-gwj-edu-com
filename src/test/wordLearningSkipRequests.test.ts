@@ -6,6 +6,7 @@ vi.mock("@/lib/authState", () => ({ getCurrentUserId: async () => "teacher-1" })
 
 import {
   fetchHandledWordLearningSkipRequests,
+  fetchMyWordLearningSkipRequest,
   requestWordLearningSkip,
   reviewWordLearningSkipRequest,
   wordLearningSkipTargetLabel,
@@ -28,16 +29,27 @@ describe("단어학습 스킵 요청·승인", () => {
     };
     const insertQuery = { insert: vi.fn(), select: vi.fn(), single: vi.fn().mockResolvedValue({ data: null, error: { code: "23505" } }) };
     insertQuery.insert.mockReturnValue(insertQuery); insertQuery.select.mockReturnValue(insertQuery);
-    const readQuery = { select: vi.fn(), eq: vi.fn(), order: vi.fn(), limit: vi.fn().mockResolvedValue({ data: [pending], error: null }) };
+    const readQuery = { select: vi.fn(), eq: vi.fn(), filter: vi.fn(), order: vi.fn(), limit: vi.fn(), abortSignal: vi.fn().mockResolvedValue({ data: [pending], error: null }) };
+    readQuery.filter.mockReturnValue(readQuery); readQuery.limit.mockReturnValue(readQuery);
     readQuery.select.mockReturnValue(readQuery); readQuery.eq.mockReturnValue(readQuery); readQuery.order.mockReturnValue(readQuery);
     mocks.from.mockReturnValueOnce(insertQuery).mockReturnValueOnce(readQuery);
 
     await expect(requestWordLearningSkip({ sentenceId: "sentence-1", activityId: "normal", word: "provide", wordSet: ["provide"], stage: "speak", scope: "single" })).resolves.toEqual(pending);
     expect(insertQuery.insert).toHaveBeenCalledWith({ user_id: "teacher-1", sentence_id: "sentence-1", activity_id: "normal", word: "provide", word_set: ["provide"], stage: "speak", scope: "single" });
     expect(readQuery.eq).toHaveBeenCalledWith("activity_id", "normal");
-    expect(readQuery.eq).toHaveBeenCalledWith("word_set", ["provide"]);
+    expect(readQuery.filter).toHaveBeenCalledWith("word_set", "eq", '{"provide"}');
     expect(readQuery.eq).toHaveBeenCalledWith("word", "provide");
     expect(readQuery.eq).toHaveBeenCalledWith("scope", "single");
+  });
+
+  it("단어 목록을 특수문자까지 보존한 정확한 배열 비교로 조회한다", async () => {
+    const words = ['provide', 'a,b', 'say "hi"', 'path\\word'];
+    const query = { select: vi.fn(), eq: vi.fn(), filter: vi.fn(), order: vi.fn(), limit: vi.fn(), abortSignal: vi.fn().mockResolvedValue({ data: [], error: null }) };
+    for (const method of [query.select, query.eq, query.filter, query.order, query.limit]) method.mockReturnValue(query);
+    mocks.from.mockReturnValue(query);
+    await expect(fetchMyWordLearningSkipRequest({ sentenceId: "sentence-1", activityId: "normal", word: "provide", wordSet: words, stage: "speak", scope: "remaining" })).resolves.toBeNull();
+    expect(query.filter).toHaveBeenCalledWith("word_set", "eq", '{' + words.map(word => JSON.stringify(word)).join(',') + '}');
+    expect(query.eq).not.toHaveBeenCalledWith("word_set", expect.anything());
   });
 
   it("처리완료함은 승인·반려 요청을 처리 시각 최신순으로 읽는다", async () => {

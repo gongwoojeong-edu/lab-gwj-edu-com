@@ -48,21 +48,28 @@ export async function fetchMyWordLearningSkipRequest(
 ): Promise<WordLearningSkipRequest | null> {
   const userId = await getCurrentUserId();
   if (!userId) throw new Error("로그인 정보를 확인해 주세요.");
-  const { data, error } = await supabase
-    .from("word_learning_skip_requests")
-    .select(SELECT)
-    .eq("user_id", userId)
-    .eq("sentence_id", target.sentenceId)
-    .eq("activity_id", target.activityId)
-    .eq("word", target.word)
-    .eq("word_set", target.wordSet)
-    .eq("stage", target.stage)
-    .eq("scope", target.scope)
-    .order("requested_at", { ascending: false })
-    .order("id", { ascending: false })
-    .limit(1);
-  if (error) throw error;
-  return (data?.[0] ?? null) as WordLearningSkipRequest | null;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10_000);
+  try {
+    const { data, error } = await supabase
+      .from("word_learning_skip_requests")
+      .select(SELECT)
+      .eq("user_id", userId)
+      .eq("sentence_id", target.sentenceId)
+      .eq("activity_id", target.activityId)
+      .eq("word", target.word)
+      .filter("word_set", "eq", `{${target.wordSet.map((word) => JSON.stringify(word)).join(",")}}`)
+      .eq("stage", target.stage)
+      .eq("scope", target.scope)
+      .order("requested_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(1)
+      .abortSignal(controller.signal);
+    if (error) throw error;
+    return (data?.[0] ?? null) as WordLearningSkipRequest | null;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 export async function requestWordLearningSkip(

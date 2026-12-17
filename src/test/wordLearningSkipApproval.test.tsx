@@ -9,10 +9,33 @@ vi.mock("@/lib/wordLearningSkipRequests", () => ({
 }));
 vi.mock("@/hooks/use-toast", () => ({ toast: mocks.toast }));
 
+vi.mock("@/lib/analysisSkipRequests", () => ({
+  fetchMyAnalysisSkipRequest: mocks.fetch,
+  requestAnalysisSkip: mocks.request,
+}));
+import { AnalysisSkipRequestButton } from "@/components/learning/AnalysisSkipRequestButton";
 import { WordLearningSkipRequestButton } from "@/components/learning/WordLearningSkipRequestButton";
 
 describe("선생님 승인 단어학습 스킵", () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it.each(["word", "analysis"])("%s 조회 실패에도 요청을 등록할 수 있고 승인 전에는 이동하지 않는다", async (kind) => {
+    mocks.fetch.mockRejectedValue(new Error("불러오기 실패"));
+    mocks.request.mockResolvedValue({ status: "pending" });
+    const onApproved = vi.fn().mockResolvedValue(undefined);
+    render(kind === "word"
+      ? <WordLearningSkipRequestButton sentenceId="sentence-1" activityId="normal" word="provide" stage="speak" onApproved={onApproved} />
+      : <AnalysisSkipRequestButton sentenceId="sentence-1" onApproved={onApproved} />);
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: kind === "word" ? "선생님께 발화 스킵 요청" : "선생님께 분석 스킵 요청" }));
+    fireEvent.click(await screen.findByRole("button", { name: "요청 등록" }));
+    await screen.findByText("선생님 승인 대기 중");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "승인 확인" }));
+    await screen.findByRole("alert");
+    expect(screen.getByRole("button", { name: "승인 확인" })).toBeEnabled();
+    expect(onApproved).not.toHaveBeenCalled();
+  });
 
   it("비밀번호 대신 현재 단어 활동의 요청을 저장한다", async () => {
     mocks.fetch.mockResolvedValue(null);
