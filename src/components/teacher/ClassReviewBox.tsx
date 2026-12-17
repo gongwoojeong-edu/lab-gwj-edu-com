@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Camera, CheckCircle2, ChevronLeft, ChevronRight, Download, Eye, EyeOff, FileDown, Loader2, Presentation, RotateCcw, Trash2, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { AnalysisLabeledText } from "@/components/learning/AnalysisLabeledText";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -199,16 +200,19 @@ export function ClassReviewBox({ isAdmin, viewerId, teachers, onProjectingChange
 }
 
 /** 수업 화면 한 장 — 프로젝터와 캡처/PDF가 같은 모양을 쓴다 */
-function ClassSlide({ g, showKo, forExport = false }: { g: ClassReviewGroup; showKo: boolean; forExport?: boolean }) {
+export function ClassSlide({ g, showKo, forExport = false }: { g: ClassReviewGroup; showKo: boolean; forExport?: boolean }) {
   return (
     <div data-class-slide className={forExport ? "flex flex-col gap-8 bg-card text-card-foreground px-16 pt-10 pb-48" : "flex flex-col gap-8 px-6 md:px-12 py-8 pb-24"}>
       {forExport && <p className="text-xl text-muted-foreground">{sourceLabel(g)}</p>}
-      <p className={`class-review-original font-semibold py-8 break-words ${forExport ? "text-5xl" : "text-4xl md:text-5xl"}`}>{g.english}</p>
+      {!g.students.length && <p className={`class-review-original font-semibold py-8 break-words ${forExport ? "text-5xl" : "text-4xl md:text-5xl"}`}>{g.english}</p>}
       {showKo && g.korean && <p className="text-2xl md:text-3xl text-muted-foreground leading-relaxed">{g.korean}</p>}
       {g.students.length > 0 && <div className="space-y-3 border-t border-border pt-6">
-        {g.students.map(st => <div key={st.userId} className="text-2xl leading-relaxed">
-          <span className="font-semibold text-primary mr-3">{st.name}</span>
-          <span>{st.translation ?? "(제출한 해석 없음)"}</span>
+        {g.students.map(st => <div key={st.userId} className="space-y-4 text-2xl leading-relaxed" role="group" aria-label={`${st.name} 학생 분석 및 해석`}>
+          <p className="font-semibold text-primary">{st.name}</p>
+          <AnalysisLabeledText english={g.english} answers={st.analysis}
+            className={`class-review-original py-6 gap-x-3 gap-y-6 break-words ${forExport ? "text-5xl" : "text-4xl md:text-5xl"}`}
+            labelClassName="h-7 text-xl leading-7 text-primary" />
+          <p>{st.translation ?? "(제출한 해석 없음)"}</p>
         </div>)}
       </div>}
       {g.notes.length > 0 && <div className="space-y-1">{g.notes.map(n => <p key={n} className="text-2xl text-primary">· {n}</p>)}</div>}

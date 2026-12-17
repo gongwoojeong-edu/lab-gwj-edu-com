@@ -2,6 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { fetchAllPages, fetchInChunks } from "@/lib/paginatedQuery";
 import { memoToPlainText } from "@/lib/approvalMemo";
 import { isReviewScopeAssigned, type ReviewScope, type ReviewTarget } from "@/lib/classReviewEligibility";
+import type { TranslationAnalysisAnswers } from "@/lib/translationAnalysis";
 
 export interface ClassReviewRow {
   id: string;
@@ -30,7 +31,7 @@ export interface ClassReviewGroup {
   unitTitle: string | null;
   passageNo: number | null;
   latestAt: string;
-  students: { userId: string; name: string; studentNo: string; translation: string | null }[];
+  students: { userId: string; name: string; studentNo: string; translation: string | null; analysis?: TranslationAnalysisAnswers }[];
 }
 
 /** 선생님은 본인 담당(또는 본인이 표시한) 항목만, 관리자는 전체. */
@@ -279,6 +280,19 @@ export async function fetchClassReviewGroups(status: "open" | "done"): Promise<C
     return data ?? [];
   });
   const profileMap = new Map(profiles.map(p => [p.user_id, { name: p.display_name || p.student_no, studentNo: p.student_no }]));
+  const analysisRows = await fetchInChunks(codes, chunk =>
+    fetchAllPages<{ sentence_id: string; user_id: string; owner_id: string; progress: unknown }>((from, to) =>
+      supabase.from("owner_progress").select("sentence_id,user_id,owner_id,progress")
+        .in("sentence_id", chunk).in("user_id", [...new Set(userIds)]).eq("completed", true)
+        .order("id").range(from, to) as never));
+  const analysisMap = new Map<string, TranslationAnalysisAnswers>();
+  for (const row of analysisRows) {
+    if (!row.progress || typeof row.progress !== "object") continue;
+    const key = `${row.sentence_id}|${row.user_id}`;
+    const answers = analysisMap.get(key) ?? {};
+    answers[row.owner_id] = row.progress as TranslationAnalysisAnswers[string];
+    analysisMap.set(key, answers);
+  }
   const trMap = new Map<string, string>();
   for (const t of translations) { const k = `${t.sentence_id}|${t.user_id}`; if (!trMap.has(k)) trMap.set(k, t.text); }
   const pMap = new Map(passages.map(p => [p.code, p]));
@@ -300,7 +314,7 @@ export async function fetchClassReviewGroups(status: "open" | "done"): Promise<C
       seriesTitle: s?.title ?? null,
       students: g.studentIds.map(id => {
         const prof = profileMap.get(id);
-        return { userId: id, name: prof?.name ?? "학생", studentNo: prof?.studentNo ?? "", translation: trMap.get(`${g.sentenceId}|${id}`) ?? null };
+        return { userId: id, name: prof?.name ?? "학생", studentNo: prof?.studentNo ?? "", translation: trMap.get(`${g.sentenceId}|${id}`) ?? null, analysis: analysisMap.get(`${g.sentenceId}|${id}`) ?? {} };
       }),
     };
   }).sort((a, b) =>
