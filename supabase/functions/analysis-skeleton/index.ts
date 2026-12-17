@@ -4,6 +4,7 @@ import { streamResponse } from "npm:@lovable.dev/ai-gateway";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
 import { approvedSkipOutcome } from "./skipApprovalPolicy.ts";
+import { canEditSkeleton, excludeNeverFromVerbs, MANUAL_SKELETON_MODEL, reusableSkeleton, validateSkeletonEdit } from "./editPolicy.ts";
 import {
   checkSkeleton, isRequiredSkeletonItem, parseSkeletonItems, requiresVerbalSkeleton, skeletonItemsForRules, SKELETON_RULES_VERSION, WRONG_ATTEMPTS_BEFORE_REVEAL,
   type SkeletonItem,
@@ -17,8 +18,15 @@ const json = (body: unknown, status = 200) =>
 const words = (s: string) => s.trim().split(/\s+/).filter(Boolean);
 
 const Body = z.object({
-  mode: z.enum(["ensure", "check", "regenerate"]),
+  mode: z.enum(["ensure", "check", "regenerate", "save"]),
   sentenceId: z.string().trim().min(1).max(200),
+  english: z.string().trim().min(1).max(30000).optional(),
+  items: z.array(z.object({
+    element: z.enum(["S", "V", "O", "C", "toV", "gerund", "participle"]),
+    clause: z.enum(["main", "sub", "verbal", "fragment"]),
+    start: z.number().int().min(0).max(2000), end: z.number().int().min(0).max(2000), head: z.number().int().min(0).max(2000),
+    usage: z.enum(["명사", "형용사", "부사"]).optional(), form: z.enum(["V-ing", "p.p."]).optional(),
+  })).max(300).optional(),
   /** 화면이 아는 규칙판 — 저장된 준동사 정답의 표시·선택 기록 호환을 위해 유지한다. */
   rules: z.string().max(20).optional(),
   ranges: z.array(z.object({
@@ -95,7 +103,7 @@ Deno.serve(async (req) => {
   const { data: roleRows } = await admin.from("user_roles").select("role").eq("user_id", u.user.id);
   const rn = (roleRows ?? []).map((r) => r.role);
   const isStaff = rn.includes("admin") || rn.includes("teacher");
-  if (mode === "regenerate" && !isStaff) return json({ error: "Forbidden" }, 403);
+  if ((mode === "regenerate" || mode === "save") && !canEditSkeleton(rn)) return json({ error: "Forbidden" }, 403);
 
   // A teacher-approved skip is authoritative, even if a later/stale check erased passed_at.
   // Resolve it before AI generation or grading so neither can block the approval.
@@ -103,7 +111,7 @@ Deno.serve(async (req) => {
     .select("reviewed_at").eq("user_id", u.user.id).eq("sentence_id", sentenceId)
     .eq("status", "approved").order("reviewed_at", { ascending: false }).limit(1).maybeSingle();
   if (skipErr) return json({ error: "read failed" }, 500);
-  const skipOutcome = approvedSkipOutcome(skip?.reviewed_at, mode);
+  const skipOutcome = mode === "save" ? null : approvedSkipOutcome(skip?.reviewed_at, mode);
   if (skipOutcome) {
     return json({ ...skipOutcome, revealAfter: WRONG_ATTEMPTS_BEFORE_REVEAL });
   }
@@ -118,11 +126,21 @@ Deno.serve(async (req) => {
   const curriculumLevel = (textbook?.level as string | undefined) ?? null;
   const verbalRequired = requiresVerbalSkeleton(curriculumLevel);
 
+  if (mode === "save") {
+    if (parsed.data.english !== english) return json({ error: "원문이 변경됐어요. 다시 열어 주세요." }, 409);
+    const edited = validateSkeletonEdit(parsed.data.items, words(english));
+    if (!edited) return json({ error: "정답 범위·중심 단어·성분을 확인해 주세요. 일반 문장은 주절 동사가 필요합니다." }, 400);
+    const items = excludeNeverFromVerbs(edited, words(english));
+    const { error } = await admin.from("sentence_skeletons").upsert({ sentence_id: sentenceId, english, items, model: MANUAL_SKELETON_MODEL, updated_at: new Date().toISOString() }, { onConflict: "sentence_id" });
+    if (error) return json({ error: "정답을 저장하지 못했어요." }, 500);
+    return json({ ok: true, items });
+  }
+
   // 원장 정답이 등록된 문장도 예외 없이 AI 뼈대 검사를 거친다(원장 정답은 ★필수 규칙으로 따로 적용).
   const { data: existing, error: sErr } = await admin.from("sentence_skeletons").select("english,items,model").eq("sentence_id", sentenceId).maybeSingle();
   if (sErr) return json({ error: "read failed" }, 500);
   const storedIsFragment = Array.isArray(existing?.items) && existing.items.every((r) => (r as { clause?: unknown })?.clause === "fragment");
-  let items = existing && existing.english === english && existing.model === STORED_MODEL && mode !== "regenerate"
+  let items = existing && existing.english === english && reusableSkeleton(existing.model, STORED_MODEL) && mode !== "regenerate"
     ? parseSkeletonItems(existing.items, words(english).length, { allowFragment: storedIsFragment }) : null;
   if (!items) {
     try { items = await generate(english); } catch (e) {
@@ -130,11 +148,13 @@ Deno.serve(async (req) => {
       return json({ ok: false, error: "AI 뼈대를 만들지 못했어요" }, 502);
     }
     if (!items) return json({ ok: false, error: "AI 응답을 읽지 못했어요" }, 502);
+    items = excludeNeverFromVerbs(items, words(english));
     const { error } = await admin.from("sentence_skeletons").upsert(
       { sentence_id: sentenceId, english, items, model: STORED_MODEL, updated_at: new Date().toISOString() }, { onConflict: "sentence_id" });
     if (error) return json({ error: "save failed" }, 500);
   }
 
+  items = excludeNeverFromVerbs(items, words(english));
   items = skeletonItemsForRules(items, rules);
   const required = items.filter((item) => isRequiredSkeletonItem(item, curriculumLevel));
   const { data: att, error: aErr } = await admin.from("skeleton_check_attempts").select("wrong_count,passed_at").eq("user_id", u.user.id).eq("sentence_id", sentenceId).maybeSingle();

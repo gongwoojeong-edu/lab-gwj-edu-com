@@ -1,5 +1,6 @@
 import { PunctuationMarkSummary } from "@/components/learning/PunctuationMarkSummary";
 import { AnalysisLabeledText } from "@/components/learning/AnalysisLabeledText";
+import { SkeletonKeyEditor } from "@/components/learning/SkeletonKeyEditor";
 import { PronounReferentReview } from "@/components/learning/PronounReferentReview";
 import type { SentenceToken } from "@/data/sentences";
 import type { TranslationAnalysisAnswers } from "@/lib/translationAnalysis";
@@ -991,8 +992,12 @@ export const TeacherApprovalDialog = ({
 
             {(shownEnglish || editingEnglish) && (
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <div className="text-[11px] text-muted-foreground">원문 · 학생 분석(SVOC)</div>
+                  {skipPin && <>
+                    <Button variant="outline" size="sm" onClick={() => window.open(`/learn/sentence/${encodeURIComponent(sentenceId)}?master=1`, "_blank", "noopener,noreferrer")}>마스터키 수정</Button>
+                    <SkeletonKeyEditor sentenceId={sentenceId} english={shownEnglish ?? ""} />
+                  </>}
                   {!editingEnglish && (
                     <button
                       type="button"

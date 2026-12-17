@@ -1,0 +1,64 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { SkeletonKeyEditor } from "@/components/learning/SkeletonKeyEditor";
+import { canEditSkeleton, excludeNeverFromVerbs, MANUAL_SKELETON_MODEL, reusableSkeleton, validateSkeletonEdit } from "../../supabase/functions/analysis-skeleton/editPolicy";
+import { checkSkeleton, type SkeletonItem } from "../../supabase/functions/_shared/skeletonPolicy";
+
+const mocks = vi.hoisted(() => ({ ensure: vi.fn(), save: vi.fn() }));
+vi.mock("@/lib/analysisSkeleton", async importOriginal => ({ ...await importOriginal<typeof import("@/lib/analysisSkeleton")>(), ensureSkeleton: mocks.ensure, saveSkeleton: mocks.save }));
+vi.mock("@/hooks/use-toast", () => ({ toast: vi.fn() }));
+const english = "Sometimes I lie, but it never works.";
+const words = english.split(" ");
+const items: SkeletonItem[] = [
+  { element: "S", clause: "main", start: 1, end: 1, head: 1 },
+  { element: "V", clause: "main", start: 2, end: 2, head: 2 },
+  { element: "S", clause: "main", start: 4, end: 4, head: 4 },
+  { element: "V", clause: "main", start: 5, end: 6, head: 6 },
+];
+describe("뼈대 정답 수정 정책", () => {
+  it("never은 제외하고 works만 동사로 채점한다", () => {
+    const corrected = excludeNeverFromVerbs(items, words);
+    expect(corrected[3]).toEqual({ element: "V", clause: "main", start: 6, end: 6, head: 6 });
+    expect(checkSkeleton(corrected, corrected.map((i, n) => ({ ...i, ownerId: String(n) })), words, "L04").passed).toBe(true);
+    expect(checkSkeleton(corrected, [{ ownerId: "never", element: "V", start: 5, end: 5 }], words, "L04").unmet).toContainEqual(corrected[3]);
+  });
+  it("선생님·관리자만 수정하며 학생은 수정하지 못한다", () => {
+    expect(canEditSkeleton(["student"])).toBe(false);
+    expect(canEditSkeleton(["teacher"])).toBe(true);
+    expect(canEditSkeleton(["admin"])).toBe(true);
+  });
+  it("수정한 정답은 일반 조회에서 다시 생성하지 않는다", () => {
+    expect(reusableSkeleton(MANUAL_SKELETON_MODEL, "ai#verbals1")).toBe(true);
+    expect(reusableSkeleton("old-ai", "ai#verbals1")).toBe(false);
+  });
+  it("범위 밖·중심 단어 오류와 주절 동사가 없는 저장을 거부한다", () => {
+    expect(validateSkeletonEdit(items, words)).toEqual(items);
+    expect(validateSkeletonEdit([{ ...items[3], start: 6, head: 5 }], words)).toBeNull();
+    expect(validateSkeletonEdit([{ ...items[3], end: 7 }], words)).toBeNull();
+    expect(validateSkeletonEdit([items[0]], words)).toBeNull();
+  });
+});
+describe("승인창 뼈대 정답 편집", () => {
+  beforeEach(() => { vi.clearAllMocks(); mocks.ensure.mockResolvedValue({ items }); mocks.save.mockResolvedValue(items); });
+  const open = () => {
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}><SkeletonKeyEditor sentenceId="1-1-alt38-18" english={english} /></QueryClientProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "뼈대 정답 수정" }));
+  };
+  it("동사 시작 단어를 works로 수정하고 정답만 저장한다", async () => {
+    open();
+    fireEvent.change(await screen.findByLabelText("4번 시작 단어"), { target: { value: "6" } });
+    fireEvent.click(screen.getByRole("button", { name: "정답 저장" }));
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith("1-1-alt38-18", english, [...items.slice(0, 3), { ...items[3], start: 6 }]));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+  it("저장 실패 시 수정 내용을 유지하고 재시도할 수 있다", async () => {
+    mocks.save.mockRejectedValueOnce(new Error("연결 오류")); open();
+    fireEvent.change(await screen.findByLabelText("4번 시작 단어"), { target: { value: "6" } });
+    fireEvent.click(screen.getByRole("button", { name: "정답 저장" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("입력은 유지됩니다");
+    expect(screen.getByLabelText("4번 시작 단어")).toHaveValue("6");
+    fireEvent.click(screen.getByRole("button", { name: "정답 저장" }));
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(2));
+  });
+});

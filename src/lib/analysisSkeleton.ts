@@ -58,6 +58,9 @@ const normalize = (d: Partial<SkeletonGateState>): SkeletonGateState => ({
 export const ensureSkeleton = async (sentenceId: string, regenerate = false): Promise<SkeletonGateState> =>
   normalize(await invoke<Partial<SkeletonGateState>>({ mode: regenerate ? "regenerate" : "ensure", sentenceId }));
 
+export const saveSkeleton = async (sentenceId: string, english: string, items: SkeletonItem[]): Promise<SkeletonItem[]> =>
+  (await invoke<{ items: SkeletonItem[] }>({ mode: "save", sentenceId, english, items })).items;
+
 export const sentenceWords = (english: string): string[] => english.trim().split(/\s+/).filter(Boolean);
 
 /** 저장된 내 분석을 AI 뼈대와 비교한다. 정답 내용은 3번 틀리기 전에는 내려오지 않는다. */

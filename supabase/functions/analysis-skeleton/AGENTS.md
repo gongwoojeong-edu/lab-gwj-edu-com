@@ -4,3 +4,4 @@
 - Use the passage textbook's curriculum level, never the student's actual grade: verbals are required for L01–L06 and optional for L07–L10; main-clause S/V/O/C and subordinate-clause V/O/C remain required. Accept both noun and adjective usage for "no choice but to V". Bump SKELETON_RULES_VERSION only when generated AI items change, not when pass requirements change.
 - Check the skeleton on first learning and active redo when no pass exists, but do not send past-translation viewing back to analysis.
 - Enforce items added by a rules version only when the request sends that `rules` value; stale published clients cannot send the new evidence and would otherwise be locked out.
+- Allow staff-only validated skeleton edits from the approval dialog; preserve teacher-versioned items on ordinary reads and never change student submissions when editing the key.
