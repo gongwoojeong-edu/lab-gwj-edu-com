@@ -1,6 +1,6 @@
 import { getCurrentUserId } from "@/lib/authState";
 import { buildWordUnitsFromTokens } from "@/lib/analysisCompare";
-import { grammarSelectedElement, type FlatGrammarProgress } from "@/lib/grammarTable";
+import { grammarSelectedElement, inferGrammarId, type FlatGrammarProgress } from "@/lib/grammarTable";
 import { supabase } from "@/integrations/supabase/client";
 import type { SentenceToken } from "@/data/sentences";
 
@@ -134,16 +134,21 @@ export const buildTranslationAnalysisLabels = (
   answers: TranslationAnalysisAnswers,
   tokens: SentenceToken[],
   displayWords: string[],
+  showGrammarNumbers = false,
 ): Record<number, string[]> => {
   const labels: Record<number, string[]> = {};
   const unitToDisplayWord = buildUnitToDisplayWordMap(tokens, displayWords);
   Object.entries(answers).forEach(([ownerId, progress]) => {
     const element = translationAnalysisElement(progress);
-    if (!element) return;
+    const skeletonElements = ["S", "V", "O", "C", "I.O", "D.O", "S.C", "O.C"];
+    const label = showGrammarNumbers && !skeletonElements.includes(element ?? "")
+      ? inferGrammarId(flattenAnalysisProgress(progress))
+      : element;
+    if (!label) return;
     const unitIndex = ownerAnchorUnit(ownerId, tokens);
     const displayIndex = unitToDisplayWord[unitIndex] ?? -1;
     if (displayIndex < 0 || displayIndex >= displayWords.length) return;
-    labels[displayIndex] = [...new Set([...(labels[displayIndex] ?? []), element])];
+    labels[displayIndex] = [...new Set([...(labels[displayIndex] ?? []), label])];
   });
   return labels;
 };

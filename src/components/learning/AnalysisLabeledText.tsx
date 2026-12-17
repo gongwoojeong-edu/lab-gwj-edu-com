@@ -11,7 +11,7 @@ interface Props {
   className?: string;
 }
 
-/** 원문 단어 위에 학생이 저장한 S·V·O·C 분석을 작게 표시한다. */
+/** 승인 화면 원문 위에 뼈대 성분과 나머지 분석의 어법테이블 번호를 표시한다. */
 export const AnalysisLabeledText = ({ english, tokens, answers, className }: Props) => {
   const safeEnglish = useMemo(() => stripKoreanFromEnglishSource(english), [english]);
   const words = useMemo(() => safeEnglish.trim().split(/\s+/).filter(Boolean), [safeEnglish]);
@@ -20,7 +20,7 @@ export const AnalysisLabeledText = ({ english, tokens, answers, className }: Pro
     [tokens, safeEnglish],
   );
   const labels = useMemo(
-    () => buildTranslationAnalysisLabels(answers ?? {}, resolvedTokens, words),
+    () => buildTranslationAnalysisLabels(answers ?? {}, resolvedTokens, words, true),
     [answers, resolvedTokens, words],
   );
 

@@ -1108,7 +1108,7 @@ const PendingApprovals = () => {
               <div className="grid md:grid-cols-3 gap-3 text-sm">
                 <div className="border rounded-md p-3 bg-muted/30">
                   <div className="text-[11px] text-muted-foreground mb-1">
-                    원문 · 학생 분석(SVOC)
+                    원문 · 학생 분석(SVOC·어법번호)
                     {analysisLoading && <span className="ml-1">· 불러오는 중…</span>}
                   </div>
                   {row.english ? (

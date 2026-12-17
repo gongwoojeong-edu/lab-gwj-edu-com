@@ -22,6 +22,34 @@ const plainTokens = [
 ] as SentenceToken[];
 
 describe("한글해석 분석 라벨", () => {
+  it("승인 화면은 뼈대 외 분석을 첫 단어 위의 어법테이블 번호로 표시한다", () => {
+    const labels = buildTranslationAnalysisLabels(
+      {
+        "span::demo::0-2": { pos: "부사", grammarId: "13-1", form: "접SV", role: "시간" },
+        "w1::1": { pos: "명사", form: "명사", element: "S", role: "주어" },
+        "w2::2": { pos: "동사" },
+        "w3::4": { pos: "형용사", grammarId: "2", form: "형용사", element: "M", role: "a명사수식" },
+        "w6::7": { pos: "형용사", form: "형용사", element: "C", role: "형용사" },
+      },
+      punctuatedTokens,
+      "When he lies, his nose gets longer.".split(" "),
+      true,
+    );
+    expect(labels).toEqual({ 0: ["13-1"], 1: ["S"], 2: ["V"], 3: ["2"], 6: ["C"] });
+  });
+
+  it("승인 화면은 예전 부사·수식어 답안의 번호도 읽고 알 수 없는 번호는 만들지 않는다", () => {
+    const labels = buildTranslationAnalysisLabels(
+      {
+        "w0::0": { pos: "adv", adv: { form: "부사", role: "부사" } },
+        "w1::1": { pos: "adj", adj: { form: "전N", element: "M", role: "형용사 전치사구" } },
+        "w2::2": { pos: "부사", grammarId: "7", form: "to V", role: "목적" },
+        "w3::3": { pos: "기타" },
+      }, plainTokens, ["She", "gives", "him", "books"], true,
+    );
+    expect(labels).toEqual({ 0: ["4"], 1: ["14"], 2: ["7"] });
+  });
+
   it("문장부호가 분리 저장돼도 S·V·C가 올바른 화면 단어에 붙는다", () => {
     const labels = buildTranslationAnalysisLabels(
       {
