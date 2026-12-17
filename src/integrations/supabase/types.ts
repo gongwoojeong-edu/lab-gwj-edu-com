@@ -2243,6 +2243,55 @@ export type Database = {
         }
         Relationships: []
       }
+      word_learning_skip_requests: {
+        Row: {
+          activity_id: string | null
+          id: string
+          requested_at: string
+          review_note: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          scope: string
+          sentence_id: string
+          stage: string
+          status: string
+          user_id: string
+          word: string
+          word_set: string[] | null
+        }
+        ComputedFields: never
+        Insert: {
+          activity_id?: string | null
+          id?: string
+          requested_at?: string
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          scope: string
+          sentence_id: string
+          stage: string
+          status?: string
+          user_id: string
+          word: string
+          word_set?: string[] | null
+        }
+        Update: {
+          activity_id?: string | null
+          id?: string
+          requested_at?: string
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          scope?: string
+          sentence_id?: string
+          stage?: string
+          status?: string
+          user_id?: string
+          word?: string
+          word_set?: string[] | null
+        }
+        Relationships: []
+      }
       word_pre_results: {
         Row: {
           assist_log: NonNullable<Json>

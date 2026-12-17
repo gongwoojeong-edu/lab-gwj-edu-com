@@ -19,6 +19,9 @@ import { MeaningPanel } from "./panels/MeaningPanel";
 
 interface Props {
   sentenceId: string;
+  /** 재시험 복습에서는 결과 저장용 id와 분리한 원문 id·복습 회차로 스킵을 요청한다. */
+  skipRequestSentenceId?: string;
+  skipRequestActivityId?: string;
   entries: WordTestEntry[];
   onCompleted: () => void;
 }
@@ -36,7 +39,9 @@ type FlagType = "stuck" | "teacher_skip";
 
 const emptyScores = (): StageScores => ({ syllable: 0, speak: 0, spell: 0, meaning: 0 });
 
-export const WordPreStep = ({ sentenceId, entries, onCompleted }: Props) => {
+export const WordPreStep = ({ sentenceId, skipRequestSentenceId, skipRequestActivityId, entries, onCompleted }: Props) => {
+  const requestSentenceId = skipRequestSentenceId ?? sentenceId;
+  const requestActivityId = skipRequestActivityId ?? "normal";
   const [stageIdx, setStageIdx] = useState(0);
   const [wordIdx, setWordIdx] = useState(0);
   const [passedPerStage, setPassedPerStage] = useState<Record<StageKey, number>>({
@@ -167,7 +172,7 @@ export const WordPreStep = ({ sentenceId, entries, onCompleted }: Props) => {
       setAssistEntries(nextAssist);
       if (meta.teacherSkipped) {
         toast({
-          title: "🔓 선생님 패스키 통과",
+          title: "🔓 선생님 승인 통과",
           description: `${current.word} · ${STAGE_LABEL_FULL[stage]} — 기록되었습니다`,
         });
       }
@@ -262,7 +267,7 @@ export const WordPreStep = ({ sentenceId, entries, onCompleted }: Props) => {
                 <span className="text-xs text-muted-foreground">{e.expected}</span>
                 {teacherStages.length > 0 && (
                   <span className="text-[10px] text-amber-600 dark:text-amber-400">
-                    패스키 통과: {teacherStages.join(", ")}
+                    승인 통과: {teacherStages.join(", ")}
                   </span>
                 )}
                 {stuckStages.length > 0 && (
@@ -315,7 +320,10 @@ export const WordPreStep = ({ sentenceId, entries, onCompleted }: Props) => {
         {stage === "speak" && (
           <SpeakPanel
             key={panelKey}
+            sentenceId={requestSentenceId}
+            activityId={requestActivityId}
             word={current.word}
+            remainingWords={entries.slice(wordIdx).map((entry) => entry.word)}
             onFinish={handleStageFinish}
             onTeacherAllPass={() => {
               // 현재 단어부터 발화 라운드 끝까지 일괄 90점 통과
@@ -348,7 +356,7 @@ export const WordPreStep = ({ sentenceId, entries, onCompleted }: Props) => {
               setPassedPerStage(nextPassed);
               toast({
                 title: "🔓 발화 라운드 일괄 통과",
-                description: `남은 ${remaining.length}개 단어 패스키 통과`,
+                description: `남은 ${remaining.length}개 단어 승인 통과`,
               });
               // 다음 라운드로
               if (stageIdx + 1 < STAGE_ORDER.length) {
@@ -376,6 +384,8 @@ export const WordPreStep = ({ sentenceId, entries, onCompleted }: Props) => {
         {stage === "meaning" && (
           <MeaningPanel
             key={panelKey}
+            sentenceId={requestSentenceId}
+            activityId={requestActivityId}
             word={current.word}
             expected={current.expected}
             onFinish={handleStageFinish}

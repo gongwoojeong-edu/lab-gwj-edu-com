@@ -4,9 +4,11 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { getSpeechRecognition, koreanMeaningMatch, speechSupported } from "@/lib/speech";
 import { toast } from "@/hooks/use-toast";
-import { TeacherSkipButton } from "@/components/learning/TeacherSkipButton";
+import { WordLearningSkipRequestButton } from "@/components/learning/WordLearningSkipRequestButton";
 
 interface Props {
+  sentenceId: string;
+  activityId: string;
   word: string;
   expected: string; // Korean meaning(s), comma/slash separated
   onFinish: (
@@ -22,7 +24,7 @@ type RecInstance = NonNullable<ReturnType<typeof getSpeechRecognition>> extends 
 const STUCK_LIMIT = 10;
 
 /** 4단계 — 한국어 STT 의미인출. 1회 100, 2회 90, 3+ 80, 10회 안전망 70(stuck), 선생님 스킵 90(teacherSkipped) */
-export const MeaningPanel = ({ word, expected, onFinish }: Props) => {
+export const MeaningPanel = ({ sentenceId, activityId, word, expected, onFinish }: Props) => {
   const supported = speechSupported();
   const [listening, setListening] = useState(false);
   const [heard, setHeard] = useState("");
@@ -223,7 +225,14 @@ export const MeaningPanel = ({ word, expected, onFinish }: Props) => {
           </Button>
         )}
 
-        <TeacherSkipButton onApproved={teacherApprove} />
+        <WordLearningSkipRequestButton
+          sentenceId={sentenceId}
+          activityId={activityId}
+          word={word}
+          wordSet={[word]}
+          stage="meaning"
+          onApproved={teacherApprove}
+        />
       </div>
 
       <p
@@ -232,7 +241,7 @@ export const MeaningPanel = ({ word, expected, onFinish }: Props) => {
           attempts >= 2 ? "text-destructive" : "text-muted-foreground",
         )}
       >
-        90점 이상 또는 10회 안전망/선생님 패스키로 통과합니다.
+        90점 이상 또는 10회 안전망/선생님 승인 요청으로 통과합니다.
       </p>
     </div>
   );

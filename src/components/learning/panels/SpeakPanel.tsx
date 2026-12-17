@@ -5,15 +5,18 @@ import { cn } from "@/lib/utils";
 import { englishMatch, getSpeechRecognition, speechSupported } from "@/lib/speech";
 import { speakWord, splitIntoSyllables } from "@/lib/syllables";
 import { toast } from "@/hooks/use-toast";
-import { TeacherSkipButton } from "@/components/learning/TeacherSkipButton";
+import { WordLearningSkipRequestButton } from "@/components/learning/WordLearningSkipRequestButton";
 
 interface Props {
+  sentenceId: string;
+  activityId: string;
   word: string;
+  remainingWords: string[];
   onFinish: (
     score: number,
     meta?: { stuck?: boolean; teacherSkipped?: boolean; lastHeard?: string },
   ) => void;
-  /** (선택) 발화 단계 전체 일괄 통과 — 선생님 패스키 확인 후 호출됨 */
+  /** (선택) 발화 단계 전체 일괄 통과 — 선생님 승인 확인 후 호출됨 */
   onTeacherAllPass?: () => void;
 }
 
@@ -24,7 +27,7 @@ type RecInstance = NonNullable<ReturnType<typeof getSpeechRecognition>> extends 
 const STUCK_LIMIT = 10;
 
 /** 2단계 — 영어 STT 발화. 1회 100, 2회 90, 3+ 80, 10회 안전망 70(stuck), 선생님 스킵 90(teacherSkipped) */
-export const SpeakPanel = ({ word, onFinish, onTeacherAllPass }: Props) => {
+export const SpeakPanel = ({ sentenceId, activityId, word, remainingWords, onFinish, onTeacherAllPass }: Props) => {
   const supported = speechSupported();
   const [listening, setListening] = useState(false);
   const [heard, setHeard] = useState<string>("");
@@ -236,16 +239,28 @@ export const SpeakPanel = ({ word, onFinish, onTeacherAllPass }: Props) => {
           </Button>
         )}
 
-        <TeacherSkipButton onApproved={teacherApprove} />
+        <WordLearningSkipRequestButton
+          sentenceId={sentenceId}
+          activityId={activityId}
+          word={word}
+          wordSet={[word]}
+          stage="speak"
+          onApproved={teacherApprove}
+        />
 
         {onTeacherAllPass && (
-          <TeacherSkipButton
+          <WordLearningSkipRequestButton
+            sentenceId={sentenceId}
+            activityId={activityId}
+            word={word}
+            wordSet={remainingWords}
+            stage="speak"
+            scope="remaining"
             onApproved={() => {
               if (finishedRef.current) return;
               finishedRef.current = true;
               onTeacherAllPass();
             }}
-            label="🔓 발화 전체 올패스"
           />
         )}
       </div>
@@ -256,7 +271,7 @@ export const SpeakPanel = ({ word, onFinish, onTeacherAllPass }: Props) => {
           attempts >= 2 ? "text-destructive" : "text-muted-foreground",
         )}
       >
-        90점 이상 또는 10회 안전망/선생님 패스키로 통과합니다.
+        90점 이상 또는 10회 안전망/선생님 승인 요청으로 통과합니다.
       </p>
     </div>
   );

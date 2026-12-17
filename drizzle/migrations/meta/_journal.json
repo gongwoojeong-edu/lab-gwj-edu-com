@@ -295,6 +295,20 @@
       "when": 1797422630288,
       "tag": "0041_optimize_punctuation_review_policy",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797501893793,
+      "tag": "0042_create_word_learning_skip_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797502275693,
+      "tag": "0043_scope_word_learning_skip_to_activity",
+      "breakpoints": true
     }
   ]
 }

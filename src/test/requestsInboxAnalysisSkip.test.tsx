@@ -2,11 +2,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import type { AnalysisSkipRequest } from "@/lib/analysisSkipRequests";
+import type { WordLearningSkipRequest } from "@/lib/wordLearningSkipRequests";
 
 const mocks = vi.hoisted(() => ({
   pending: [] as AnalysisSkipRequest[],
   handled: [] as AnalysisSkipRequest[],
   review: vi.fn(),
+  wordPending: [] as WordLearningSkipRequest[],
+  wordHandled: [] as WordLearningSkipRequest[],
+  wordReview: vi.fn(),
   toast: vi.fn(),
 }));
 
@@ -43,6 +47,14 @@ vi.mock("@/lib/analysisSkipRequests", async () => {
     subscribeToAnalysisSkipRequests: () => () => {},
   };
 });
+vi.mock("@/lib/wordLearningSkipRequests", () => ({
+  fetchPendingWordLearningSkipRequests: async () => mocks.wordPending,
+  fetchHandledWordLearningSkipRequests: async () => mocks.wordHandled,
+  reviewWordLearningSkipRequest: mocks.wordReview,
+  subscribeToWordLearningSkipRequests: () => () => {},
+  wordLearningSkipTargetLabel: (request: WordLearningSkipRequest) =>
+    request.scope === "remaining" ? `${request.word}부터 남은 발화 전체 (${request.word_set.length}개)` : `${request.word} · ${request.stage === "speak" ? "발화" : "의미인출"}`,
+}));
 vi.mock("@/lib/masterAvailability", () => ({ fetchMasterAvailability: async () => ({}) }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
@@ -59,6 +71,22 @@ vi.mock("@/integrations/supabase/client", () => ({
 
 import RequestsInbox from "@/pages/teacher/RequestsInbox";
 
+const wordRequest: WordLearningSkipRequest = {
+  id: "word-skip-1",
+  user_id: "student-1",
+  sentence_id: "sentence-1",
+  activity_id: "remediation_2",
+  word: "provide",
+  word_set: ["provide"],
+  stage: "speak",
+  scope: "single",
+  status: "pending",
+  requested_at: "2026-12-17T09:00:00.000Z",
+  reviewed_at: null,
+  reviewed_by: null,
+  review_note: null,
+};
+
 const request: AnalysisSkipRequest = {
   id: "skip-1",
   user_id: "student-1",
@@ -74,7 +102,19 @@ describe("요청확인함 분석 스킵", () => {
   beforeEach(() => {
     mocks.pending = [request];
     mocks.handled = [];
+    mocks.wordPending = [];
+    mocks.wordHandled = [];
     mocks.review.mockReset();
+    mocks.wordReview.mockReset();
+    mocks.wordReview.mockImplementation(async () => {
+      mocks.wordPending = [];
+      mocks.wordHandled = [{
+        ...wordRequest,
+        status: "approved",
+        reviewed_at: "2026-12-17T09:05:00.000Z",
+        reviewed_by: "teacher-1",
+      }];
+    });
     mocks.review.mockImplementation(async () => {
       mocks.pending = [];
       mocks.handled = [{
@@ -97,6 +137,23 @@ describe("요청확인함 분석 스킵", () => {
     fireEvent.click(screen.getByRole("button", { name: "스킵 승인" }));
 
     expect(mocks.review).toHaveBeenCalledWith("skip-1", "approved");
+    expect(await screen.findByText("승인됨")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "처리완료함 1" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "대기 0" })).toBeInTheDocument();
+  });
+
+  it("단어학습 요청의 단어와 활동을 보고 승인하면 처리완료함에 남긴다", async () => {
+    mocks.pending = [];
+    mocks.wordPending = [wordRequest];
+    render(<MemoryRouter><RequestsInbox /></MemoryRouter>);
+
+    expect(await screen.findByText("provide · 발화")).toBeInTheDocument();
+    expect(screen.getByText("단어학습 스킵")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "대기 1" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "스킵 승인" }));
+
+    expect(mocks.wordReview).toHaveBeenCalledWith("word-skip-1", "approved");
     expect(await screen.findByText("승인됨")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "처리완료함 1" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "대기 0" })).toBeInTheDocument();

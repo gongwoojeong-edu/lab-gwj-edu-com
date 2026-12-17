@@ -16,6 +16,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useStaff } from "@/lib/staff-context";
 import { usePendingReviewCount } from "@/hooks/usePendingReviewCount";
 import { usePendingAnalysisSkipCount } from "@/hooks/usePendingAnalysisSkipCount";
+import { usePendingWordLearningSkipCount } from "@/hooks/usePendingWordLearningSkipCount";
 import DailyTestSummary from "@/components/teacher/DailyTestSummary";
 import ClassKpiCards from "@/components/stats/ClassKpiCards";
 import TodayAttendeesPanel from "@/components/teacher/TodayAttendeesPanel";
@@ -25,7 +26,7 @@ const TILES = [
   {
     to: "/teacher/inbox",
     title: "요청확인",
-    desc: "인쇄·자료·분석 요청",
+    desc: "인쇄·자료·스킵 요청",
     icon: ClipboardCheck,
     badgeKey: "pending" as const,
   },
@@ -49,6 +50,7 @@ const TeacherHome = () => {
   const [loading, setLoading] = useState(true);
   const pendingCount = usePendingReviewCount();
   const analysisSkipCount = usePendingAnalysisSkipCount();
+  const wordLearningSkipCount = usePendingWordLearningSkipCount();
   const [showDeferredWidgets, setShowDeferredWidgets] = useState(false);
 
   const canToggleScope = roles.includes("admin") || isDirector;
@@ -91,7 +93,7 @@ const TeacherHome = () => {
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           {TILES.map((t) => {
             const Icon = t.icon;
-            const requestCount = pendingCount + analysisSkipCount;
+            const requestCount = pendingCount + analysisSkipCount + wordLearningSkipCount;
             const showBadge = t.badgeKey === "pending" && requestCount > 0;
             return (
               <Link key={t.to} to={t.to}>

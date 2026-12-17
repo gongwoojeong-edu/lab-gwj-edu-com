@@ -472,6 +472,8 @@ export const WordTestStep = ({ sentenceId, entries, onPassed, onTestCompleted, o
         </Card>
         <WordPreStep
           sentenceId={`${sentenceId}__remediation_${attemptNo}`}
+          skipRequestSentenceId={sentenceId}
+          skipRequestActivityId={`remediation_${attemptNo}`}
           entries={wrongEntries}
           onCompleted={onRemediationDone}
         />

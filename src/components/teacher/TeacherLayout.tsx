@@ -50,6 +50,7 @@ import { usePendingReviewCount } from "@/hooks/usePendingReviewCount";
 import { usePendingPrintCount } from "@/hooks/usePendingPrintCount";
 import { usePendingApprovalsCount } from "@/hooks/usePendingApprovalsCount";
 import { usePendingAnalysisSkipCount } from "@/hooks/usePendingAnalysisSkipCount";
+import { usePendingWordLearningSkipCount } from "@/hooks/usePendingWordLearningSkipCount";
 import { TeacherViewSwitcher } from "@/components/teacher/TeacherViewSwitcher";
 import { useStaff } from "@/lib/staff-context";
 import { GWJ_SYNTAX_LOGO_ALT, GWJ_SYNTAX_PRODUCT_NAME } from "@/lib/gwj-brand";
@@ -68,6 +69,7 @@ const TeacherSidebarInner = () => {
   const printCount = usePendingPrintCount();
   const approvalCount = usePendingApprovalsCount();
   const analysisSkipCount = usePendingAnalysisSkipCount();
+  const wordLearningSkipCount = usePendingWordLearningSkipCount();
 
   const isActive = (to: string, exact = false) =>
     exact ? pathname === to : pathname === to || pathname.startsWith(to + "/");
@@ -249,12 +251,12 @@ const TeacherSidebarInner = () => {
                   <NavLink to="/teacher/inbox" className={({ isActive }) => linkCls(isActive)}>
                     <Inbox className="size-4" />
                     {!collapsed && <span>요청확인</span>}
-                    {(printCount + pendingCount + analysisSkipCount) > 0 && (
+                    {(printCount + pendingCount + analysisSkipCount + wordLearningSkipCount) > 0 && (
                       <span className={cn(
                         "ml-auto min-w-[20px] h-5 px-1.5 rounded-full bg-destructive text-destructive-foreground text-[10px] font-bold flex items-center justify-center",
                         collapsed && "absolute top-0 right-0 -translate-y-1/4 translate-x-1/4 ml-0",
                       )}>
-                        {printCount + pendingCount + analysisSkipCount}
+                        {printCount + pendingCount + analysisSkipCount + wordLearningSkipCount}
                       </span>
                     )}
                   </NavLink>
