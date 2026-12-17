@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type ClipboardEvent } from "react";
 import type { SentenceToken } from "@/data/sentences";
 import { buildTokensFromEnglish, stripKoreanFromEnglishSource, tokensMatchEnglish } from "@/lib/sentenceSource";
 import { buildTranslationAnalysisLabels, type TranslationAnalysisAnswers } from "@/lib/translationAnalysis";
@@ -24,8 +24,21 @@ export const AnalysisLabeledText = ({ english, tokens, answers, className }: Pro
     [answers, resolvedTokens, words],
   );
 
+  const copyOriginal = (event: ClipboardEvent<HTMLDivElement>) => {
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed || selection.rangeCount !== 1) return;
+    const range = selection.getRangeAt(0);
+    if (!event.currentTarget.contains(range.startContainer) || !event.currentTarget.contains(range.endContainer)) return;
+    const fragment = range.cloneContents();
+    fragment.querySelectorAll("[data-analysis-labels]").forEach((node) => node.remove());
+    const text = fragment.textContent?.replace(/\s+/g, " ").trim();
+    if (!text) return;
+    event.clipboardData.setData("text/plain", text);
+    event.preventDefault();
+  };
+
   return (
-    <div role="group" className={cn("flex flex-wrap gap-x-1.5 gap-y-1 font-medium leading-relaxed", className)} aria-label="원문 및 학생 분석">
+    <div role="group" onCopy={copyOriginal} className={cn("flex flex-wrap gap-x-1.5 gap-y-1 font-medium leading-relaxed", className)} aria-label="원문 및 학생 분석">
       {words.map((word, index) => {
         const wordLabels = labels[index] ?? [];
         return (
@@ -34,10 +47,10 @@ export const AnalysisLabeledText = ({ english, tokens, answers, className }: Pro
             className="inline-flex flex-col items-center"
             title={wordLabels.length ? `학생 분석: ${wordLabels.join(", ")}` : undefined}
           >
-            <span aria-hidden="true" className="flex h-3 items-center gap-0.5 text-[9px] font-bold leading-3 text-primary/70">
+            <span aria-hidden="true" data-analysis-labels className="select-none flex h-3 items-center gap-0.5 text-[9px] font-bold leading-3 text-primary/70">
               {wordLabels.map((label) => <span key={label} data-testid="student-analysis-label">{label}</span>)}
             </span>
-            <span>{word}</span>
+            <span>{word}{index < words.length - 1 ? " " : ""}</span>
           </span>
         );
       })}
