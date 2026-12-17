@@ -7,6 +7,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
   DialogTrigger,
 } from "@/components/ui/dialog";
 import {
@@ -95,6 +96,7 @@ import { getCurrentUserId, waitForAuthReady } from "@/lib/authState";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { checkMySkeleton, ensureSkeleton, sentenceWords, shouldCheckSkeletonOnEntry } from "@/lib/analysisSkeleton";
 import { SkeletonGatePanel } from "@/components/learning/SkeletonGatePanel";
+import { allowsRelearningTranslation, type RelearningStep } from "@/lib/learningStepPolicy";
 
 type Step = "pre" | "wordtest" | "analysis" | "translation";
 
@@ -187,6 +189,10 @@ const SentenceLearn = () => {
   const [wordtestDone, setWordtestDone] = useState(false);
   const [wordTestResult, setWordTestResult] = useState<{ passed: boolean; score: number } | null>(null);
   const [step, setStep] = useState<Step>("pre");
+  const [relearning, setRelearning] = useState(false);
+  const [relearningChoiceOpen, setRelearningChoiceOpen] = useState(false);
+  const [relearningStep, setRelearningStep] = useState<RelearningStep | null>(null);
+  const relearningTranslationAllowed = allowsRelearningTranslation(relearning, relearningStep);
   const [profile, setProfile] = useState<StudentProfile | null>(null);
   const [previousStatus, setPreviousStatus] = useState<"pending" | "pass" | "fail" | "hold">("pending");
   const [showFailIntro, setShowFailIntro] = useState(false);
@@ -586,6 +592,9 @@ const SentenceLearn = () => {
         !!latestApproval?.created_at &&
         new Date(latestApproval.created_at).getTime() > new Date(redoAt).getTime();
       const redoPending = !!redoAt && !resubmittedAfterRedo;
+      setRelearning(!masterMode && (restartParam || redoPending));
+      setRelearningStep(null);
+      setRelearningChoiceOpen(!masterMode && (restartParam || redoPending));
 
       // 현재 문장에 답하지 않은(또는 오답 판정된) 첨삭 질문이 있으면
       // 이 문장에 머물러 답하게 한다. 미답변 질문이 2개 이상 다른 문장에 걸려 있을 때
@@ -858,19 +867,19 @@ const SentenceLearn = () => {
       wordtest: { done: wordtestDone, locked: skipFlags.pre && !preDone, skipped: !skipFlags.wordtest },
       analysis: {
         done: analysisDone,
-        locked: (skipFlags.pre && !preDone) || (skipFlags.wordtest && !wordtestDone) || (translationDone && !masterMode),
+        locked: !relearning && ((skipFlags.pre && !preDone) || (skipFlags.wordtest && !wordtestDone) || (translationDone && !masterMode)),
         skipped: !skipFlags.analysis,
       },
       translation: {
         done: translationDone,
-        locked:
+        locked: !relearningTranslationAllowed && (
           (skipFlags.pre && !preDone) ||
           (skipFlags.wordtest && !wordtestDone) ||
-          (skipFlags.analysis && !analysisDone),
+          (skipFlags.analysis && !analysisDone)),
         skipped: !skipFlags.translation,
       },
     }),
-    [preDone, wordtestDone, analysisDone, translationDone, skipFlags, masterMode],
+    [preDone, wordtestDone, analysisDone, translationDone, skipFlags, masterMode, relearning, relearningTranslationAllowed],
   );
 
   /** 다음으로 진입 가능한 OFF가 아닌 단계로 자동 점프 */
@@ -1122,15 +1131,18 @@ const SentenceLearn = () => {
 
   const startRetryNow = () => {
     setShowFailIntro(false);
-    // 새 흐름: 미통 재도전 시 단어테스트부터 다시 (단어학습은 이미 했음)
-    if (skipFlags.wordtest) {
-      setWordtestDone(false);
-      setStep("wordtest");
-    } else if (skipFlags.analysis) {
-      setStep("analysis");
-    } else {
-      setStep("translation");
-    }
+    setRelearning(true);
+    setRelearningChoiceOpen(true);
+  };
+
+  const beginRelearning = (selected: RelearningStep) => {
+    setRelearning(true);
+    setRelearningStep(selected);
+    setRelearningChoiceOpen(false);
+    setTranslationDone(false);
+    setPendingApproval(null);
+    if (selected === "analysis") setAnalysisDone(false);
+    setStep(selected);
   };
 
   /** 분석 → translation 전환 (다이얼로그 confirm 시) */
@@ -1547,17 +1559,9 @@ const SentenceLearn = () => {
               <Button
                 size="sm"
                 variant="default"
-                onClick={() => {
-                  setTranslationDone(false);
-                  if (skeletonReviewRequired) {
-                    setAnalysisDone(false);
-                    setStep("analysis");
-                  } else {
-                    setStep("translation");
-                  }
-                }}
+                onClick={() => { setRelearning(true); setRelearningChoiceOpen(true); }}
               >
-                {skeletonReviewRequired ? "추가학습 시작 — 뼈대 분석부터" : "추가학습 시작 — 한글 해석 다시 제출"}
+                추가학습 시작 — 단계 선택
               </Button>
             </div>
           </Card>
@@ -1709,6 +1713,18 @@ const SentenceLearn = () => {
         )}
 
         {/* Step tabs */}
+        <Dialog open={relearningChoiceOpen} onOpenChange={setRelearningChoiceOpen}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>재학습을 어디서 시작할까요?</DialogTitle>
+              <DialogDescription>구문 분석을 다시 하거나 한글 해석부터 시작할 수 있어요. 기존 답안과 선생님 첨삭 기록은 유지돼요.</DialogDescription>
+            </DialogHeader>
+            <div className="flex flex-col gap-2">
+              <Button variant="outline" onClick={() => beginRelearning("analysis")}>구문 분석부터 시작</Button>
+              <Button onClick={() => beginRelearning("translation")}>한글 해석부터 시작</Button>
+            </div>
+          </DialogContent>
+        </Dialog>
         <div className="flex gap-2">
           {(Object.keys(STEP_LABELS) as Step[]).map((k) => {
             const s = stepStates[k];
@@ -2027,6 +2043,7 @@ const SentenceLearn = () => {
               tokens={sentence.tokens}
               masterMode={masterMode}
               redoMode={
+                relearning ||
                 masterMode ||
                 !!redoRequestedAt ||
                 (!!lastEvaluation && lastEvaluation.sentenceId === sentence.id)
