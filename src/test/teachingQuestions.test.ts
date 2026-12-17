@@ -2,10 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ from: vi.fn(), channel: vi.fn(), removeChannel: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: mocks }));
 vi.mock("@/lib/authState", () => ({ getCurrentUserId: async () => "student-1" }));
-import { fetchOpenQuestionsForStudent, subscribeTeachingQuestions } from "@/lib/teachingQuestions";
+import { fetchOpenQuestionsForStudent, invalidateOpenQuestionsCache, subscribeTeachingQuestions } from "@/lib/teachingQuestions";
 
 describe("첨삭질문 전달", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    invalidateOpenQuestionsCache();
+  });
   it("미답변·오답을 학생별로 먼저 조회해 지난 정답이 새 질문을 밀어내지 않는다", async () => {
     const query = { select: vi.fn(), eq: vi.fn(), or: vi.fn(), order: vi.fn(), limit: vi.fn().mockResolvedValue({ data: [], error: null }) };
     query.select.mockReturnValue(query); query.eq.mockReturnValue(query); query.or.mockReturnValue(query); query.order.mockReturnValue(query);

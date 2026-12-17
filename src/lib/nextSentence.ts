@@ -2,7 +2,7 @@ import { SENTENCES, type Sentence } from "@/data/sentences";
 import { type LevelCode } from "@/lib/levels";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchMyProfile, updateMyProgress, type StudentProfile } from "@/lib/studentProfile";
-import { hydrateSentencesFromDb, loadSentenceByCode } from "@/lib/sentenceSource";
+import { hydrateSentencesFromDb, loadSentenceByCode, loadSentencesByCodes } from "@/lib/sentenceSource";
 import { getCurrentUserId } from "@/lib/authState";
 import { fetchSkippedSentenceIds } from "@/lib/studentPassageOverrides";
 import { fetchSkippedUnitPassageCodes } from "@/lib/studentUnitOverrides";
@@ -227,11 +227,10 @@ const redoLockResult = async (
   assignmentId?: string | null,
   allowedSentenceIds?: Set<string> | null,
 ): Promise<NextSentenceResult | null> => {
-  const redo = await findPendingRedo(
-    excludeSentenceId,
-    assignmentId ?? null,
-    allowedSentenceIds,
-  );
+  const [redo, qna] = await Promise.all([
+    findPendingRedo(excludeSentenceId, assignmentId ?? null, allowedSentenceIds),
+    findPendingQna(excludeSentenceId, allowedSentenceIds),
+  ]);
   if (redo) {
     const sentence = await loadSentenceById(redo.sentenceId);
     if (sentence) {
@@ -246,7 +245,6 @@ const redoLockResult = async (
     }
   }
 
-  const qna = await findPendingQna(excludeSentenceId, allowedSentenceIds);
   if (!qna) return null;
   const qSentence = await loadSentenceById(qna.sentenceId);
   if (!qSentence) return null;
@@ -359,28 +357,30 @@ const fetchScopedPassageCodes = async (
 export const resolveNextSentence = async (
   track: DeckTrack = "A",
 ): Promise<NextSentenceResult> => {
-  // DB 지문이 SENTENCES에 머지될 때까지 대기 (실패해도 정적 폴백)
-  await hydrateSentencesFromDb();
   const profile = await fetchMyProfile();
   if (!profile) return { sentence: null, profile: null, done: false, track };
 
   // 선생님이 학생목록에서 지정한 학년(start_level)을 항상 기준으로 삼는다.
+  // 앱의 전체 교재 예비 적재와 별개로, 현재 학생 레벨을 먼저 읽는다.
   const targetLevel = profile.start_level;
+  await hydrateSentencesFromDb(false, { levels: [targetLevel] });
 
   // pull all passed sentence ids for this user
   const userId = await getCurrentUserId();
   if (!userId) return { sentence: null, profile, done: false, track };
 
-  const { data: passedRows } = await supabase
-    .from("sentence_progress")
-    .select("sentence_id, status")
-    .eq("user_id", userId)
-    .is("assignment_id", null) // 현재 회독만
-    .in("status", ["pass", "fail"]);
+  // 통과 기록과 지정 학습 범위는 독립 조회이므로 동시에 확인한다.
+  const [passedResponse, scopedCodes] = await Promise.all([
+    supabase
+      .from("sentence_progress")
+      .select("sentence_id, status")
+      .eq("user_id", userId)
+      .is("assignment_id", null)
+      .in("status", ["pass", "fail"]),
+    fetchScopedPassageCodes(trackScopeOf(profile, track)),
+  ]);
+  const passedRows = passedResponse.data;
   const passed = new Set(((passedRows ?? []) as { sentence_id: string }[]).map((r) => r.sentence_id));
-
-  // 시작 범위(시리즈/권/유닛) 지정이 있으면 그 code 집합으로 한 번 더 좁힌다.
-  const scopedCodes = await fetchScopedPassageCodes(trackScopeOf(profile, track));
 
   // 선생님 재학습 요청도 반드시 현재 트랙 범위 안의 문장만 적용한다.
   // 범위 미지정 레거시 계정은 현재 레벨을 범위로 사용한다.
@@ -395,14 +395,7 @@ export const resolveNextSentence = async (
     const known = new Set(SENTENCES.map((s) => s.id));
     const missing = [...scopedCodes].filter((c) => !known.has(c));
     if (missing.length > 0) {
-      const loaded = await Promise.all(missing.map((c) => loadSentenceByCode(c)));
-      for (const s of loaded) {
-        if (s) {
-          const idx = SENTENCES.findIndex((x) => x.id === s.id);
-          if (idx >= 0) SENTENCES[idx] = s;
-          else SENTENCES.push(s);
-        }
-      }
+      await loadSentencesByCodes(missing);
     }
   }
 
@@ -420,12 +413,13 @@ export const resolveNextSentence = async (
   }
 
   // passage_no는 유닛 안 번호라서, 유닛 순서(unit_no)까지 반영해 정렬
-  const orderMeta = await fetchPassageOrderMeta(inLevel.map((s) => s.id));
+  const [orderMeta, skipped] = await Promise.all([
+    fetchPassageOrderMeta(inLevel.map((s) => s.id)),
+    fetchAllSkippedCodes(userId),
+  ]);
   inLevel = inLevel
     .slice()
     .sort((a, b) => comparePassageOrder(a.id, b.id, orderMeta));
-
-  const skipped = await fetchAllSkippedCodes(userId);
   const found = inLevel.find((s) => !passed.has(s.id) && !skipped.has(s.id));
   if (found) {
     // current_level/current_no 는 메인덱(A) 진도 지표이므로 서브덱에서는 갱신하지 않는다.
@@ -694,8 +688,8 @@ export const resolveNextAfterPass = async (
   currentSentenceId: string,
   currentAssignmentId?: string | null,
 ): Promise<NextSentenceResult> => {
-  await hydrateSentencesFromDb();
   const profile = await fetchMyProfile();
+  if (profile) await hydrateSentencesFromDb(false, { levels: [profile.start_level] });
   const userId = await getCurrentUserId();
   if (!userId) return { sentence: null, profile, done: false };
 

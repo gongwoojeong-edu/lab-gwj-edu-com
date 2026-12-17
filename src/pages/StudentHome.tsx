@@ -53,7 +53,7 @@ import {
   fetchUnitWorkflowsForUser,
   requestUnitPrint,
   submitUnitWorkbook,
-  canAccessUnit,
+  canAccessUnits,
   UNIT_WORKFLOW_LABELS,
   type UnitWorkflowRow,
 } from "@/lib/unitWorkflow";
@@ -64,7 +64,7 @@ import {
   type MaterialViewRequest,
 } from "@/lib/materialViewRequests";
 import { fetchTaskModeForSentence } from "@/lib/fetchTaskMode";
-import { summarizeUnitProgress } from "@/lib/unitWorkbook";
+import { summarizeUnitProgressMany } from "@/lib/unitWorkbook";
 import { fetchSentenceProgress } from "@/integrations/supabase/storage";
 import { resolveContinueSentenceId } from "@/lib/sentenceApprovals";
 import {
@@ -151,6 +151,8 @@ const StudentHome = () => {
   const { displayStudent: levelDisplay } = useLevelLabels();
   const retestCount = useRetestAlertsCount(user?.id);
   const [loading, setLoading] = useState(true);
+  const [unitDataLoaded, setUnitDataLoaded] = useState(false);
+  const [requestDataLoaded, setRequestDataLoaded] = useState(false);
   const [profile, setProfile] = useState<StudentProfile | null>(null);
   const [rewards, setRewards] = useState<StudentRewards | null>(null);
   const [next, setNext] = useState<Sentence | null>(null);
@@ -285,6 +287,8 @@ const StudentHome = () => {
     let mounted = true;
     (async () => {
       setLoading(true);
+      setUnitDataLoaded(false);
+      setRequestDataLoaded(false);
       const [r, rw] = await Promise.all([resolveNextSentence(), fetchStudentRewards()]);
       if (!mounted) return;
       setProfile(r.profile);
@@ -299,6 +303,8 @@ const StudentHome = () => {
         if (mounted) {
           setNextTaskMode(ctx.taskMode);
           setNextAnalysisPassed(prog?.status === "pass");
+          // 다음 학습이 있으면 과제 집계를 기다리지 않고 바로 시작할 수 있게 연다.
+          setLoading(false);
         }
       }
       setRewards(rw);
@@ -334,20 +340,30 @@ const StudentHome = () => {
         );
         const allAssignments = Array.from(assignById.values());
 
-        // 정적 SENTENCES에 없는 코드(textbook_passages 기반)는 DB에서 fallback 조회
+        const assignSentenceIds = allAssignments
+          .map((a) => a.sentence_id)
+          .filter(Boolean) as string[];
+        // 최근 학습 본문·과제 진행상태·과제 순서는 독립 조회이므로 함께 읽는다.
         const missingIds = rows
           .map((r) => r.sentence_id)
           .filter((id) => !SENTENCES.find((x) => x.id === id));
+        const [passageResponse, assignmentProgressResponse, orderMeta] = await Promise.all([
+          missingIds.length > 0
+            ? supabase.from("textbook_passages").select("code, english, korean").in("code", missingIds)
+            : Promise.resolve({ data: [] }),
+          assignSentenceIds.length > 0
+            ? supabase
+                .from("sentence_progress")
+                .select("sentence_id, assignment_id, status, pre_done, word_test_done, analysis_done, translation_done, mem_passed_at")
+                .eq("user_id", user.id)
+                .in("sentence_id", assignSentenceIds)
+            : Promise.resolve({ data: [] }),
+          fetchPassageOrderMeta(assignSentenceIds),
+        ]);
         const passageMap = new Map<string, { english: string; korean: string | null }>();
-        if (missingIds.length > 0) {
-          const { data: passages } = await supabase
-            .from("textbook_passages")
-            .select("code, english, korean")
-            .in("code", missingIds);
-          (passages ?? []).forEach((p: { code: string; english: string; korean: string | null }) => {
-            passageMap.set(p.code, { english: p.english, korean: p.korean });
-          });
-        }
+        ((passageResponse.data ?? []) as { code: string; english: string; korean: string | null }[]).forEach((p) => {
+          passageMap.set(p.code, { english: p.english, korean: p.korean });
+        });
 
         const enriched: RecentItem[] = rows
           .map((row) => {
@@ -370,45 +386,35 @@ const StudentHome = () => {
           .filter(Boolean) as RecentItem[];
 
         // 완료된 특별과제(해당 sentence가 PASS) 카드는 숨김
-        const assignSentenceIds = allAssignments
-          .map((a) => a.sentence_id)
-          .filter(Boolean) as string[];
         // 회독별로 진행상태를 분리하려면 (assignment_id, sentence_id) 로 매칭해야 한다.
         // 레거시(assignment_id=null)는 round_no in (null,1) 인 과제에만 fallback 허용.
         type PF = { pre: boolean; wt: boolean; an: boolean; tr: boolean; mem: boolean; status: string };
         const progressByAssign = new Map<string, PF>(); // key: `${assignmentId}::${sentenceId}`
         const progressByNullAssign = new Map<string, PF>(); // key: sentenceId
-        if (assignSentenceIds.length > 0) {
-          const { data: progRows } = await supabase
-            .from("sentence_progress")
-            .select("sentence_id, assignment_id, status, pre_done, word_test_done, analysis_done, translation_done, mem_passed_at")
-            .eq("user_id", user.id)
-            .in("sentence_id", assignSentenceIds);
-          ((progRows ?? []) as Array<{
-            sentence_id: string;
-            assignment_id: string | null;
-            status: string;
-            pre_done: boolean | null;
-            word_test_done: boolean | null;
-            analysis_done: boolean | null;
-            translation_done: boolean | null;
-            mem_passed_at: string | null;
-          }>).forEach((r) => {
-            const pf: PF = {
-              pre: !!r.pre_done,
-              wt: !!r.word_test_done,
-              an: !!r.analysis_done,
-              tr: !!r.translation_done,
-              mem: !!r.mem_passed_at,
-              status: r.status ?? "pending",
-            };
-            if (r.assignment_id) {
-              progressByAssign.set(`${r.assignment_id}::${r.sentence_id}`, pf);
-            } else {
-              progressByNullAssign.set(r.sentence_id, pf);
-            }
-          });
-        }
+        ((assignmentProgressResponse.data ?? []) as Array<{
+          sentence_id: string;
+          assignment_id: string | null;
+          status: string;
+          pre_done: boolean | null;
+          word_test_done: boolean | null;
+          analysis_done: boolean | null;
+          translation_done: boolean | null;
+          mem_passed_at: string | null;
+        }>).forEach((r) => {
+          const pf: PF = {
+            pre: !!r.pre_done,
+            wt: !!r.word_test_done,
+            an: !!r.analysis_done,
+            tr: !!r.translation_done,
+            mem: !!r.mem_passed_at,
+            status: r.status ?? "pending",
+          };
+          if (r.assignment_id) {
+            progressByAssign.set(`${r.assignment_id}::${r.sentence_id}`, pf);
+          } else {
+            progressByNullAssign.set(r.sentence_id, pf);
+          }
+        });
         const getPF = (a: AssignmentRow): PF | undefined => {
           if (!a.sentence_id) return undefined;
           const hit = progressByAssign.get(`${a.id}::${a.sentence_id}`);
@@ -452,8 +458,6 @@ const StudentHome = () => {
         });
 
         // 제목·마감·교재(권) 기준으로 묶음 → 1과-1~4처럼 유닛이 달라도 한 시퀀스
-        const orderMeta = await fetchPassageOrderMeta(assignSentenceIds);
-
         const groupMap = new Map<string, AssignmentRow[]>();
         allAssignments.forEach((a) => {
           const tb = a.sentence_id
@@ -546,13 +550,22 @@ const StudentHome = () => {
           // 마감일 가까운 순 (무기한은 뒤)
           .sort((a, b) => compareAssignmentDue(a.due_at, b.due_at));
 
+        const recentBySentence = new Map<string, RecentItem>();
+        enriched.forEach((item) => {
+          if (!recentBySentence.has(item.sentence.id)) recentBySentence.set(item.sentence.id, item);
+        });
+        const uniqueRecent = [...recentBySentence.values()];
         if (mounted) {
-          setRecent(enriched);
+          setRecent(uniqueRecent);
           setAssignmentGroups(groups);
           setAssignmentProgress(progressFlags);
         }
 
-        if (user && mounted) {
+        // 과제·이어하기를 먼저 보여 주고, 아래쪽 요청 정보는 백그라운드에서 채운다.
+        if (mounted) setLoading(false);
+
+        const unitDataPromise = (async () => {
+        if (user) {
           const [wfMap, mvMap] = await Promise.all([
             fetchUnitWorkflowsForUser(user.id),
             fetchMyMaterialViewRequests(user.id),
@@ -565,13 +578,11 @@ const StudentHome = () => {
               ]),
             ),
           ];
-          const accessEntries = await Promise.all(
-            unitIds.map(async (uid) => [uid, await canAccessUnit(user.id, uid)] as const),
-          );
+          const accessMap = await canAccessUnits(user.id, unitIds);
           if (mounted) {
             setUnitWorkflows(wfMap);
             setMaterialViews(mvMap);
-            setUnitAccess(Object.fromEntries(accessEntries));
+            setUnitAccess(accessMap);
           }
 
           // 메인 커리큘럼(진도) 유닛 — 과제와 무관하게 유닛 완주 시 워크북 신청
@@ -615,19 +626,14 @@ const StudentHome = () => {
                   .from("textbook_units")
                   .select("id, unit_no, title")
                   .in("id", mainUnitIds),
-                Promise.all(
-                  mainUnitIds.map(
-                    async (id) =>
-                      [id, await summarizeUnitProgress(id, user.id)] as const,
-                  ),
-                ),
+                summarizeUnitProgressMany(mainUnitIds, user.id),
               ]);
               const metaMap = new Map(
                 ((unitRows2 ?? []) as { id: string; unit_no: number; title: string }[]).map(
                   (u) => [u.id, u],
                 ),
               );
-              summaries.forEach(([id, sum]) => {
+              Object.entries(summaries).forEach(([id, sum]) => {
                 const meta = metaMap.get(id);
                 if (!meta || sum.totalPassages === 0) return;
                 if (sum.completedCodes.length === 0) return;
@@ -645,12 +651,20 @@ const StudentHome = () => {
               );
             }
           }
-          if (mounted) setMainUnits(mains);
+          if (mounted) {
+            setMainUnits(mains);
+            setUnitDataLoaded(true);
+          }
         }
+        })();
 
+        const requestDataPromise = (async () => {
         // 본인의 pending 시험지/분석자료 요청 + 각 sentence별 정답대조 요청 상태 로드
-        const sentenceIds = enriched.map((e) => e.sentence.id);
-        const pendingPrints = await fetchMyPendingPrintRequests();
+        const sentenceIds = uniqueRecent.map((e) => e.sentence.id);
+        const [pendingPrints, reviewMap] = await Promise.all([
+          fetchMyPendingPrintRequests(),
+          fetchOpenRequestsForSentences(sentenceIds, 1),
+        ]);
         const printMap: Record<string, PrintRequest> = {};
         const analysisPrintMap: Record<string, PrintRequest> = {};
         pendingPrints.forEach((p) => {
@@ -658,7 +672,6 @@ const StudentHome = () => {
           if (p.kind === "analysis") analysisPrintMap[p.sentence_id] = p;
           else printMap[p.sentence_id] = p;
         });
-        const reviewMap = await fetchOpenRequestsForSentences(sentenceIds, 1);
 
         // Hand out 학습 완료 여부 (handout_results 행 존재)
         let handoutSet = new Set<string>();
@@ -721,9 +734,11 @@ const StudentHome = () => {
           setReviewReqs(reviewMap);
           setHandoutDoneSet(handoutSet);
           setAnalysisPdfMap(pdfMap);
+          setRequestDataLoaded(true);
         }
+        })();
+        await Promise.all([unitDataPromise, requestDataPromise]);
       }
-      setLoading(false);
     })();
     return () => {
       mounted = false;
@@ -1256,6 +1271,7 @@ const StudentHome = () => {
                             const mv = materialViews[u.unitId];
                             const allDone = u.doneCount >= u.totalCount && u.totalCount > 0;
                             const status = wf?.status ?? "learning";
+                            if (!unitDataLoaded) return null;
                             // 유닛이 아직 학습중이고 어떤 워크플로우도 없다면 숨김
                             if (!allDone && status === "learning") return null;
                             return (
@@ -1889,7 +1905,11 @@ const StudentHome = () => {
                           <div className="flex flex-wrap items-center gap-1.5">
                             {/* 지문별 인쇄 요청 → 유닛 단위 정책으로 특별과제 카드에서 처리 */}
                             {/* 정답보기 요청 */}
-                            {reviewReqs[sentence.id]?.status === "approved" ? (
+                            {!requestDataLoaded ? (
+                              <Button size="sm" variant="outline" className="h-7 text-[11px] px-2" disabled>
+                                요청 확인 중
+                              </Button>
+                            ) : reviewReqs[sentence.id]?.status === "approved" ? (
                               <Button
                                 size="sm"
                                 className="h-7 text-[11px] px-2 bg-emerald-600 hover:bg-emerald-700 text-white"

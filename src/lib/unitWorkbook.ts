@@ -47,6 +47,7 @@ import { fetchTopicSentenceIds } from "./topicSentences";
 import { fetchWorkbookEmphasis } from "./workbookEmphasis";
 import { emphasizeEnglishHtml } from "./workbookEmphasisMeta";
 import { fetchClassSessionMap, classSessionBadgeHtml, type ClassSessionSummary } from "./classSessions";
+import { summarizeUnitProgressMany, type UnitWorkbookSummary } from "./unitProgressSummary";
 import {
   gradeBadgeHtml,
   isApprovalGrade,
@@ -148,47 +149,16 @@ export function dedupePassagesForPrint(passages: Passage[]): Passage[] {
   return out;
 }
 
-export interface UnitWorkbookSummary {
-  totalPassages: number;
-  completedCodes: string[];
-  pendingCodes: string[];
-}
+export type { UnitWorkbookSummary };
+export { summarizeUnitProgressMany };
 
 /** 유닛 내 모든 지문 + 학생 진행상황 요약 */
 export const summarizeUnitProgress = async (
   unitId: string,
   studentId: string,
 ): Promise<UnitWorkbookSummary> => {
-  const passages = await fetchPassagesByUnit(unitId);
-  const codes = passages.map((p) => p.code);
-  if (codes.length === 0) {
-    return { totalPassages: 0, completedCodes: [], pendingCodes: [] };
-  }
-  const { data } = await supabase
-    .from("sentence_progress")
-    .select("sentence_id, word_test_done, translation_done, analysis_done")
-    .eq("user_id", studentId)
-    .in("sentence_id", codes);
-  const map = new Map<string, { w: boolean; t: boolean; a: boolean }>();
-  (data ?? []).forEach((row) => {
-    map.set(row.sentence_id as string, {
-      w: !!row.word_test_done,
-      t: !!row.translation_done,
-      a: !!row.analysis_done,
-    });
-  });
-  const completed: string[] = [];
-  const pending: string[] = [];
-  codes.forEach((c) => {
-    const r = map.get(c);
-    if (r && r.w && r.t && r.a) completed.push(c);
-    else pending.push(c);
-  });
-  return {
-    totalPassages: codes.length,
-    completedCodes: completed,
-    pendingCodes: pending,
-  };
+  const summaries = await summarizeUnitProgressMany([unitId], studentId);
+  return summaries[unitId] ?? { totalPassages: 0, completedCodes: [], pendingCodes: [] };
 };
 
 // ============================================================

@@ -38,41 +38,36 @@ export async function fetchTaskModeForSentence(
   // 암기 데이터가 준비(ready)되지 않은 지문은 문장암기 단계를 노출하지 않는다.
   const memReady = rec?.mem_status === "ready";
 
-  let unitDefault: TaskMode = DEFAULT_TASK_MODE;
-  if (unitId) {
-    const { data: unitRow } = await supabase
-      .from("textbook_units")
-      .select("default_task_mode")
-      .eq("id", unitId)
-      .maybeSingle();
-    unitDefault =
-      ((unitRow as { default_task_mode?: TaskMode } | null)?.default_task_mode) ??
-      DEFAULT_TASK_MODE;
-  }
-
-  let studentOverride: TaskMode | null = null;
-  if (userId) {
-    const { data: ov } = await supabase
-      .from("student_passage_overrides")
-      .select("task_mode")
-      .eq("user_id", userId)
-      .eq("sentence_id", sentenceId)
-      .maybeSingle();
-    studentOverride =
-      ((ov as { task_mode: TaskMode | null } | null)?.task_mode) ?? null;
-  }
-
+  // 유닛 기본값·학생 지정·과제 지정은 서로 의존하지 않으므로 함께 읽는다.
+  const unitRequest = unitId
+    ? supabase.from("textbook_units").select("default_task_mode").eq("id", unitId).maybeSingle()
+    : Promise.resolve({ data: null });
+  const overrideRequest = userId
+    ? supabase
+        .from("student_passage_overrides")
+        .select("task_mode")
+        .eq("user_id", userId)
+        .eq("sentence_id", sentenceId)
+        .maybeSingle()
+    : Promise.resolve({ data: null });
   let assignQuery = supabase
     .from("assignments")
     .select("sentence_id, unit_id, task_mode, due_at");
+  assignQuery = userId
+    ? assignQuery.or(`student_id.eq.${userId},student_id.is.null`)
+    : assignQuery.is("student_id", null);
 
-  if (userId) {
-    assignQuery = assignQuery.or(`student_id.eq.${userId},student_id.is.null`);
-  } else {
-    assignQuery = assignQuery.is("student_id", null);
-  }
-
-  const { data: assignRows } = await assignQuery;
+  const [unitResult, overrideResult, assignResult] = await Promise.all([
+    unitRequest,
+    overrideRequest,
+    assignQuery,
+  ]);
+  const unitDefault =
+    ((unitResult.data as { default_task_mode?: TaskMode } | null)?.default_task_mode) ??
+    DEFAULT_TASK_MODE;
+  const studentOverride =
+    ((overrideResult.data as { task_mode: TaskMode | null } | null)?.task_mode) ?? null;
+  const assignRows = assignResult.data;
   const assignments = ((assignRows ?? []) as TaskModeAssignmentRow[]).filter(
     (a) =>
       a.task_mode &&

@@ -1,22 +1,32 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createContext, createElement, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { subscribeMyNotifications, type StudentNotification } from "@/lib/studentNotifications";
 import { fetchMyActiveInbox } from "@/lib/studentInbox";
 import { toast } from "@/hooks/use-toast";
 
-export function useStudentNotifications() {
+interface StudentNotificationsValue {
+  active: StudentNotification[];
+  unread: StudentNotification[];
+  pendingRedos: StudentNotification[];
+  count: number;
+  reload: () => Promise<void>;
+  error: boolean;
+}
+
+const StudentNotificationsContext = createContext<StudentNotificationsValue | null>(null);
+
+/** 알림 배지와 재학습 배너가 같은 조회·구독을 공유한다. */
+export function StudentNotificationsProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  /** 현재 알림 — 재학습은 다시 제출할 때까지 포함 */
   const [active, setActive] = useState<StudentNotification[]>([]);
-  /** 아직 읽지 않은 새 알림 (도착 팝업용) */
   const [unread, setUnread] = useState<StudentNotification[]>([]);
-  /** 아직 다시 제출하지 않은 재학습 알림 */
   const [pendingRedos, setPendingRedos] = useState<StudentNotification[]>([]);
   const [error, setError] = useState(false);
   const activeUser = useRef(user?.id);
   activeUser.current = user?.id;
   const requestVersion = useRef(0);
   const failed = useRef(false);
+
   const reload = useCallback(async () => {
     const uid = user?.id;
     if (!uid) return;
@@ -49,5 +59,14 @@ export function useStudentNotifications() {
     return () => { requestVersion.current++; stop(); };
   }, [user?.id, reload]);
 
-  return { active, unread, pendingRedos, count: active.length, reload, error };
+  return createElement(StudentNotificationsContext.Provider, {
+    value: { active, unread, pendingRedos, count: active.length, reload, error },
+    children,
+  });
+}
+
+export function useStudentNotifications(): StudentNotificationsValue {
+  const value = useContext(StudentNotificationsContext);
+  if (!value) throw new Error("useStudentNotifications must be used within StudentNotificationsProvider");
+  return value;
 }

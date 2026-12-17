@@ -31,14 +31,17 @@ it("메인덱 재학습은 회독 지정 없이 연다", async () => {
   q.select.mockReturnValue(q); q.eq.mockReturnValue(q); mocks.from.mockReturnValue(q);
   expect(await redoNotificationPath(notification)).toBe("/learn/sentence/s1?restart=1");
 });
-it("학생 알림은 새 알림·접속·화면 복귀 때 홈 이동 없이 갱신한다", () => {
+it("학생 알림은 첫 구독의 중복 조회 없이 새 알림·재접속·화면 복귀 때 갱신한다", () => {
   let connected: ((status: string) => void) | undefined;
   const channel = { on: vi.fn(), subscribe: vi.fn((cb) => { connected = cb; return channel; }) };
   channel.on.mockReturnValue(channel); mocks.channel.mockReturnValue(channel);
   const reload = vi.fn();
   const stop = subscribeMyNotifications("student-1", reload);
   expect(channel.on.mock.calls[0][1].filter).toBe("user_id=eq.student-1");
-  channel.on.mock.calls[0][2](); connected?.("SUBSCRIBED");
+  channel.on.mock.calls[0][2]();
+  connected?.("SUBSCRIBED");
+  expect(reload).toHaveBeenCalledTimes(1);
+  connected?.("SUBSCRIBED");
   window.dispatchEvent(new Event("focus")); window.dispatchEvent(new Event("online"));
   expect(reload).toHaveBeenCalledTimes(4);
   stop(); window.dispatchEvent(new Event("focus"));

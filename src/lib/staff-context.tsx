@@ -108,18 +108,19 @@ export function staffOptionLabel(
 }
 
 export function StaffProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
+  const { user, roles } = useAuth();
   const userId = user?.id ?? null;
+  const shouldLoadStaffDirectory = roles.includes("teacher") || roles.includes("admin");
 
   const staffQuery = useQuery({
     queryKey: ["orbit-staff"],
     queryFn: fetchStaff,
-    enabled: !!userId,
+    enabled: !!userId && shouldLoadStaffDirectory,
   });
   const campusQuery = useQuery({
     queryKey: ["orbit-campuses"],
     queryFn: fetchCampuses,
-    enabled: !!userId,
+    enabled: !!userId && shouldLoadStaffDirectory,
   });
 
   const [overrideId, setOverrideId] = useState<string | null>(() =>

@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { getCurrentUserId } from "@/lib/authState";
 import { summarizeUnitProgress } from "@/lib/unitWorkbook";
+import { buildUnitAccessMap, type UnitOrderRow, type UnitAccessWorkflowRow } from "@/lib/unitAccessPolicy";
 
 const unitWorkflows = () =>
   (supabase as unknown as { from: (table: "unit_workflows") => any }).from("unit_workflows");
@@ -229,6 +230,33 @@ export async function canAccessUnit(userId: string, unitId: string): Promise<boo
   if (!prevId) return true;
   const prev = await fetchUnitWorkflow(userId, prevId);
   return prev?.status === "completed";
+}
+
+/** 학생 홈의 여러 유닛을 세 번의 묶음 조회로 확인한다. 접근 규칙은 canAccessUnit과 같다. */
+export async function canAccessUnits(userId: string, unitIds: string[]): Promise<Record<string, boolean>> {
+  const uniqueUnitIds = [...new Set(unitIds)];
+  if (uniqueUnitIds.length === 0) return {};
+  const { data: currentUnits } = await supabase
+    .from("textbook_units")
+    .select("id, textbook_id, unit_no")
+    .in("id", uniqueUnitIds);
+  const textbookIds = [...new Set(((currentUnits ?? []) as UnitOrderRow[]).map((unit) => unit.textbook_id))];
+  const { data: siblingUnits } = textbookIds.length > 0
+    ? await supabase
+        .from("textbook_units")
+        .select("id, textbook_id, unit_no")
+        .in("textbook_id", textbookIds)
+    : { data: [] };
+  const units = ((siblingUnits ?? currentUnits ?? []) as UnitOrderRow[]);
+  const accessWithoutWorkflow = buildUnitAccessMap(uniqueUnitIds, units, []);
+  const previousUnitIds = uniqueUnitIds.filter((unitId) => !accessWithoutWorkflow[unitId]);
+  const { data: workflows } = previousUnitIds.length > 0
+    ? await unitWorkflows()
+        .select("unit_id, status")
+        .eq("user_id", userId)
+        .in("unit_id", previousUnitIds)
+    : { data: [] };
+  return buildUnitAccessMap(uniqueUnitIds, units, (workflows ?? []) as UnitAccessWorkflowRow[]);
 }
 
 export function subscribeToUnitWorkflows(onChange: () => void) {

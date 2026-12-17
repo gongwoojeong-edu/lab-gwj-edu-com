@@ -46,6 +46,11 @@ const loadRoles = async (userId: string, requestId: number) => {
 
 const applySession = (session: Session | null) => {
   const user = session?.user ?? null;
+  // getSession과 INITIAL_SESSION이 같은 사용자를 연속 전달필 때 권한을 다시 읽지 않는다.
+  if (user && snapshot.user?.id === user.id) {
+    setSnapshot({ session, user });
+    return;
+  }
   roleRequestId += 1;
   const requestId = roleRequestId;
 

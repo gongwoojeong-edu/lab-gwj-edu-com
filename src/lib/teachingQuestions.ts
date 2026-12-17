@@ -71,6 +71,7 @@ export const sendTeachingQuestion = async (
     .select("*")
     .single();
   if (error) throw error;
+  invalidateOpenQuestionsCache(studentUserId);
   return normalize(data as Record<string, unknown>);
 };
 
@@ -89,28 +90,55 @@ export const answerTeachingQuestion = async (
     } as never)
     .eq("id", id);
   if (error) throw error;
+  invalidateOpenQuestionsCache(await getCurrentUserId() ?? undefined);
 };
 
 /**
  * 학생이 아직 답하지 않은(또는 오답으로 다시 답해야 하는) 질문들.
  * 진도 잠금·학습화면 표시에 사용한다.
  */
+const OPEN_QUESTIONS_CACHE_MS = 15_000;
+const openQuestionsCache = new Map<
+  string,
+  { promise: Promise<TeachingQuestion[]>; expiresAt: number }
+>();
+
+export const invalidateOpenQuestionsCache = (studentUserId?: string) => {
+  if (studentUserId) openQuestionsCache.delete(studentUserId);
+  else openQuestionsCache.clear();
+};
+
 export const fetchOpenQuestionsForStudent = async (
   studentUserId?: string,
 ): Promise<TeachingQuestion[]> => {
   const uid = studentUserId ?? (await getCurrentUserId());
   if (!uid) return [];
-  const { data, error } = await supabase
-    .from("teaching_questions")
-    .select("*")
-    .eq("user_id", uid)
-    .or("answered_at.is.null,verdict.eq.wrong")
-    .order("created_at", { ascending: true })
-    .limit(200);
-  if (error) throw error;
-  return ((data ?? []) as Record<string, unknown>[])
-    .map(normalize)
-    .filter((q) => !q.answered_at || q.verdict === "wrong");
+  const cached = openQuestionsCache.get(uid);
+  if (cached && cached.expiresAt > Date.now()) return cached.promise;
+
+  const entry = {} as { promise: Promise<TeachingQuestion[]>; expiresAt: number };
+  entry.expiresAt = Number.POSITIVE_INFINITY;
+  entry.promise = (async () => {
+    try {
+      const { data, error } = await supabase
+        .from("teaching_questions")
+        .select("*")
+        .eq("user_id", uid)
+        .or("answered_at.is.null,verdict.eq.wrong")
+        .order("created_at", { ascending: true })
+        .limit(200);
+      if (error) throw error;
+      entry.expiresAt = Date.now() + OPEN_QUESTIONS_CACHE_MS;
+      return ((data ?? []) as Record<string, unknown>[])
+        .map(normalize)
+        .filter((q) => !q.answered_at || q.verdict === "wrong");
+    } catch (error) {
+      if (openQuestionsCache.get(uid) === entry) openQuestionsCache.delete(uid);
+      throw error;
+    }
+  })();
+  openQuestionsCache.set(uid, entry);
+  return entry.promise;
 };
 
 /** 선생님: 학생이 답했지만 아직 O/X 판정을 안 한 문답 (승인 대기함용) */
@@ -152,13 +180,22 @@ export const subscribeTeachingQuestions = (
         table: "teaching_questions",
         filter: `user_id=eq.${studentUserId}`,
       },
-      () => onChange(),
+      () => {
+        invalidateOpenQuestionsCache(studentUserId);
+        onChange();
+      },
     )
     .subscribe((status) => {
       // Catch inserts between the first fetch and subscription, and reconnects.
-      if (status === "SUBSCRIBED") onChange();
+      if (status === "SUBSCRIBED") {
+        invalidateOpenQuestionsCache(studentUserId);
+        onChange();
+      }
     });
-  const refresh = () => onChange();
+  const refresh = () => {
+    invalidateOpenQuestionsCache(studentUserId);
+    onChange();
+  };
   window.addEventListener("focus", refresh);
   window.addEventListener("online", refresh);
   return () => {

@@ -7,6 +7,7 @@
 import { SENTENCES, type Sentence, type SentenceToken, type WordAnswer } from "@/data/sentences";
 import type { LevelCode } from "@/lib/levels";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllPages, fetchInChunks } from "@/lib/paginatedQuery";
 
 /** 문장 앞에 붙는 한글 표기(예: [요약문], (요약), 【주제문】) — 원문을 지우지 않고 표기만 제거 */
 const KOREAN_TAG = /[[(【［]\s*[가-힣ㄱ-ㅎㅏ-ㅣ][^\])】］\n]*[\])】］]/g;
@@ -109,7 +110,7 @@ interface TextbookRow {
 }
 
 let hydrated = false;
-let hydrating: Promise<void> | null = null;
+const hydratingByKey = new Map<string, Promise<void>>();
 
 /** DB → Sentence 변환. tokens 가 비어있으면 영문에서 자동 토큰화. */
 const rowToSentence = (row: PassageRow, level: LevelCode): Sentence => {
@@ -179,7 +180,7 @@ const writeSessionCache = (key: string, rows: SsCacheRow[]) => {
 export const invalidateSentenceCache = () => {
   hydratedKeys.clear();
   hydrated = false;
-  hydrating = null;
+  hydratingByKey.clear();
   try {
     const toRemove: string[] = [];
     for (let i = 0; i < sessionStorage.length; i++) {
@@ -234,7 +235,8 @@ export const hydrateSentencesFromDb = async (
 
   if (force) invalidateSentenceCache();
   if (hydratedKeys.has(cacheKey)) return;
-  if (hydrating) return hydrating;
+  const existing = hydratingByKey.get(cacheKey);
+  if (existing) return existing;
 
   // sessionStorage 캐시 빠른 경로 (tokens 미포함 모드만)
   if (!includeTokens) {
@@ -247,7 +249,7 @@ export const hydrateSentencesFromDb = async (
     }
   }
 
-  hydrating = (async () => {
+  const task = (async () => {
     try {
       let tbQuery = supabase.from("textbooks").select("id, level, unit_no");
       if (levels && levels.length > 0) {
@@ -323,10 +325,11 @@ export const hydrateSentencesFromDb = async (
     } catch (e) {
       console.error("[sentenceSource] hydrate failed", e);
     } finally {
-      hydrating = null;
+      if (hydratingByKey.get(cacheKey) === task) hydratingByKey.delete(cacheKey);
     }
   })();
-  return hydrating;
+  hydratingByKey.set(cacheKey, task);
+  return task;
 };
 
 /** Passage 객체 → SENTENCES 전역 캐시에 완전 반영 (tokens 포함). 편집기에서 올바른 지문 보장용. */
@@ -385,6 +388,35 @@ export const loadSentenceByCode = async (
     level,
   );
   return sentence;
+};
+
+/** 배정 범위의 누락 문장을 100개씩 묶어 읽는다. 문장 수만큼 GET·OPTIONS를 발생시키지 않는다. */
+export const loadSentencesByCodes = async (codes: string[]): Promise<Sentence[]> => {
+  const rows = await fetchInChunks(codes, (ids) =>
+    fetchAllPages<PassageRow & { textbook: { level: string } | null }>(async (from, to) => {
+      const { data, error } = await supabase
+        .from("textbook_passages")
+        .select("id, textbook_id, passage_no, code, english, korean, tokens, analysis_status, textbook:textbooks(level)")
+        .in("code", ids)
+        .order("id")
+        .range(from, to);
+      return { data: (data ?? null) as unknown as (PassageRow & { textbook: { level: string } | null })[] | null, error };
+    }),
+  );
+  return rows.map((row) => {
+    const level = (row.textbook?.level ?? "L01") as LevelCode;
+    upsertSentenceFromPassage(
+      {
+        code: row.code,
+        passage_no: row.passage_no,
+        english: row.english,
+        korean: row.korean,
+        tokens: row.tokens,
+      },
+      level,
+    );
+    return rowToSentence(row, level);
+  });
 };
 
 /** 편집창에서 분석 결과 저장 */

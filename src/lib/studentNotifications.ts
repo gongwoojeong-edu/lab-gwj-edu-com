@@ -98,6 +98,7 @@ export const subscribeMyNotifications = (
   userId: string,
   onChange: () => void,
 ) => {
+  let subscribedOnce = false;
   const channel = supabase
     .channel(`sn_${userId}_${Math.random().toString(36).slice(2)}`)
     .on(
@@ -111,7 +112,10 @@ export const subscribeMyNotifications = (
       () => onChange(),
     )
     .subscribe((status) => {
-      if (status === "SUBSCRIBED") onChange();
+      if (status !== "SUBSCRIBED") return;
+      // 호출부는 구독 전에 이미 첫 조회를 한다. 재접속 때만 다시 읽어 중복 요청을 막는다.
+      if (subscribedOnce) onChange();
+      else subscribedOnce = true;
     });
   const refresh = () => onChange();
   window.addEventListener("focus", refresh);

@@ -58,6 +58,7 @@ import { TeachingQuestionAlert } from "./components/student/TeachingQuestionAler
 import RedoAlertBar from "./components/student/RedoAlertBar";
 import IdiomTestBanner from "./components/student/IdiomTestBanner";
 import { NewVersionBanner } from "./components/system/NewVersionBanner";
+import { StudentNotificationsProvider } from "./hooks/useStudentNotifications";
 
 const queryClient = new QueryClient();
 
@@ -70,6 +71,7 @@ const App = () => (
         <Sonner />
         <NewVersionBanner />
         <BrowserRouter>
+          <StudentNotificationsProvider>
           <TeachingOverlay />
           <RedoAlertBar />
           <IdiomTestBanner />
@@ -449,6 +451,7 @@ const App = () => (
             <Route path="/blog-skin" element={<BlogSkin />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
+          </StudentNotificationsProvider>
         </BrowserRouter>
         </StaffProvider>
       </HintSettingsProvider>

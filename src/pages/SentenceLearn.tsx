@@ -535,7 +535,7 @@ const SentenceLearn = () => {
           readMyProg(found.id),
           fetchExtraction(found.id),
           fetchOwnerProgressForSentence(found.id),
-          fetchMyProfile(),
+          prof0 ?? fetchMyProfile(),
           fetchAttemptLogs(found.id),
           fetchAttemptCount(found.id),
           // 특별과제 lookup (마감일 무관 · 본인) — 회독(assignment id)이 지정되면 그 회독의 옵션을 사용
