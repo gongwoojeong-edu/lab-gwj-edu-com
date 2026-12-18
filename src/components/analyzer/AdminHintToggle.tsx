@@ -3,7 +3,7 @@ import { ShieldCheck } from "lucide-react";
 import { useHintSettings } from "./HintSettingsContext";
 
 /**
- * 헤더에 노출되는 디렉터(원장) 전용 토글.
+ * 헤더에 노출되는 원장·선생님 전용 토글.
  * - 학생별 한글 힌트 허용
  * (수식선/지시어 화살표는 분석되었다면 항상 표시되므로 토글 제거)
  */

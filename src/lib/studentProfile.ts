@@ -57,10 +57,15 @@ export const updateStudentHintMode = async (
   userId: string,
   enabled: boolean,
 ): Promise<void> => {
-  await supabase
+  const { data, error } = await supabase
     .from("student_profiles")
     .update({ hint_mode_enabled: enabled })
-    .eq("user_id", userId);
+    .eq("user_id", userId)
+    .select("user_id");
+  if (error) throw error;
+  if (!data || data.length === 0) {
+    throw new Error("학생 계정을 찾지 못했거나 힌트 설정 변경 권한이 없습니다.");
+  }
 };
 
 export const fetchStudentFailCounts = async (): Promise<Record<string, number>> => {

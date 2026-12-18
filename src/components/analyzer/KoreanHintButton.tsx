@@ -75,7 +75,7 @@ export const KoreanHintButton = ({ korean, durationMs = 5000 }: KoreanHintButton
       )}
       {!hintEnabled && (
         <p className="text-[11px] text-muted-foreground/60 italic font-kr">
-          원장님이 비활성화한 학생입니다
+          선생님이 비활성화한 학생입니다
         </p>
       )}
     </div>

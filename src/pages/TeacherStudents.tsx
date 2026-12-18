@@ -23,6 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import {
   Table,
   TableBody,
@@ -38,7 +39,7 @@ import { LEVELS, LEVEL_LABEL, type LevelCode } from "@/lib/levels";
 import { useLevelLabels } from "@/hooks/useLevelLabels";
 import { toast } from "@/hooks/use-toast";
 import { SkipPreManagerDialog } from "@/components/teacher/SkipPreManagerDialog";
-import { updateStudentStartLevel, updateStudentStartScope } from "@/lib/studentProfile";
+import { updateStudentHintMode, updateStudentStartLevel, updateStudentStartScope } from "@/lib/studentProfile";
 import StudentScopeDialog, { type ScopeDialogTarget } from "@/components/teacher/StudentScopeDialog";
 import { fetchScopeStatusMap, type ScopeStatus } from "@/lib/progressScope";
 
@@ -152,6 +153,8 @@ const TeacherStudents = () => {
   const [analysisSaving, setAnalysisSaving] = useState<string | null>(null);
   const [timeLimitByName, setTimeLimitByName] = useState<Record<string, number>>({});
   const [timeLimitSaving, setTimeLimitSaving] = useState<string | null>(null);
+  const [hintByUserId, setHintByUserId] = useState<Record<string, boolean>>({});
+  const [hintSavingUserId, setHintSavingUserId] = useState<string | null>(null);
   const [expandedStudentId, setExpandedStudentId] = useState<string | null>(null);
   const [profileUserIdByName, setProfileUserIdByName] = useState<Record<string, string>>({});
   const [profileNoByName, setProfileNoByName] = useState<Record<string, string>>({});
@@ -239,6 +242,24 @@ const TeacherStudents = () => {
       return false;
     } finally {
       setTimeLimitSaving(null);
+    }
+  };
+
+  const saveHintMode = async (s: Student, enabled: boolean) => {
+    const uid = s.userId ?? profileUserIdByName[s.name];
+    if (!uid) {
+      toast({ title: "계정 매칭 실패", description: `'${s.name}' 학생은 DB 계정이 없습니다.`, variant: "destructive" });
+      return;
+    }
+    setHintSavingUserId(uid);
+    try {
+      await updateStudentHintMode(uid, enabled);
+      setHintByUserId((prev) => ({ ...prev, [uid]: enabled }));
+      toast({ title: `${s.name} 한글 힌트 ${enabled ? "ON" : "OFF"} 저장` });
+    } catch (e) {
+      toast({ title: "한글 힌트 설정 저장 실패", description: (e as Error).message, variant: "destructive" });
+    } finally {
+      setHintSavingUserId(null);
     }
   };
 
@@ -366,7 +387,7 @@ const TeacherStudents = () => {
       const { data, error } = await supabase
         .from("student_profiles")
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        .select("user_id, student_no, display_name, start_level, current_level, actual_grade, created_at, word_test_pass_threshold, analysis_pass_threshold, word_test_time_limit_sec, start_series_id, start_volume_id, start_unit_id, teacher_id, homeroom_teacher_id, campus, orbit_class_name, orbit_class_schedule, orbit_enrollment_active") as { data: any[] | null; error: { message: string } | null };
+        .select("user_id, student_no, display_name, start_level, current_level, actual_grade, created_at, word_test_pass_threshold, analysis_pass_threshold, word_test_time_limit_sec, hint_mode_enabled, start_series_id, start_volume_id, start_unit_id, teacher_id, homeroom_teacher_id, campus, orbit_class_name, orbit_class_schedule, orbit_enrollment_active") as { data: any[] | null; error: { message: string } | null };
       if (error) {
         toast({ title: "학생 목록 불러오기 실패", description: error.message, variant: "destructive" });
       }
@@ -391,6 +412,7 @@ const TeacherStudents = () => {
       const wtMap: Record<string, number> = {};
       const anMap: Record<string, number> = {};
       const tlMap: Record<string, number> = {};
+      const hintMap: Record<string, boolean> = {};
       const userMap: Record<string, string> = {};
       const noMap: Record<string, string> = {};
       const gradeMap: Record<string, string> = {};
@@ -400,6 +422,7 @@ const TeacherStudents = () => {
         wtMap[name] = Number(row.word_test_pass_threshold ?? 0.8);
         anMap[name] = Number(row.analysis_pass_threshold ?? 0.3);
         tlMap[name] = Number(row.word_test_time_limit_sec ?? 20);
+        hintMap[row.user_id] = row.hint_mode_enabled === true;
         userMap[name] = row.user_id;
         if (row.student_no) noMap[name] = row.student_no;
         gradeMap[name] = row.actual_grade ?? "";
@@ -437,6 +460,7 @@ const TeacherStudents = () => {
       setThresholdByName(wtMap);
       setAnalysisByName(anMap);
       setTimeLimitByName(tlMap);
+      setHintByUserId(hintMap);
       setProfileUserIdByName(userMap);
       setProfileNoByName(noMap);
       setActualGradeByName(gradeMap);
@@ -912,6 +936,7 @@ const TeacherStudents = () => {
               <TableHead className="font-bold text-foreground">학습 레벨</TableHead>
               <TableHead className="font-bold text-foreground">단어 통과%</TableHead>
               <TableHead className="font-bold text-foreground">분석 통과%</TableHead>
+              <TableHead className="font-bold text-foreground">한글 힌트</TableHead>
               <TableHead className="font-bold text-foreground">단어시험 제한</TableHead>
               <TableHead className="font-bold text-foreground">등록일</TableHead>
               <TableHead className="font-bold text-foreground">상태</TableHead>
@@ -921,7 +946,7 @@ const TeacherStudents = () => {
           <TableBody>
             {sorted.length === 0 && (
               <TableRow>
-                <TableCell colSpan={11} className="text-center text-sm text-muted-foreground py-10">
+                <TableCell colSpan={12} className="text-center text-sm text-muted-foreground py-10">
                   등록된 학생이 없습니다. 우측 상단 [학생 추가]로 시작하세요.
                 </TableCell>
               </TableRow>
@@ -1071,6 +1096,19 @@ const TeacherStudents = () => {
                       />
                     </TableCell>
                     <TableCell>
+                      <div className="flex items-center gap-2">
+                        <Switch
+                          checked={s.userId ? (hintByUserId[s.userId] ?? false) : false}
+                          onCheckedChange={(enabled) => saveHintMode(s, enabled)}
+                          disabled={!hasAccount || hintSavingUserId === s.userId}
+                          aria-label={`${s.name} 한글 힌트 보기`}
+                        />
+                        <span className="text-xs text-muted-foreground">
+                          {s.userId && hintByUserId[s.userId] ? "ON" : "OFF"}
+                        </span>
+                      </div>
+                    </TableCell>
+                    <TableCell>
                       <SaveNumberInput
                         value={tlSec}
                         min={0}
@@ -1163,7 +1201,7 @@ const TeacherStudents = () => {
                   </TableRow>
                   {isExpanded && (
                     <TableRow>
-                      <TableCell colSpan={9} className="bg-muted/20 py-5">
+                      <TableCell colSpan={12} className="bg-muted/20 py-5">
                         {profileUserIdByName[s.name] ? (
                           <DailyTestSummary userId={profileUserIdByName[s.name]} days={14} />
                         ) : (
