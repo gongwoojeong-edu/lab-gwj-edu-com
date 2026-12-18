@@ -22,6 +22,7 @@ interface Props {
   /** 재시험 복습에서는 결과 저장용 id와 분리한 원문 id·복습 회차로 스킵을 요청한다. */
   skipRequestSentenceId?: string;
   skipRequestActivityId?: string;
+  completedAfter?: string;
   entries: WordTestEntry[];
   onCompleted: () => void;
 }
@@ -39,7 +40,7 @@ type FlagType = "stuck" | "teacher_skip";
 
 const emptyScores = (): StageScores => ({ syllable: 0, speak: 0, spell: 0, meaning: 0 });
 
-export const WordPreStep = ({ sentenceId, skipRequestSentenceId, skipRequestActivityId, entries, onCompleted }: Props) => {
+export const WordPreStep = ({ sentenceId, skipRequestSentenceId, skipRequestActivityId, completedAfter, entries, onCompleted }: Props) => {
   const requestSentenceId = skipRequestSentenceId ?? sentenceId;
   const requestActivityId = skipRequestActivityId ?? "normal";
   const [stageIdx, setStageIdx] = useState(0);
@@ -70,7 +71,7 @@ export const WordPreStep = ({ sentenceId, skipRequestSentenceId, skipRequestActi
   useEffect(() => {
     let mounted = true;
     setLoading(true);
-    fetchLatestWordPre(sentenceId).then((r) => {
+    fetchLatestWordPre(sentenceId, completedAfter).then((r) => {
       if (!mounted) return;
       if (r?.completed) {
         setDone(true);
@@ -86,7 +87,7 @@ export const WordPreStep = ({ sentenceId, skipRequestSentenceId, skipRequestActi
     return () => {
       mounted = false;
     };
-  }, [sentenceId]);
+  }, [sentenceId, completedAfter]);
 
   const resetAll = () => {
     setStageIdx(0);

@@ -309,6 +309,13 @@
       "when": 1797502275693,
       "tag": "0043_scope_word_learning_skip_to_activity",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797583140181,
+      "tag": "0044_approval_relearning_start_step",
+      "breakpoints": true
     }
   ]
 }

@@ -1100,6 +1100,7 @@ export type Database = {
           manual_copy_suspect: boolean
           memo: string | null
           praise_text: string | null
+          redo_start_step: string | null
           requested_at: string
           resolved_feedback: boolean
           sentence_id: string
@@ -1124,6 +1125,7 @@ export type Database = {
           manual_copy_suspect?: boolean
           memo?: string | null
           praise_text?: string | null
+          redo_start_step?: string | null
           requested_at?: string
           resolved_feedback?: boolean
           sentence_id: string
@@ -1147,6 +1149,7 @@ export type Database = {
           manual_copy_suspect?: boolean
           memo?: string | null
           praise_text?: string | null
+          redo_start_step?: string | null
           requested_at?: string
           resolved_feedback?: boolean
           sentence_id?: string

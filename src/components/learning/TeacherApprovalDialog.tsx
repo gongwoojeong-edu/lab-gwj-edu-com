@@ -1,6 +1,8 @@
 import { PunctuationMarkSummary } from "@/components/learning/PunctuationMarkSummary";
 import { AnalysisLabeledText } from "@/components/learning/AnalysisLabeledText";
 import { SkeletonKeyEditor } from "@/components/learning/SkeletonKeyEditor";
+import { RelearningStartSelector } from "@/components/learning/RelearningStartSelector";
+import type { RelearningStep } from "@/lib/learningStepPolicy";
 import { PronounReferentReview } from "@/components/learning/PronounReferentReview";
 import type { SentenceToken } from "@/data/sentences";
 import type { TranslationAnalysisAnswers } from "@/lib/translationAnalysis";
@@ -139,6 +141,7 @@ export const TeacherApprovalDialog = ({
   const [pin, setPin] = useState("");
   const [storedPin, setStoredPin] = useState<string | null | undefined>(undefined);
   const [grade, setGrade] = useState<ApprovalGrade | null>(null);
+  const [redoStartStep, setRedoStartStep] = useState<RelearningStep>("analysis");
   const [memo, setMemo] = useState<StructuredMemo>(emptyMemo());
   /** 선생님이 직접 적는 칭찬 한 줄 (excellent/good일 때만 노출) */
   const [praise, setPraise] = useState("");
@@ -350,7 +353,7 @@ export const TeacherApprovalDialog = ({
 
   const saveDraft = (silent = false) => {
     try {
-      const payload = { memo, praise, grade, savedAt: Date.now() };
+      const payload = { memo, praise, grade, redoStartStep, savedAt: Date.now() };
       localStorage.setItem(DRAFT_KEY, JSON.stringify(payload));
       setDraftSavedAt(payload.savedAt);
       if (!silent) {
@@ -540,6 +543,7 @@ export const TeacherApprovalDialog = ({
     if (!open) return;
     setPin("");
     setGrade(null);
+    setRedoStartStep("analysis");
     setMemo(parseMemo(initialMemo));
     setPraise("");
     setDraftSavedAt(null);
@@ -551,6 +555,7 @@ export const TeacherApprovalDialog = ({
         if (d?.memo && typeof d.memo === "object") setMemo({ ...emptyMemo(), ...d.memo });
         if (typeof d?.praise === "string") setPraise(d.praise);
         if (d?.grade) setGrade(d.grade);
+        if (d?.redoStartStep === "pre" || d?.redoStartStep === "analysis" || d?.redoStartStep === "translation") setRedoStartStep(d.redoStartStep);
         if (typeof d?.savedAt === "number") setDraftSavedAt(d.savedAt);
       }
     } catch {
@@ -682,7 +687,7 @@ export const TeacherApprovalDialog = ({
     const t = setTimeout(() => saveDraft(true), 800);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [memo, praise, grade, open]);
+  }, [memo, praise, grade, redoStartStep, open]);
 
   const endTeaching = async () => {
     if (!studentUserId) return;
@@ -734,6 +739,7 @@ export const TeacherApprovalDialog = ({
         approvalId,
         sentenceId,
         grade: effectiveGrade,
+        redoStartStep: effectiveGrade === "redo" ? redoStartStep : undefined,
         memo: serializeMemo(memo) ?? "",
         // 회차 멘트("다시"/"견뎌"/"옳지")와 직접 입력한 칭찬은 등급과 무관하게 전달한다
         praise: praise.trim() ? praise : undefined,
@@ -1173,6 +1179,10 @@ export const TeacherApprovalDialog = ({
               </div>
             )}
           </div>
+
+          {grade === "redo" && (
+            <RelearningStartSelector value={redoStartStep} onChange={setRedoStartStep} />
+          )}
 
           {(grade === "excellent" ||
             grade === "good" ||

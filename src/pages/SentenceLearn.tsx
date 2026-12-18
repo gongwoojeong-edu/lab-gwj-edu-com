@@ -96,7 +96,8 @@ import { getCurrentUserId, waitForAuthReady } from "@/lib/authState";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { checkMySkeleton, ensureSkeleton, sentenceWords, shouldCheckSkeletonOnEntry } from "@/lib/analysisSkeleton";
 import { SkeletonGatePanel } from "@/components/learning/SkeletonGatePanel";
-import { allowsRelearningTranslation, type RelearningStep } from "@/lib/learningStepPolicy";
+import { allowsRelearningTranslation, teacherRelearningStep, relearningEntryState, resolveRelearningChoice, resumeRelearningStep, RELEARNING_STEP_LABELS, type RelearningStep } from "@/lib/learningStepPolicy";
+import { fetchLatestWordPre } from "@/lib/wordPre";
 
 type Step = "pre" | "wordtest" | "analysis" | "translation";
 
@@ -192,6 +193,7 @@ const SentenceLearn = () => {
   const [relearning, setRelearning] = useState(false);
   const [relearningChoiceOpen, setRelearningChoiceOpen] = useState(false);
   const [relearningStep, setRelearningStep] = useState<RelearningStep | null>(null);
+  const [teacherAssignedStep, setTeacherAssignedStep] = useState<RelearningStep | null>(null);
   const relearningTranslationAllowed = allowsRelearningTranslation(relearning, relearningStep);
   const [profile, setProfile] = useState<StudentProfile | null>(null);
   const [previousStatus, setPreviousStatus] = useState<"pending" | "pass" | "fail" | "hold">("pending");
@@ -592,9 +594,11 @@ const SentenceLearn = () => {
         !!latestApproval?.created_at &&
         new Date(latestApproval.created_at).getTime() > new Date(redoAt).getTime();
       const redoPending = !!redoAt && !resubmittedAfterRedo;
+      const assignedRelearningStep = teacherRelearningStep(redoPending, latestApproval?.grade, latestApproval?.redo_start_step);
+      setTeacherAssignedStep(masterMode ? null : assignedRelearningStep);
       setRelearning(!masterMode && (restartParam || redoPending));
-      setRelearningStep(null);
-      setRelearningChoiceOpen(!masterMode && (restartParam || redoPending));
+      setRelearningStep(masterMode ? null : assignedRelearningStep);
+      setRelearningChoiceOpen(!masterMode && !assignedRelearningStep && (restartParam || redoPending));
 
       // 현재 문장에 답하지 않은(또는 오답 판정된) 첨삭 질문이 있으면
       // 이 문장에 머물러 답하게 한다. 미답변 질문이 2개 이상 다른 문장에 걸려 있을 때
@@ -647,6 +651,11 @@ const SentenceLearn = () => {
         translation: assignRes ? !!assignRes.include_translation : true,
         wordtest: assignRes ? !!assignRes.include_wordtest : true,
       }, masterMode);
+      if (!masterMode && assignedRelearningStep) {
+        flags.translation = true;
+        if (assignedRelearningStep !== "translation") flags.analysis = true;
+        if (assignedRelearningStep === "pre") flags.pre = true;
+      }
       if (mounted) setMasterRegistered(null);
       setSkipFlags(flags);
 
@@ -677,7 +686,8 @@ const SentenceLearn = () => {
 
       // 첫 학습과 재학습은 뼈대 통과를 확인한다. 과거 해석 열람은 이전 단계로 되돌리지 않는다.
       let skeletonReviewRequiredEff = false;
-      if (shouldCheckSkeletonOnEntry({
+      let currentRedoAnalysisPassed = false;
+      if (assignedRelearningStep !== "translation" && shouldCheckSkeletonOnEntry({
         masterMode,
         analysisIncluded: flags.analysis,
         translationDone: translationDoneEff,
@@ -685,6 +695,7 @@ const SentenceLearn = () => {
       })) {
         try {
           const sk = await ensureSkeleton(found.id);
+          currentRedoAnalysisPassed = !sk.gate || sk.requiredTotal === 0 || (!!sk.passedAt && !!redoAt && new Date(sk.passedAt).getTime() >= new Date(redoAt).getTime());
           // 선생님이 요청을 승인한 경우에도 passedAt이 생기므로 다음 접속에서는 해석 단계부터 연다.
           if (sk.gate && sk.passedAt) analysisDoneEff = true;
           else if (sk.gate) {
@@ -764,7 +775,19 @@ const SentenceLearn = () => {
       setPreDone(preEff);
       setWordtestDone(wtEff);
 
-      if (masterMode) setStep("analysis");
+      if (!masterMode && assignedRelearningStep) {
+        const entry = relearningEntryState(assignedRelearningStep);
+        const currentWords = assignedRelearningStep === "pre" && redoAt
+          ? await withLearnLoadTimeout(fetchLatestWordPre(found.id, redoAt), "재학습 단어 완료 불러오기") : null;
+        const wordsDone = entry.preDone || !hasWords || !!currentWords?.completed;
+        const testsDone = entry.wordtestDone || !hasWords || !flags.wordtest || wordtestAllPassed;
+        setPreDone(wordsDone);
+        setWordtestDone(testsDone);
+        setAnalysisDone(entry.analysisDone || currentRedoAnalysisPassed);
+        setTranslationDone(entry.translationDone);
+        setStep(resumeRelearningStep(assignedRelearningStep, wordsDone, testsDone, currentRedoAnalysisPassed));
+      }
+      else if (masterMode) setStep("analysis");
       else if (skeletonReviewRequiredEff) setStep("analysis");
       else if (translationDoneEff) setStep("translation");
       else if (analysisDoneEff && flags.translation) setStep("translation");
@@ -867,7 +890,7 @@ const SentenceLearn = () => {
       wordtest: { done: wordtestDone, locked: skipFlags.pre && !preDone, skipped: !skipFlags.wordtest },
       analysis: {
         done: analysisDone,
-        locked: !relearning && ((skipFlags.pre && !preDone) || (skipFlags.wordtest && !wordtestDone) || (translationDone && !masterMode)),
+        locked: (teacherAssignedStep === "pre" && ((skipFlags.pre && !preDone) || (skipFlags.wordtest && !wordtestDone))) || (!relearning && ((skipFlags.pre && !preDone) || (skipFlags.wordtest && !wordtestDone) || (translationDone && !masterMode))),
         skipped: !skipFlags.analysis,
       },
       translation: {
@@ -879,7 +902,7 @@ const SentenceLearn = () => {
         skipped: !skipFlags.translation,
       },
     }),
-    [preDone, wordtestDone, analysisDone, translationDone, skipFlags, masterMode, relearning, relearningTranslationAllowed],
+    [preDone, wordtestDone, analysisDone, translationDone, skipFlags, masterMode, relearning, relearningTranslationAllowed, teacherAssignedStep],
   );
 
   /** 다음으로 진입 가능한 OFF가 아닌 단계로 자동 점프 */
@@ -1066,9 +1089,12 @@ const SentenceLearn = () => {
     const isHeld = approval.status === "held";
     if (!isHeld && approval.grade === "redo") {
       const ment = approval.praise_text?.trim() || null;
-      setRedoRequestedAt(new Date().toISOString());
+      setRedoRequestedAt(approval.approved_at ?? new Date().toISOString());
       setRedoMemo(approval.memo);
       setRedoMent(ment);
+      const selected = teacherRelearningStep(true, approval.grade, approval.redo_start_step);
+      setTeacherAssignedStep(selected);
+      if (selected) beginRelearning(selected, selected);
       toast({
         title: ment ? `${ment} — 선생님 추가학습 요청` : "선생님 추가학습 요청",
         description: memoToPlainText(approval.memo) || "한 번 더 제출해 주세요.",
@@ -1131,17 +1157,28 @@ const SentenceLearn = () => {
 
   const startRetryNow = () => {
     setShowFailIntro(false);
+    if (teacherAssignedStep) { beginRelearning(teacherAssignedStep); return; }
     setRelearning(true);
     setRelearningChoiceOpen(true);
   };
 
-  const beginRelearning = (selected: RelearningStep) => {
+  const beginRelearning = (requested: RelearningStep, assigned: RelearningStep | null = teacherAssignedStep) => {
+    const selected = resolveRelearningChoice(assigned, requested);
     setRelearning(true);
     setRelearningStep(selected);
     setRelearningChoiceOpen(false);
-    setTranslationDone(false);
+    const entry = relearningEntryState(selected);
+    setTranslationDone(entry.translationDone);
+    setAnalysisDone(entry.analysisDone);
+    setPreDone(entry.preDone);
+    setWordtestDone(entry.wordtestDone);
     setPendingApproval(null);
-    if (selected === "analysis") setAnalysisDone(false);
+    setSkipFlags((flags) => ({
+      ...flags,
+      translation: true,
+      analysis: selected !== "translation" ? true : flags.analysis,
+      pre: selected === "pre" ? true : flags.pre,
+    }));
     setStep(selected);
   };
 
@@ -1559,9 +1596,9 @@ const SentenceLearn = () => {
               <Button
                 size="sm"
                 variant="default"
-                onClick={() => { setRelearning(true); setRelearningChoiceOpen(true); }}
+                onClick={startRetryNow}
               >
-                추가학습 시작 — 단계 선택
+                {teacherAssignedStep ? `추가학습 시작 — ${RELEARNING_STEP_LABELS[teacherAssignedStep]}` : "추가학습 시작 — 단계 선택"}
               </Button>
             </div>
           </Card>
@@ -1713,7 +1750,7 @@ const SentenceLearn = () => {
         )}
 
         {/* Step tabs */}
-        <Dialog open={relearningChoiceOpen} onOpenChange={setRelearningChoiceOpen}>
+        <Dialog open={relearningChoiceOpen && !teacherAssignedStep} onOpenChange={setRelearningChoiceOpen}>
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
               <DialogTitle>재학습을 어디서 시작할까요?</DialogTitle>
@@ -1762,6 +1799,9 @@ const SentenceLearn = () => {
         </div>
 
         {/* Step content */}
+        {relearning && relearningStep && (
+          <p className="text-sm font-semibold text-primary" role="status">재학습 시작: {RELEARNING_STEP_LABELS[relearningStep]}</p>
+        )}
         {step === "pre" && (
           entries.length === 0 ? (
             <Card className="p-6 space-y-3 border-primary/30 bg-gradient-to-br from-primary/5 to-accent/5">
@@ -1789,6 +1829,8 @@ const SentenceLearn = () => {
           ) : (
             <WordPreStep
               sentenceId={sentence.id}
+              completedAfter={relearning && relearningStep === "pre" ? redoRequestedAt ?? undefined : undefined}
+              skipRequestActivityId={relearning && relearningStep === "pre" && redoRequestedAt ? `redo_${redoRequestedAt}` : undefined}
               entries={entries}
               onCompleted={async () => {
                 setPreDone(true);

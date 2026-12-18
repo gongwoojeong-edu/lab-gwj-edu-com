@@ -12,6 +12,7 @@ import { fetchHeldTeachers } from "./heldTeachers";
 import { excludeWithdrawn, withdrawnStudentIds, type EnrollmentRow } from "./withdrawnStudents";
 import { requestNotificationsRefresh } from "./studentInbox";
 import { excludeClassQueued, fetchOpenClassReviewMarks } from "./classReview";
+import { type RelearningStep, RELEARNING_STEP_LABELS } from "./learningStepPolicy";
 
 export type ApprovalStatus = "pending" | "approved" | "held";
 
@@ -55,6 +56,7 @@ export interface SentenceApproval {
   resolved_feedback?: boolean | null;
   /** 선생님 수동 복붙 의심 표시 (재학습도 허용). */
   manual_copy_suspect?: boolean;
+  redo_start_step?: RelearningStep | null;
 }
 
 /** 본 학생의 해당 문장 최신 행.
@@ -147,6 +149,7 @@ export const approveSentenceRequest = async (input: {
   /** 승인창에서 이전 첨삭 항목을 "해결됨"으로 체크하고 승인한 경우 true.
    *  재학습 해결 칭찬(comeback) 트리거. */
   resolvedFeedback?: boolean;
+  redoStartStep?: RelearningStep;
 }): Promise<void> => {
   const approverId = await getCurrentUserId();
   const nowIso = new Date().toISOString();
@@ -182,6 +185,7 @@ export const approveSentenceRequest = async (input: {
     .update({
       status: "approved",
       grade: input.grade,
+      redo_start_step: input.grade === "redo" ? input.redoStartStep ?? null : null,
       memo: input.memo?.trim() || null,
       praise_text: praiseTrimmed,
       resolved_feedback: !!input.resolvedFeedback,
@@ -297,7 +301,7 @@ export const approveSentenceRequest = async (input: {
             : praiseLine
               ? `${praiseLine} · ${GRADE_LABEL[input.grade]}`
               : `선생님 학습평가: ${GRADE_LABEL[input.grade]}`,
-      body: [congrats, memoText]
+      body: [isRedo && input.redoStartStep ? `재학습 시작: ${RELEARNING_STEP_LABELS[input.redoStartStep]}` : null, congrats, memoText]
         .filter(Boolean)
         .join("\n\n") || null,
       grade: input.grade,

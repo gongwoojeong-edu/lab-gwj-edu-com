@@ -34,15 +34,16 @@ export const insertWordPreResult = async (
   });
 };
 
-export const fetchLatestWordPre = async (sentenceId: string): Promise<WordPreResult | null> => {
+export const fetchLatestWordPre = async (sentenceId: string, completedAfter?: string): Promise<WordPreResult | null> => {
   const userId = await getCurrentUserId();
   if (!userId) return null;
-  const { data } = await supabase
+  let query = supabase
     .from("word_pre_results")
     .select("sentence_id, known_words, unknown_words, completed")
     .eq("user_id", userId)
-    .eq("sentence_id", sentenceId)
-    .order("taken_at", { ascending: false })
+    .eq("sentence_id", sentenceId);
+  if (completedAfter) query = query.gte("taken_at", completedAfter);
+  const { data } = await query.order("taken_at", { ascending: false })
     .limit(1)
     .maybeSingle();
   return (data as WordPreResult) ?? null;
