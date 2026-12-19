@@ -2,10 +2,15 @@ import { referentCandidates, referentReviewStatus, splitWords, isAnswerComplete,
 import { PUNCTUATION_KINDS, scanPunctuation, type PunctuationAnswer } from './punctuationMarks';
 
 export type AnswerGroup = 'correct' | 'wrong' | 'check' | 'none';
-export type AnswerFilter = 'all' | AnswerGroup;
+export type AnswerFilter = 'all' | 'ready' | 'review';
 export type AnswerClassification = { referents: AnswerGroup; punctuation: AnswerGroup };
-export const ANSWER_FILTER_LABELS: Record<AnswerFilter, string> = { all: '전체', wrong: '오답', correct: '정답', check: '확인 필요', none: '대상 없음' };
-export const ANSWER_FILTERS: AnswerFilter[] = ['all', 'wrong', 'correct', 'check', 'none'];
+export const ANSWER_FILTER_LABELS: Record<AnswerGroup | AnswerFilter, string> = { all: '전체', ready: '승인가능', review: '검토필요', wrong: '오답', correct: '정답', check: '확인 필요', none: '대상 없음' };
+export const ANSWER_FILTERS: AnswerFilter[] = ['all', 'ready', 'review'];
+export function normalizeAnswerFilter(value: string | null): AnswerFilter {
+  if (value === 'ready' || value === 'correct' || value === 'none') return 'ready';
+  if (value === 'review' || value === 'wrong' || value === 'check') return 'review';
+  return 'all';
+}
 export type StoredAnswerReview = { source_key: string; items: unknown };
 
 function summarize(statuses: Exclude<AnswerGroup, 'none'>[]): AnswerGroup {
@@ -77,5 +82,8 @@ export function answerKindLabel(kind: '지시어' | '문장부호', group: Answe
 }
 
 export function matchesAnswerFilter(value: AnswerClassification | undefined, filter: AnswerFilter): boolean {
-  return filter === 'all' || (!!value && overallAnswerGroup(value) === filter);
+  if (filter === 'all') return true;
+  if (!value) return false;
+  const group = overallAnswerGroup(value);
+  return filter === 'ready' ? group === 'correct' || group === 'none' : group === 'wrong' || group === 'check';
 }

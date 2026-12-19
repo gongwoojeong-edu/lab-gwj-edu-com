@@ -6,7 +6,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { ApprovalAnswerTabs } from "@/components/teacher/ApprovalAnswerTabs";
 import { fetchApprovalAnswerClassifications } from "@/lib/approvalAnswerClassificationStore";
-import { ANSWER_FILTERS, answerKindLabel, matchesAnswerFilter, type AnswerFilter } from "@/lib/approvalAnswerClassification";
+import { normalizeAnswerFilter, answerKindLabel, matchesAnswerFilter, type AnswerFilter } from "@/lib/approvalAnswerClassification";
 import { setManualCopySuspicion } from "@/lib/manualCopySuspicion";
 import { TeacherLayout } from "@/components/teacher/TeacherLayout";
 import { Card } from "@/components/ui/card";
@@ -589,8 +589,7 @@ const PendingApprovals = () => {
 
   const [answerParams, setAnswerParams] = useSearchParams();
   const readAnswerFilter = (key: string): AnswerFilter => {
-    const value = answerParams.get(key) as AnswerFilter;
-    return ANSWER_FILTERS.includes(value) ? value : "all";
+    return normalizeAnswerFilter(answerParams.get(key));
   };
   const answerFilter = readAnswerFilter("answers");
   const setAnswerFilter = (key: string, value: AnswerFilter) => setAnswerParams(previous => {
@@ -848,7 +847,7 @@ const PendingApprovals = () => {
 
         {tab === "pending" && aiReviewFilter === "looks_good" && <div className="space-y-3 rounded-md border p-3">
           <ApprovalAnswerTabs label="지시어·문장부호" values={answerValues} value={answerFilter} onChange={value => setAnswerFilter("answers", value)} />
-          <p className="text-xs text-muted-foreground">지시어·문장부호 중 한 곳이라도 틀리면 오답, 틀린 곳 없이 미제출·미판정·판단 불가가 있으면 확인 필요, 확인할 대상이 모두 맞으면 정답입니다. 대상 없음은 지시어와 문장부호가 둘 다 없는 문장입니다.</p>
+          <p className="text-xs text-muted-foreground">승인가능: 한글해석이 대체로 양호하고, 지시어·문장부호는 모두 정답이거나 확인할 대상이 없는 문장입니다. 검토필요: 지시어·문장부호에 오답, 답안 누락 또는 미판정·판단 불가가 있는 문장입니다. 최종 승인은 선생님이 판단합니다.</p>
           {answerGroups.isFetching && <div role="status" className="text-xs text-muted-foreground">지시어·문장부호 분류를 불러오는 중…</div>}
           {answerGroups.isError && <div role="alert" className="flex items-center gap-2 text-sm text-destructive">지시어·문장부호 분류를 불러오지 못했습니다.
             <Button size="sm" variant="outline" onClick={() => void answerGroups.refetch()}>분류 다시 불러오기</Button>
