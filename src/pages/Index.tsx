@@ -3,6 +3,7 @@ import { isVerbPattern, selectVerbPattern, type VerbPattern } from '@/lib/verbPa
 import { elementaryOptionsRequired, readShapeOptions, shapeOptionsComplete, SHAPE_OPTION_GROUPS, type ElementaryShape, type ShapeOptions, type ShapeOptionKey } from '@/lib/elementaryShapeOptions';
 import { ElementaryShapeWord } from '@/components/analyzer/ElementaryShapeOptions';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { analysisWordAtPoint } from "@/lib/analysisPointer";
 
 import {
   AnalysisPanel,
@@ -2096,8 +2097,12 @@ const Index = ({
   useEffect(() => {
     if (!isDragging) return;
     const onUp = () => finalizeSelection();
-    window.addEventListener("mouseup", onUp);
-    return () => window.removeEventListener("mouseup", onUp);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    return () => {
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDragging]);
 
@@ -3557,14 +3562,26 @@ const Index = ({
                     role="button"
                     tabIndex={0}
                     ref={setTokenRef(idx)}
-                    onMouseDown={(e) => {
+                    data-analysis-word-index={idx}
+                    onPointerDown={(e) => {
+                      if (!e.isPrimary || e.button !== 0) return;
                       e.preventDefault();
+                      e.currentTarget.setPointerCapture(e.pointerId);
                       handleWordMouseDown(idx, e);
                     }}
-                    onMouseEnter={() => handleWordMouseEnter(idx)}
-                    onMouseUp={handleWordMouseUp}
+                    onPointerMove={(e) => {
+                      if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+                      const index = analysisWordAtPoint(sentenceContainerRef.current, e.clientX, e.clientY);
+                      if (index !== null) handleWordMouseEnter(index);
+                    }}
+                    onPointerUp={(e) => {
+                      handleWordMouseUp();
+                      if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+                    }}
+                    onPointerCancel={finalizeSelection}
+                    onLostPointerCapture={finalizeSelection}
                     className={cn(
-                      "relative inline-flex flex-col items-center cursor-pointer leading-none",
+                      "relative inline-flex flex-col items-center cursor-pointer leading-none touch-none",
                       idiomMark && "py-0.5",
                       // 결함 #5: S/V 본문 단어 색 강조
                       wordTextColorClass,
