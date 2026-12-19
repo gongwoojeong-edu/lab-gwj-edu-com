@@ -845,6 +845,10 @@ const PendingApprovals = () => {
           </div>
         )}
 
+        {tab === "pending" && aiReviewFilter === "copy_suspect" && <p className="text-xs text-muted-foreground rounded-md border p-3">
+          복붙 의심은 복사를 확정하는 표시가 아닙니다. 선생님이 직접 확인한 제출을 선택해 승인(잘함)으로 처리할 수 있습니다. 복수 승인창에서 지시어 검토를 마친 건만 승인되며, 미검토·실패 건은 남습니다.
+        </p>}
+
         {tab === "pending" && aiReviewFilter === "looks_good" && <div className="space-y-3 rounded-md border p-3">
           <ApprovalAnswerTabs label="지시어·문장부호" values={answerValues} value={answerFilter} onChange={value => setAnswerFilter("answers", value)} />
           <p className="text-xs text-muted-foreground">승인가능: 한글해석이 대체로 양호하고, 지시어·문장부호는 모두 정답이거나 확인할 대상이 없는 문장입니다. 검토필요: 지시어·문장부호에 오답, 답안 누락 또는 미판정·판단 불가가 있는 문장입니다. 최종 승인은 선생님이 판단합니다.</p>
@@ -971,7 +975,7 @@ const PendingApprovals = () => {
                 <Presentation className="w-4 h-4 mr-1" />
                 선택 수업자료로{selectedVisibleIds.length > 0 ? ` (${selectedVisibleIds.length}건)` : ""}
               </Button>}
-              {tab === "pending" && aiReviewFilter === "looks_good" && (
+              {tab === "pending" && (aiReviewFilter === "looks_good" || aiReviewFilter === "copy_suspect") && (
                 <Button
                   size="sm"
                   data-testid="open-bulk-good-approval"
