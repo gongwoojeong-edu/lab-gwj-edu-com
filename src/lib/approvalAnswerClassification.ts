@@ -81,9 +81,11 @@ export function answerKindLabel(kind: '지시어' | '문장부호', group: Answe
   return group === 'none' ? `${kind} 없음` : `${kind} ${ANSWER_FILTER_LABELS[group]}`;
 }
 
-export function matchesAnswerFilter(value: AnswerClassification | undefined, filter: AnswerFilter): boolean {
+/** openCopySuspect: 학생이 해석 과정 질문에 답하기 전의 복붙 의심 제출은 승인가능에 넣지 않는다. */
+export function matchesAnswerFilter(value: AnswerClassification | undefined, filter: AnswerFilter, openCopySuspect = false): boolean {
   if (filter === 'all') return true;
   if (!value) return false;
+  if (openCopySuspect) return filter === 'review';
   const group = overallAnswerGroup(value);
   return filter === 'ready' ? group === 'correct' || group === 'none' : group === 'wrong' || group === 'check';
 }

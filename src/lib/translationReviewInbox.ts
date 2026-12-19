@@ -12,11 +12,23 @@ export interface TranslationReviewInboxItem {
   submit_count?: number;
   feedback_count?: number;
   manual_copy_suspect?: boolean;
+  /** 해석 과정 확인 질문 상태. 질문을 보내지 않았으면 비어 있다. */
+  process_check?: "waiting" | "answered" | null;
 }
 
 /** 수동 지정은 재학습도 허용하며, 자동 판정의 첫 학습 제한은 유지한다. */
 export function isCopySuspect(item: TranslationReviewInboxItem): boolean {
   return item.manual_copy_suspect === true || isFirstLearningCopySuspect(item);
+}
+
+/** 학생이 해석 과정 질문에 아직 답하지 않은 복붙 의심 제출. 복붙 의심함과 개수는 이 기준을 쓴다. */
+export function isOpenCopySuspect(item: TranslationReviewInboxItem): boolean {
+  return isCopySuspect(item) && item.process_check !== "answered";
+}
+
+/** 학생이 답한 복붙 의심 제출은 복붙 의심함을 떠나 양호함(승인가능 판단 대상)으로 옮긴다. 승인은 선생님이 한다. */
+export function isAnsweredCopySuspect(item: TranslationReviewInboxItem): boolean {
+  return isCopySuspect(item) && item.process_check === "answered";
 }
 
 /** 첫 학습 제출만 참고 표시. 회독별 번호가 1로 돌아가도 전체 이력으로 재학습을 제외한다. */
@@ -48,6 +60,7 @@ export const TRANSLATION_REVIEW_FILTER_LABELS: Record<Exclude<TranslationReviewF
 
 /** 분류 결과가 없거나 기술 오류로 실패한 제출은 미검수함에 남긴다. */
 export function getTranslationReviewGroup(item: TranslationReviewInboxItem): TranslationReviewGroup {
+  if (isAnsweredCopySuspect(item)) return "looks_good";
   const status = item.aiReview?.status;
   return status === "needs_review" || status === "looks_good" || status === "uncertain"
     ? status
@@ -60,7 +73,7 @@ export function filterTranslationReviewInbox<T extends TranslationReviewInboxIte
 ): T[] {
   if (filter === "all") return items;
   if (filter === "copy_suspect") {
-    return items.filter(isCopySuspect);
+    return items.filter(isOpenCopySuspect);
   }
   return items.filter((item) => getTranslationReviewGroup(item) === filter);
 }
@@ -79,5 +92,5 @@ export function countTranslationReviewGroups(
 }
 
 export function countTranslationCopySuspects(items: TranslationReviewInboxItem[]): number {
-  return items.filter(isCopySuspect).length;
+  return items.filter(isOpenCopySuspect).length;
 }

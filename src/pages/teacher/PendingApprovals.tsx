@@ -38,6 +38,8 @@ import { Pencil, Save, X, BookOpen, Trash2, Search, Eye, EyeOff } from "lucide-r
 import { ClassReviewBox } from "@/components/teacher/ClassReviewBox";
 import { BulkGoodApprovalDialog } from "@/components/teacher/BulkGoodApprovalDialog";
 import { TranslationProcessCheckDialog } from "@/components/teacher/TranslationProcessCheckDialog";
+import { BulkProcessCheckDialog } from "@/components/teacher/BulkProcessCheckDialog";
+import { fetchProcessCheckSummaries } from "@/lib/translationProcessChecks";
 import { TranslationProcessCheckInbox } from "@/components/teacher/TranslationProcessCheckInbox";
 import { WeeklySubmissionReview } from "@/components/teacher/WeeklySubmissionReview";
 import { AnalysisSkipRequestInbox } from "@/components/teacher/AnalysisSkipRequestInbox";
@@ -60,6 +62,7 @@ import {
   TRANSLATION_REVIEW_FILTER_LABELS,
   TRANSLATION_REVIEW_GROUP_LABELS,
   type TranslationReviewFilter,
+  isOpenCopySuspect,
 } from "@/lib/translationReviewInbox";
 
 import {
@@ -187,6 +190,7 @@ interface Row extends SentenceApproval {
   tokens?: SentenceToken[] | null;
   korean?: string | null;
   translation?: string | null;
+  process_check?: "waiting" | "answered" | null;
   /** 해당 문장에 대해 학생이 해석을 제출한 총 횟수 */
   submit_count?: number;
   /** 선생님이 첨삭(메모/보류메모)을 남긴 총 횟수 */
@@ -600,28 +604,43 @@ const PendingApprovals = () => {
     if (value === "all") next.delete(key); else next.set(key, value);
     return next;
   }, { replace: true });
-  const goodRows = useMemo(() => filterTranslationReviewInbox(rows, "looks_good"), [rows]);
+  // 해석 과정 질문 상태: 답변한 복붙 의심 제출은 양호함(승인가능 판단)으로 옮긴다.
+  const checkSummaries = useQuery({
+    queryKey: ["translation-process-check", "summaries", effectiveTeacherAuthUserId],
+    queryFn: fetchProcessCheckSummaries,
+    enabled: tab === "pending",
+    retry: false,
+    refetchInterval: 30_000,
+  });
+  const checkedRows = useMemo<Row[]>(() => rows.map(row => {
+    const summary = checkSummaries.data?.[row.id];
+    return summary ? { ...row, process_check: summary.state } : row;
+  }), [rows, checkSummaries.data]);
+  const [bulkCheckTargets, setBulkCheckTargets] = useState<Row[] | null>(null);
+  const goodRows = useMemo(() => filterTranslationReviewInbox(checkedRows, "looks_good"), [checkedRows]);
   const answerGroups = useQuery({
     queryKey: ["approval-answer-classifications", effectiveTeacherAuthUserId, isAdmin, goodRows],
     enabled: tab === "pending" && aiReviewFilter === "looks_good" && goodRows.length > 0,
     queryFn: () => fetchApprovalAnswerClassifications(goodRows),
     retry: false,
   });
-  const answerValues = Object.values(answerGroups.data ?? {});
+  const classifiedGoodRows = goodRows.filter(row => answerGroups.data?.[row.id]);
+  const answerValues = classifiedGoodRows.map(row => answerGroups.data![row.id]);
+  const answerOpenCopySuspects = classifiedGoodRows.map(isOpenCopySuspect);
 
-  const aiReviewCounts = useMemo(() => countTranslationReviewGroups(rows), [rows]);
-  const copySuspectCount = useMemo(() => countTranslationCopySuspects(rows), [rows]);
+  const aiReviewCounts = useMemo(() => countTranslationReviewGroups(checkedRows), [checkedRows]);
+  const copySuspectCount = useMemo(() => countTranslationCopySuspects(checkedRows), [checkedRows]);
 
   const filteredRows = useMemo(() => {
     const q = deferredQuery.trim().toLowerCase();
     // 보류함: 관리자는 드롭다운으로 범위 선택, 선생님은 load 단계에서 이미 내 보류함만 스코핑됨
     let scoped =
       tab === "held" && isAdmin
-        ? filterHeldByTeacher(rows, heldFilter === "mine" ? effectiveTeacherAuthUserId ?? "" : heldFilter)
-        : rows;
+        ? filterHeldByTeacher(checkedRows, heldFilter === "mine" ? effectiveTeacherAuthUserId ?? "" : heldFilter)
+        : checkedRows;
     if (tab === "pending") scoped = filterTranslationReviewInbox(scoped, aiReviewFilter);
     if (tab === "pending" && aiReviewFilter === "looks_good") {
-      scoped = scoped.filter(row => matchesAnswerFilter(answerGroups.data?.[row.id], answerFilter));
+      scoped = scoped.filter(row => matchesAnswerFilter(answerGroups.data?.[row.id], answerFilter, isOpenCopySuspect(row)));
     }
     if (seriesFilter !== "all") {
       scoped = scoped.filter(
@@ -635,7 +654,7 @@ const PendingApprovals = () => {
         (r.student_no ?? "").toLowerCase().includes(q) ||
         r.sentence_id.toLowerCase().includes(q),
     );
-  }, [rows, deferredQuery, seriesFilter, aiReviewFilter, tab, heldFilter, effectiveTeacherAuthUserId, isAdmin, answerGroups.data, answerFilter]);
+  }, [checkedRows, deferredQuery, seriesFilter, aiReviewFilter, tab, heldFilter, effectiveTeacherAuthUserId, isAdmin, answerGroups.data, answerFilter]);
 
   // 검색어·AI 검수함·책·탭이 바뀌면 다시 첫 페이지부터
   useEffect(() => { setRenderLimit(PAGE_SIZE); }, [deferredQuery, aiReviewFilter, seriesFilter, tab, heldFilter, answerFilter]);
@@ -849,12 +868,15 @@ const PendingApprovals = () => {
         )}
 
         {tab === "pending" && aiReviewFilter === "copy_suspect" && <p className="text-xs text-muted-foreground rounded-md border p-3">
-          복붙 의심은 복사를 확정하는 표시가 아닙니다. 선생님이 직접 확인한 제출을 선택해 승인(잘함)으로 처리할 수 있습니다. 복수 승인창에서 지시어 검토를 마친 건만 승인되며, 미검토·실패 건은 남습니다.
+          복붙 의심은 복사를 확정하는 표시가 아닙니다. 제출을 선택해 ‘해석 과정 질문’을 한꺼번에 보낼 수 있고, 학생이 답하면 이 함에서 빠져 대체로 양호 → 승인가능으로 이동합니다. 선생님이 직접 확인한 제출은 바로 승인(잘함)으로 처리할 수도 있습니다.
         </p>}
+        {tab === "pending" && checkSummaries.isError && <div role="alert" className="flex items-center gap-2 text-sm text-destructive">해석 과정 질문 상태를 불러오지 못했습니다. 답변한 문장이 복붙 의심함에 남아 보일 수 있습니다.
+          <Button size="sm" variant="outline" onClick={() => void checkSummaries.refetch()}>질문 상태 다시 불러오기</Button>
+        </div>}
 
         {tab === "pending" && aiReviewFilter === "looks_good" && <div className="space-y-3 rounded-md border p-3">
-          <ApprovalAnswerTabs label="지시어·문장부호" values={answerValues} value={answerFilter} onChange={value => setAnswerFilter("answers", value)} />
-          <p className="text-xs text-muted-foreground">승인가능: 한글해석이 대체로 양호하고, 지시어·문장부호는 모두 정답이거나 확인할 대상이 없는 문장입니다. 검토필요: 지시어·문장부호에 오답, 답안 누락 또는 미판정·판단 불가가 있는 문장입니다. 최종 승인은 선생님이 판단합니다.</p>
+          <ApprovalAnswerTabs label="지시어·문장부호" values={answerValues} openCopySuspects={answerOpenCopySuspects} value={answerFilter} onChange={value => setAnswerFilter("answers", value)} />
+          <p className="text-xs text-muted-foreground">승인가능: 한글해석이 대체로 양호하고, 지시어·문장부호는 모두 정답이거나 확인할 대상이 없는 문장입니다. 검토필요: 지시어·문장부호에 오답, 답안 누락 또는 미판정·판단 불가가 있는 문장입니다. 복붙 의심 문장은 학생이 해석 과정 질문에 답한 뒤에 승인가능으로 들어옵니다. 최종 승인은 선생님이 판단합니다.</p>
           {answerGroups.isFetching && <div role="status" className="text-xs text-muted-foreground">지시어·문장부호 분류를 불러오는 중…</div>}
           {answerGroups.isError && <div role="alert" className="flex items-center gap-2 text-sm text-destructive">지시어·문장부호 분류를 불러오지 못했습니다.
             <Button size="sm" variant="outline" onClick={() => void answerGroups.refetch()}>분류 다시 불러오기</Button>
@@ -979,6 +1001,16 @@ const PendingApprovals = () => {
                 <Presentation className="w-4 h-4 mr-1" />
                 선택 수업자료로{selectedVisibleIds.length > 0 ? ` (${selectedVisibleIds.length}건)` : ""}
               </Button>}
+              {tab === "pending" && aiReviewFilter === "copy_suspect" && (
+                <Button
+                  size="sm" variant="outline"
+                  disabled={loading || deleting || classSaving || selectedVisibleIds.length === 0}
+                  onClick={() => setBulkCheckTargets(filteredRows.filter((row) => selectedIds.has(row.id)))}
+                >
+                  <Send className="w-4 h-4 mr-1" />
+                  해석 과정 질문{selectedVisibleIds.length > 0 ? ` (${selectedVisibleIds.length}건)` : ""}
+                </Button>
+              )}
               {tab === "pending" && (aiReviewFilter === "looks_good" || aiReviewFilter === "copy_suspect") && (
                 <Button
                   size="sm"
@@ -1018,7 +1050,9 @@ const PendingApprovals = () => {
               editingId !== row.sentence_id &&
               !revealedIds.has(row.id) &&
               !!row.korean?.trim();
-            const aiReviewGroup = getTranslationReviewGroup(row);
+            // 배지는 실제 AI 검수 결과만 보여준다(답변 후 양호함 이동과 구분).
+            const aiReviewGroup = getTranslationReviewGroup({ aiReview: row.aiReview });
+            const checkSummary = checkSummaries.data?.[row.id];
             return (
             <Card key={row.id} data-testid="approval-card" className={`p-4 space-y-3 ${selectedIds.has(row.id) ? "ring-2 ring-primary/50" : ""}`}>
 
@@ -1081,6 +1115,12 @@ const PendingApprovals = () => {
                       복붙 의심 · {row.manual_copy_suspect ? "수동" : `${Math.round((row.copySimilarity ?? 0) * 100)}%`}
                     </Badge>
                   )}
+                  {checkSummary && <Badge variant={checkSummary.state === "answered" ? "secondary" : "outline"} className="text-[10px]">
+                    {checkSummary.state === "answered" ? "해석 과정 답변 완료" : "해석 과정 응답 대기"}
+                  </Badge>}
+                  {checkSummary?.state === "answered" && <p className="basis-full text-xs text-muted-foreground" data-testid="process-check-answer">
+                    학생 답변: {checkSummary.answers.join(" / ")}{checkSummary.note ? ` · 추가 설명: ${checkSummary.note}` : ""}
+                  </p>}
                   <Badge
                     variant="outline"
                     className="text-[10px] border-sky-500/50 text-sky-700 dark:text-sky-300"
@@ -1256,6 +1296,11 @@ const PendingApprovals = () => {
             </div>
           )}
         </div>
+
+        {bulkCheckTargets && <BulkProcessCheckDialog
+          targets={bulkCheckTargets}
+          onOpenChange={(open) => { if (!open) { setBulkCheckTargets(null); setSelectedIds(new Set()); } }}
+        />}
 
         {bulkGoodTargets && (
           <BulkGoodApprovalDialog
