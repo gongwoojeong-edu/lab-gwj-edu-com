@@ -1313,6 +1313,11 @@ const StudentHome = () => {
                                     <Hourglass className="w-3 h-3 animate-pulse" /> 인쇄 승인 대기
                                   </span>
                                 )}
+                                {status === "print_pending" && mv?.status === "pending" && (
+                                  <span className="text-[11px] text-sky-700 dark:text-sky-300 inline-flex items-center gap-1">
+                                    <Hourglass className="w-3 h-3 animate-pulse" /> 자료열람 승인 대기
+                                  </span>
+                                )}
                                 {status === "printed" && (
                                   <>
                                     <Button
@@ -1571,7 +1576,7 @@ const StudentHome = () => {
                   </h2>
                 </div>
                 <p className="text-[11px] text-muted-foreground -mt-1">
-                  학습을 마친 유닛은 지난 유닛이라도 언제든 워크북 인쇄·자료열람을 신청할 수 있어요.
+                  유닛 학습을 마치면 워크북 인쇄·자료열람 요청이 자동으로 등록돼요. 지난 유닛은 여기에서 직접 신청할 수 있어요.
                 </p>
                 <ul className="space-y-2">
                   {(showAllMainUnits ? visibleMainUnits : visibleMainUnits.slice(0, 6)).map((u) => {
@@ -1580,10 +1585,8 @@ const StudentHome = () => {
                     const status = wf?.status ?? "learning";
                     const allDone = u.doneCount >= u.totalCount && u.totalCount > 0;
                     if (!allDone && status === "learning") return null;
-                    const canRequestMaterial =
-                      status === "printed" ||
-                      status === "workbook_submitted" ||
-                      status === "completed";
+                    // 유닛 완료 시 인쇄·자료 요청이 함께 등록되므로 인쇄 대기 중에도 자료 요청 상태를 보여준다.
+                    const canRequestMaterial = status !== "learning";
                     return (
                       <li
                         key={u.unitId}

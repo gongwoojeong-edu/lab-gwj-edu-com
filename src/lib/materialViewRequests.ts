@@ -55,11 +55,29 @@ export async function fetchHandledMaterialViewRequests(
   return (data ?? []) as MaterialViewRequest[];
 }
 
-/** 인쇄 완료 후 자료열람 요청 */
+/**
+ * 유닛 완료 시 자동 등록용. 이 유닛에 요청 기록(대기·승인·반려)이 하나라도 있으면 새로 만들지 않는다.
+ * 반려된 요청을 자동으로 되살리지 않기 위해서다. 새로 등록했으면 true.
+ */
+export async function registerMaterialViewRequest(userId: string, unitId: string): Promise<boolean> {
+  const { data: existing, error: readError } = await materialViewRequests()
+    .select("id")
+    .eq("user_id", userId)
+    .eq("unit_id", unitId)
+    .limit(1);
+  if (readError) throw readError;
+  if ((existing ?? []).length > 0) return false;
+  const { error } = await materialViewRequests().insert({ user_id: userId, unit_id: unitId });
+  // 다른 탭에서 동시에 등록된 경우(대기 중복)는 이미 등록된 것으로 본다.
+  if (error && error.code !== "23505") throw error;
+  return !error;
+}
+
+/** 유닛 학습 완료(인쇄 요청 이후) 자료열람 요청 */
 export async function requestMaterialView(userId: string, unitId: string): Promise<MaterialViewRequest> {
   const wf = await fetchUnitWorkflow(userId, unitId);
-  if (!wf || !["printed", "workbook_submitted", "completed"].includes(wf.status)) {
-    throw new Error("선생님 인쇄 후 자료열람을 요청할 수 있습니다.");
+  if (!wf || wf.status === "learning") {
+    throw new Error("유닛 학습을 모두 마친 후 자료열람을 요청할 수 있습니다.");
   }
 
   const { data: existing } = await materialViewRequests()

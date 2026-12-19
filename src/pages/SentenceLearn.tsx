@@ -55,6 +55,7 @@ import {
 } from "@/lib/nextSentence";
 import { AnalysisSkipRequestButton } from "@/components/learning/AnalysisSkipRequestButton";
 import { applyMasterKeyFlags, isMasterKeyMode } from "@/lib/masterKeyMode";
+import { autoRegisterUnitCompletionRequests } from "@/lib/unitCompletionRequests";
 import { hasMasterForSentence } from "@/lib/masterAvailability";
 import { AnalysisSubmitConfirmDialog } from "@/components/learning/AnalysisSubmitConfirmDialog";
 import {
@@ -2142,6 +2143,27 @@ const SentenceLearn = () => {
                     touchActivity: true,
                     assignmentId: asnId,
                   });
+                  // 유닛의 마지막 문장이면 인쇄·자료 요청을 자동 등록한다(승인은 선생님). 재학습 재제출은 제외.
+                  if (myUserId && !relearning && !redoRequestedAt) {
+                    void autoRegisterUnitCompletionRequests(myUserId, sentence.id)
+                      .then((result) => {
+                        if (!result.printRequested) return;
+                        toast({
+                          title: "유닛 학습 완료!",
+                          description: result.materialRequested
+                            ? "워크북 인쇄와 자료열람 요청을 자동으로 등록했어요. 선생님 승인을 기다려 주세요."
+                            : "워크북 인쇄 요청을 자동으로 등록했어요. 선생님 승인을 기다려 주세요.",
+                        });
+                      })
+                      .catch((e) => {
+                        console.error("[unit completion requests] failed", e);
+                        toast({
+                          title: "유닛 완료 요청을 자동 등록하지 못했어요",
+                          description: "홈 화면의 진도 워크북에서 인쇄·자료열람을 직접 요청해 주세요.",
+                          variant: "destructive",
+                        });
+                      });
+                  }
                   {
                     const r = await resolveNextAfterPass(sentence.id, asnId);
                     if (r.sentence && r.sentence.id !== sentence.id) {

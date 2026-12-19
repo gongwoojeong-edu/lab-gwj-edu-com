@@ -10,3 +10,4 @@
 
 - Classify approval referent items through `referentReviewStatus` in pronounReferents.ts: correct items are hidden and pass without a teacher check, only wrong/unresolved ones gate approval; individual and bulk approvals share it via PronounReferentReview.
 - Compute workbook bold marks for wrong referents/punctuation in `workbookEmphasisMeta.ts` (pure, reuses `referentReviewStatus`; admin punctuation rows win and only unkeyed AI-wrong marks qualify) and load them through `workbookEmphasis.ts`; every syntax workbook template renders originals via `emphasizeEnglishHtml` so print and approval never disagree on what is wrong.
+- Auto-register unit print and material-view requests through unitCompletionRequests.ts on a first-learning final submission; it only creates pending requests and never approves, so teacher handling in the requests inbox stays the single approval path.

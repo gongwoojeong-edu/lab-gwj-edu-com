@@ -129,6 +129,14 @@ export async function requestUnitPrint(userId: string, unitId: string): Promise<
   });
 }
 
+/** 유닛 완료 확인을 마친 호출자용: 인쇄 요청만 등록한다(자동 등록·학생 버튼 공용). */
+export async function registerUnitPrintRequest(userId: string, unitId: string): Promise<UnitWorkflowRow> {
+  return upsertWorkflow(userId, unitId, {
+    status: "print_pending",
+    print_requested_at: new Date().toISOString(),
+  });
+}
+
 /** 선생님: 유닛 워크북 인쇄 완료 */
 export async function markUnitPrinted(userId: string, unitId: string): Promise<UnitWorkflowRow> {
   const teacherId = await getCurrentUserId();
