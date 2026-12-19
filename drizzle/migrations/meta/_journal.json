@@ -316,6 +316,13 @@
       "when": 1797583140181,
       "tag": "0044_approval_relearning_start_step",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797646548911,
+      "tag": "0045_restrict_textbook_reads_to_members",
+      "breakpoints": true
     }
   ]
 }
