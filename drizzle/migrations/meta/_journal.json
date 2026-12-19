@@ -323,6 +323,34 @@
       "when": 1797646548911,
       "tag": "0045_restrict_textbook_reads_to_members",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797649760169,
+      "tag": "0046_translation_process_checks",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797649793437,
+      "tag": "0047_optimize_translation_process_check_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797649907316,
+      "tag": "0048_harden_translation_process_send_scope",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797650044718,
+      "tag": "0049_retain_translation_process_review_history",
+      "breakpoints": true
     }
   ]
 }

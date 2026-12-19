@@ -37,6 +37,8 @@ import { Input } from "@/components/ui/input";
 import { Pencil, Save, X, BookOpen, Trash2, Search, Eye, EyeOff } from "lucide-react";
 import { ClassReviewBox } from "@/components/teacher/ClassReviewBox";
 import { BulkGoodApprovalDialog } from "@/components/teacher/BulkGoodApprovalDialog";
+import { TranslationProcessCheckDialog } from "@/components/teacher/TranslationProcessCheckDialog";
+import { TranslationProcessCheckInbox } from "@/components/teacher/TranslationProcessCheckInbox";
 import { WeeklySubmissionReview } from "@/components/teacher/WeeklySubmissionReview";
 import { AnalysisSkipRequestInbox } from "@/components/teacher/AnalysisSkipRequestInbox";
 import { Presentation } from "lucide-react";
@@ -201,7 +203,7 @@ interface Row extends SentenceApproval {
 
 /** 한 번에 그리는 카드 수 — 나머지는 [더 보기]로 */
 const PAGE_SIZE = 50;
-type ApprovalTab = ApprovalStatus | "qna" | "class" | "weekly" | "analysisSkip";
+type ApprovalTab = ApprovalStatus | "qna" | "class" | "weekly" | "analysisSkip" | "processChecks";
 
 const PendingApprovals = () => {
   const { viewerId: effectiveTeacherAuthUserId } = useLearningViewer();
@@ -363,7 +365,7 @@ const PendingApprovals = () => {
   const tabRef = useRef(tab);
   tabRef.current = tab;
   const load = useCallback(async (opts?: { silent?: boolean }) => {
-    if (tab === "qna" || tab === "class" || tab === "weekly" || tab === "analysisSkip") {
+    if (tab === "qna" || tab === "class" || tab === "weekly" || tab === "analysisSkip" || tab === "processChecks") {
       setLoading(false);
       return;
     }
@@ -643,7 +645,7 @@ const PendingApprovals = () => {
   useEffect(() => {
     const targets = renderedRows.filter((row) => row.english?.trim() && analysisByApprovalId[row.id] === undefined);
     setAnalysisError(null);
-    if (targets.length === 0 || tab === "qna" || tab === "class" || tab === "weekly" || tab === "analysisSkip") {
+    if (targets.length === 0 || tab === "qna" || tab === "class" || tab === "weekly" || tab === "analysisSkip" || tab === "processChecks") {
       setAnalysisLoading(false);
       return;
     }
@@ -754,7 +756,7 @@ const PendingApprovals = () => {
             <h1 className="text-2xl font-bold">{tab === "weekly" ? "학생 주간 제출 검토" : tab === "analysisSkip" ? "분석 스킵 요청" : "한글해석 승인 대기"}</h1>
             {tab !== "weekly" && <Badge variant="secondary">{countLabel}</Badge>}
           </div>
-          <div className={tab === "weekly" || tab === "analysisSkip" ? "hidden" : "flex items-center gap-2"}>
+          <div className={tab === "weekly" || tab === "analysisSkip" || tab === "processChecks" ? "hidden" : "flex items-center gap-2"}>
             {orphanIds.length > 0 && (
               <Button
                 variant="outline"
@@ -796,7 +798,7 @@ const PendingApprovals = () => {
           </div>
         </div>
 
-        {tab !== "weekly" && tab !== "analysisSkip" && loadError && <div role="alert" className="flex items-center gap-2 text-sm text-destructive">
+        {tab !== "weekly" && tab !== "analysisSkip" && tab !== "processChecks" && loadError && <div role="alert" className="flex items-center gap-2 text-sm text-destructive">
           목록을 모두 불러오지 못했습니다. 이전 표시를 유지하고 있습니다.
           <Button size="sm" variant="outline" disabled={loading} onClick={() => void load()}>다시 불러오기</Button>
         </div>}
@@ -821,6 +823,7 @@ const PendingApprovals = () => {
               <Send className="w-3.5 h-3.5" /> 분석 스킵
               <Badge variant="secondary" className="h-5 px-1.5">{analysisSkipCount}</Badge>
             </TabsTrigger>
+            <TabsTrigger value="processChecks" className="gap-2">해석 과정 확인함</TabsTrigger>
             <TabsTrigger value="weekly" className="gap-2">
               <Send className="w-3.5 h-3.5" /> 주간 제출
             </TabsTrigger>
@@ -873,7 +876,7 @@ const PendingApprovals = () => {
           </div>}
         </div>}
 
-        {tab !== "qna" && tab !== "class" && tab !== "weekly" && tab !== "analysisSkip" && (
+        {tab !== "qna" && tab !== "class" && tab !== "weekly" && tab !== "analysisSkip" && tab !== "processChecks" && (
           <div className="flex items-center gap-2 flex-wrap">
             <div className="relative max-w-xs">
               <Search className="absolute left-2.5 top-2.5 w-4 h-4 text-muted-foreground" />
@@ -900,7 +903,7 @@ const PendingApprovals = () => {
         )}
 
 
-        <p className={tab === "weekly" ? "hidden" : "text-sm text-muted-foreground"}>
+        <p className={tab === "weekly" || tab === "processChecks" ? "hidden" : "text-sm text-muted-foreground"}>
           {tab === "class"
             ? "다음 수업에서 함께 볼 문장입니다. 시리즈로 골라 체크한 뒤 [프로젝터로 보기]를 누르세요."
             : tab === "qna"
@@ -912,17 +915,18 @@ const PendingApprovals = () => {
             : (<>학생이 제출한 한글해석을 확인하고 <b>매우잘함/잘함/보통/미흡/재학습</b> 중 하나로 평가하거나, 지금 판정하기 어렵다면 <b>보류</b>로 넘겨두세요.</>)}
         </p>
 
+        {tab === "processChecks" && <TranslationProcessCheckInbox />}
         {tab === "qna" && <QnaInbox onCount={setQnaCount} />}
         <div className={tab === "analysisSkip" ? "block" : "hidden"}>
           <AnalysisSkipRequestInbox onCount={setAnalysisSkipCount} />
         </div>
         {tab === "class" && <ClassReviewBox isAdmin={isAdmin} viewerId={effectiveTeacherAuthUserId ?? null} teachers={heldTeachers} onProjectingChange={handleProjectingChange} />}
 
-        {tab !== "qna" && tab !== "class" && tab !== "weekly" && tab !== "analysisSkip" && loading && rows.length === 0 && (
+        {tab !== "qna" && tab !== "class" && tab !== "weekly" && tab !== "analysisSkip" && tab !== "processChecks" && loading && rows.length === 0 && (
           <Card className="p-8 text-center text-muted-foreground">불러오는 중...</Card>
         )}
 
-        {tab !== "qna" && tab !== "class" && tab !== "weekly" && tab !== "analysisSkip" && !loading && !(aiReviewFilter === "looks_good" && (answerGroups.isFetching || answerGroups.isError)) && filteredRows.length === 0 && rows.length > 0 && (
+        {tab !== "qna" && tab !== "class" && tab !== "weekly" && tab !== "analysisSkip" && tab !== "processChecks" && !loading && !(aiReviewFilter === "looks_good" && (answerGroups.isFetching || answerGroups.isError)) && filteredRows.length === 0 && rows.length > 0 && (
           <Card className="p-8 text-center text-muted-foreground">
             {tab === "pending" && aiReviewFilter === "looks_good" && answerFilter !== "all"
               ? "선택한 지시어·문장부호 분류에 해당하는 제출이 없어요."
@@ -934,7 +938,7 @@ const PendingApprovals = () => {
           </Card>
         )}
 
-        {tab !== "qna" && tab !== "class" && tab !== "weekly" && tab !== "analysisSkip" && !loading && rows.length === 0 && (
+        {tab !== "qna" && tab !== "class" && tab !== "weekly" && tab !== "analysisSkip" && tab !== "processChecks" && !loading && rows.length === 0 && (
           <Card className="p-10 text-center text-muted-foreground flex flex-col items-center gap-2">
             <Inbox className="w-8 h-8" />
             <div className="font-semibold">
@@ -957,7 +961,7 @@ const PendingApprovals = () => {
           </div>
         )}
 
-        {tab !== "qna" && tab !== "class" && tab !== "weekly" && tab !== "analysisSkip" && filteredRows.length > 0 && (
+        {tab !== "qna" && tab !== "class" && tab !== "weekly" && tab !== "analysisSkip" && tab !== "processChecks" && filteredRows.length > 0 && (
           <div className="sticky top-0 z-10 flex items-center justify-between gap-2 flex-wrap rounded-md border bg-background/95 backdrop-blur px-3 py-2">
             <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
               <Checkbox checked={allVisibleSelected} onCheckedChange={toggleAllVisible} aria-label="보이는 항목 전체 선택" />
@@ -1007,7 +1011,7 @@ const PendingApprovals = () => {
           <Button size="sm" variant="outline" disabled={copyMarkMutation.isPending} onClick={() => copyMarkMutation.mutate({ id: copyMarkError.id, marked: copyMarkError.marked })}>다시 저장</Button>
         </div>}
         <div className={`space-y-3 transition-opacity ${searchPending ? "opacity-50" : ""}`} aria-busy={searchPending}>
-          {(tab === "qna" || tab === "class" || tab === "weekly" || tab === "analysisSkip" ? [] : renderedRows).map((row) => {
+          {(tab === "qna" || tab === "class" || tab === "weekly" || tab === "analysisSkip" || tab === "processChecks" ? [] : renderedRows).map((row) => {
             // 가림 모드: 이 행의 한글해석 정답이 현재 가려져 있는가
             const concealed =
               hideKorean &&
@@ -1103,6 +1107,7 @@ const PendingApprovals = () => {
                   {row.status === "held" && <Badge variant="outline">담당: {heldTeachers.find(t => t.id === row.held_teacher_id)?.name ?? (row.held_teacher_id ? "선생님" : "미지정")}</Badge>}
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
+                  <TranslationProcessCheckDialog approvalId={row.id} studentId={row.user_id} studentName={row.display_name ?? row.student_no ?? "학생"} canSend={isCopySuspect(row)} />
                   {row.status === "pending" && <Button
                     size="sm" variant="outline" disabled={copyMarkMutation.isPending}
                     onClick={() => copyMarkMutation.mutate({ id: row.id, marked: !row.manual_copy_suspect })}
@@ -1243,7 +1248,7 @@ const PendingApprovals = () => {
             );
           })}
 
-          {tab !== "qna" && tab !== "class" && tab !== "weekly" && tab !== "analysisSkip" && filteredRows.length > renderedRows.length && (
+          {tab !== "qna" && tab !== "class" && tab !== "weekly" && tab !== "analysisSkip" && tab !== "processChecks" && filteredRows.length > renderedRows.length && (
             <div className="flex justify-center py-2">
               <Button variant="outline" onClick={() => setRenderLimit((n) => n + PAGE_SIZE)}>
                 더 보기 ({renderedRows.length} / {filteredRows.length}건)

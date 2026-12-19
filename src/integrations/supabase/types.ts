@@ -2139,6 +2139,63 @@ export type Database = {
           },
         ]
       }
+      translation_process_checks: {
+        Row: {
+          answered_at: string | null
+          answers: string[] | null
+          approval_id: string
+          choices: string[]
+          created_at: string
+          english: string
+          id: string
+          message: string
+          sentence_id: string
+          student_name: string
+          student_note: string | null
+          teacher_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          answered_at?: string | null
+          answers?: string[] | null
+          approval_id: string
+          choices: string[]
+          created_at?: string
+          english?: string
+          id?: string
+          message: string
+          sentence_id: string
+          student_name?: string
+          student_note?: string | null
+          teacher_id: string
+          user_id: string
+        }
+        Update: {
+          answered_at?: string | null
+          answers?: string[] | null
+          approval_id?: string
+          choices?: string[]
+          created_at?: string
+          english?: string
+          id?: string
+          message?: string
+          sentence_id?: string
+          student_name?: string
+          student_note?: string | null
+          teacher_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "translation_process_checks_approval_id_fkey"
+            columns: ["approval_id"]
+            isOneToOne: true
+            referencedRelation: "sentence_approvals"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       unit_workflows: {
         Row: {
           completed_at: string | null
@@ -2414,6 +2471,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      answer_translation_process_check: {
+        Args: { p_answers: string[]; p_id: string; p_note?: string }
+        Returns: undefined
+      }
       can_read_learning_student: {
         Args: { p_student_id: string }
         Returns: boolean
@@ -2502,6 +2563,10 @@ export type Database = {
       pronoun_referent_required_indices: {
         Args: { _sentence_id: string }
         Returns: number[]
+      }
+      send_translation_process_check: {
+        Args: { p_approval_id: string; p_choices: string[]; p_message: string }
+        Returns: string
       }
       upsert_cron_secret: { Args: { p_secret: string }; Returns: undefined }
     }

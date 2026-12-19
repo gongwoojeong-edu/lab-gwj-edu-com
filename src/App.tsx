@@ -55,6 +55,7 @@ import { RequireAuth } from "./components/auth/RequireAuth";
 import { StaffProvider } from "./lib/staff-context";
 import { TeachingOverlay } from "./components/student/TeachingOverlay";
 import { TeachingQuestionAlert } from "./components/student/TeachingQuestionAlert";
+import { TranslationProcessCheckAlert } from "./components/student/TranslationProcessCheckAlert";
 import RedoAlertBar from "./components/student/RedoAlertBar";
 import IdiomTestBanner from "./components/student/IdiomTestBanner";
 import { NewVersionBanner } from "./components/system/NewVersionBanner";
@@ -76,6 +77,7 @@ const App = () => (
           <RedoAlertBar />
           <IdiomTestBanner />
           <TeachingQuestionAlert />
+          <TranslationProcessCheckAlert />
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route path="/signup" element={<Signup />} />
