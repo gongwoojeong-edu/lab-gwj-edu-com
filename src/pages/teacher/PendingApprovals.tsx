@@ -2,7 +2,11 @@
 // PendingApprovals — 선생님 화면: 한글해석 승인 대기 목록
 // ============================================================
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
+import { ApprovalAnswerTabs } from "@/components/teacher/ApprovalAnswerTabs";
+import { fetchApprovalAnswerClassifications } from "@/lib/approvalAnswerClassificationStore";
+import { ANSWER_FILTERS, ANSWER_FILTER_LABELS, matchesAnswerFilters, type AnswerFilter } from "@/lib/approvalAnswerClassification";
 import { setManualCopySuspicion } from "@/lib/manualCopySuspicion";
 import { TeacherLayout } from "@/components/teacher/TeacherLayout";
 import { Card } from "@/components/ui/card";
@@ -583,6 +587,27 @@ const PendingApprovals = () => {
       .sort((a, b) => a.label.localeCompare(b.label, "ko"));
   }, [rows]);
 
+  const [answerParams, setAnswerParams] = useSearchParams();
+  const readAnswerFilter = (key: string): AnswerFilter => {
+    const value = answerParams.get(key) as AnswerFilter;
+    return ANSWER_FILTERS.includes(value) ? value : "all";
+  };
+  const referentFilter = readAnswerFilter("referents");
+  const punctuationFilter = readAnswerFilter("punctuation");
+  const setAnswerFilter = (key: string, value: AnswerFilter) => setAnswerParams(previous => {
+    const next = new URLSearchParams(previous);
+    if (value === "all") next.delete(key); else next.set(key, value);
+    return next;
+  }, { replace: true });
+  const goodRows = useMemo(() => filterTranslationReviewInbox(rows, "looks_good"), [rows]);
+  const answerGroups = useQuery({
+    queryKey: ["approval-answer-classifications", effectiveTeacherAuthUserId, isAdmin, goodRows],
+    enabled: tab === "pending" && aiReviewFilter === "looks_good" && goodRows.length > 0,
+    queryFn: () => fetchApprovalAnswerClassifications(goodRows),
+    retry: false,
+  });
+  const answerValues = Object.values(answerGroups.data ?? {});
+
   const aiReviewCounts = useMemo(() => countTranslationReviewGroups(rows), [rows]);
   const copySuspectCount = useMemo(() => countTranslationCopySuspects(rows), [rows]);
 
@@ -594,6 +619,9 @@ const PendingApprovals = () => {
         ? filterHeldByTeacher(rows, heldFilter === "mine" ? effectiveTeacherAuthUserId ?? "" : heldFilter)
         : rows;
     if (tab === "pending") scoped = filterTranslationReviewInbox(scoped, aiReviewFilter);
+    if (tab === "pending" && aiReviewFilter === "looks_good") {
+      scoped = scoped.filter(row => matchesAnswerFilters(answerGroups.data?.[row.id], referentFilter, punctuationFilter));
+    }
     if (seriesFilter !== "all") {
       scoped = scoped.filter(
         (r) => r.source?.seriesTitle && `${r.source.level ?? ""}::${r.source.seriesTitle}` === seriesFilter,
@@ -606,10 +634,10 @@ const PendingApprovals = () => {
         (r.student_no ?? "").toLowerCase().includes(q) ||
         r.sentence_id.toLowerCase().includes(q),
     );
-  }, [rows, deferredQuery, seriesFilter, aiReviewFilter, tab, heldFilter, effectiveTeacherAuthUserId, isAdmin]);
+  }, [rows, deferredQuery, seriesFilter, aiReviewFilter, tab, heldFilter, effectiveTeacherAuthUserId, isAdmin, answerGroups.data, referentFilter, punctuationFilter]);
 
   // 검색어·AI 검수함·책·탭이 바뀌면 다시 첫 페이지부터
-  useEffect(() => { setRenderLimit(PAGE_SIZE); }, [deferredQuery, aiReviewFilter, seriesFilter, tab, heldFilter]);
+  useEffect(() => { setRenderLimit(PAGE_SIZE); }, [deferredQuery, aiReviewFilter, seriesFilter, tab, heldFilter, referentFilter, punctuationFilter]);
   const renderedRows = useMemo(() => filteredRows.slice(0, renderLimit), [filteredRows, renderLimit]);
 
   // 대기 전체의 분석을 한꺼번에 읽으면 다시 느려지므로 화면에 보이는 카드만 불러온다.
@@ -656,7 +684,7 @@ const PendingApprovals = () => {
   }, [renderedRows, tab, analysisByApprovalId, analysisRetry]);
 
   const searchPending = query !== deferredQuery;
-  useEffect(() => { setSelectedIds(new Set()); }, [tab, aiReviewFilter]);
+  useEffect(() => { setSelectedIds(new Set()); }, [tab, aiReviewFilter, referentFilter, punctuationFilter]);
   useEffect(() => {
     if (tab !== "pending") setAiReviewFilter("all");
   }, [tab]);
@@ -818,6 +846,16 @@ const PendingApprovals = () => {
           </div>
         )}
 
+        {tab === "pending" && aiReviewFilter === "looks_good" && <div className="space-y-3 rounded-md border p-3">
+          <ApprovalAnswerTabs label="지시어" kind="referents" values={answerValues} value={referentFilter} onChange={value => setAnswerFilter("referents", value)} />
+          <ApprovalAnswerTabs label="문장부호" kind="punctuation" values={answerValues} value={punctuationFilter} onChange={value => setAnswerFilter("punctuation", value)} />
+          <p className="text-xs text-muted-foreground">한 곳이라도 틀리면 오답, 모든 대상이 맞으면 정답입니다. 미제출·미판정·판단 불가는 확인 필요로 표시합니다. 두 분류를 함께 선택하면 모두 해당하는 제출만 보입니다.</p>
+          {answerGroups.isFetching && <div role="status" className="text-xs text-muted-foreground">지시어·문장부호 분류를 불러오는 중…</div>}
+          {answerGroups.isError && <div role="alert" className="flex items-center gap-2 text-sm text-destructive">지시어·문장부호 분류를 불러오지 못했습니다.
+            <Button size="sm" variant="outline" onClick={() => void answerGroups.refetch()}>분류 다시 불러오기</Button>
+          </div>}
+        </div>}
+
         {tab === "held" && isAdmin && <div className="flex gap-2 items-center flex-wrap">
           <Select value={heldFilter} onValueChange={setHeldFilter}>
             <SelectTrigger className="w-56" aria-label="선생님별 보류함"><SelectValue /></SelectTrigger>
@@ -882,9 +920,11 @@ const PendingApprovals = () => {
           <Card className="p-8 text-center text-muted-foreground">불러오는 중...</Card>
         )}
 
-        {tab !== "qna" && tab !== "class" && tab !== "weekly" && tab !== "analysisSkip" && !loading && filteredRows.length === 0 && rows.length > 0 && (
+        {tab !== "qna" && tab !== "class" && tab !== "weekly" && tab !== "analysisSkip" && !loading && !(aiReviewFilter === "looks_good" && (answerGroups.isFetching || answerGroups.isError)) && filteredRows.length === 0 && rows.length > 0 && (
           <Card className="p-8 text-center text-muted-foreground">
-            {query
+            {tab === "pending" && aiReviewFilter === "looks_good" && (referentFilter !== "all" || punctuationFilter !== "all")
+              ? "선택한 지시어·문장부호 분류에 해당하는 제출이 없어요."
+              : query
               ? `“${query}”에 해당하는 항목이 없어요.`
               : aiReviewFilter !== "all" && tab === "pending"
                 ? `‘${TRANSLATION_REVIEW_FILTER_LABELS[aiReviewFilter]}’에 해당하는 항목이 없어요.`
@@ -1022,6 +1062,10 @@ const PendingApprovals = () => {
                   >
                     AI {TRANSLATION_REVIEW_GROUP_LABELS[aiReviewGroup]}
                   </Badge>
+                  {tab === "pending" && aiReviewFilter === "looks_good" && answerGroups.data?.[row.id] && <>
+                    <Badge variant={answerGroups.data[row.id].referents === "wrong" ? "destructive" : "outline"}>지시어 {ANSWER_FILTER_LABELS[answerGroups.data[row.id].referents]}</Badge>
+                    <Badge variant={answerGroups.data[row.id].punctuation === "wrong" ? "destructive" : "outline"}>문장부호 {ANSWER_FILTER_LABELS[answerGroups.data[row.id].punctuation]}</Badge>
+                  </>}
                   {isCopySuspect(row) && (
                     <Badge
                       variant="outline"
