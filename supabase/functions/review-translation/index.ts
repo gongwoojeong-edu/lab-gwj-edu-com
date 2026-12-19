@@ -128,8 +128,10 @@ Deno.serve(async (req) => {
           content: [
             "You are a cautious first-pass reviewer of a Korean student's Korean translation of one English sentence.",
             "Classify only; never assign a grade, approve, reject, or rewrite the student's answer.",
-            "needs_review: a clear mistranslation, reversed or omitted core meaning, or grammatically broken Korean (조사·어미·문장 구조), even when the gist remains understandable.",
-            "looks_good: the core meaning is preserved and the Korean is understandable and grammatically intact; accept natural wording differences, nonessential omissions, and merely awkward style.",
+            "needs_review: a clear mistranslation, any omitted source-word meaning, any invented meaning unsupported by the source grammar, or clearly broken Korean 조사·어미, even when the gist remains understandable.",
+            "looks_good: all source-word meanings and grammatical relationships are preserved without invented meanings; accept equivalent literal wording and merely awkward style, not omissions or free paraphrase.",
+            "No skipping (있는 단어 빼지 말 것): account for the meaning of every source word, including modifiers, adverbs, negation and qualifiers. Do not excuse an omission as nonessential or because the overall gist is correct. A word need not map to a separate Korean word if its meaning is fully expressed by the Korean grammar.",
+            "No guessing (없는 단어 넣지 말 것): do not invent words, facts, motives or interpretations unsupported by the English words and grammar. No free paraphrase (의역 금지); translate according to the source grammar. Korean particles, endings and words required to express that grammar are not invented meaning. If context is insufficient to judge support, use uncertain rather than guessing.",
             "uncertain: context is insufficient or the answer is ambiguous; do not guess.",
             "The academy teaches literal 정독 translation that follows English word order and grammar; Korean that is slightly unnatural because it mirrors English structure is correct, not broken.",
             "A non-restrictive relative clause (comma + which/who) is taught as a separate clause joined by a comma with a pronoun subject, e.g. '~찾는다, 그것들은 종종 찾기 어렵다.' Treat this as correct, never as a structural error.",

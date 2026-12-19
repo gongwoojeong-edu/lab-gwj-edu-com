@@ -1,5 +1,20 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import { canReuseTranslationReview, parseTranslationReviewContent } from "../../supabase/functions/_shared/translationReviewPolicy";
+
+describe("정독 검수 지침", () => {
+  const source = readFileSync("supabase/functions/review-translation/index.ts", "utf8");
+  it("있는 단어의 의미 누락을 양호로 허용하지 않는다", () => {
+    expect(source).toContain("any omitted source-word meaning");
+    expect(source).toContain("Do not excuse an omission as nonessential");
+    expect(source).not.toContain("accept natural wording differences, nonessential omissions");
+  });
+  it("원문에 없는 의미 추측과 의역을 검토 대상으로 정한다", () => {
+    expect(source).toContain("any invented meaning unsupported by the source grammar");
+    expect(source).toContain("No free paraphrase (의역 금지)");
+    expect(source).toContain("Korean particles, endings and words required to express that grammar are not invented meaning");
+  });
+});
 
 describe("AI 해석 1차 검수 응답", () => {
   it("오역·어법 파괴 의심 결과와 이유를 읽는다", () => {
