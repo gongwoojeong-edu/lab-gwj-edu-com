@@ -25,9 +25,11 @@ export function PunctuationChoices({ targets, answers, onChange }: { targets: Pu
             onChange={e => setDrafts(prev => ({ ...prev, [t.markIndex]: e.target.value }))} />
           <Button type="submit" size="sm" className="shrink-0" disabled={!(drafts[t.markIndex] ?? chosen ?? '').trim()}>확인</Button>
         </form> : <div className="flex flex-wrap gap-1.5">
-          {PUNCTUATION_KINDS[t.mark].map((kind, i) => <Button key={kind} size="sm" className="h-8" variant={chosen === kind ? 'default' : 'outline'} aria-pressed={chosen === kind}
+          {PUNCTUATION_KINDS[t.mark].filter(kind => kind !== '부사 콤마').map((kind, i) => <Button key={kind} size="sm" className="h-8" variant={chosen === kind ? 'default' : 'outline'} aria-pressed={chosen === kind}
             onClick={() => onChange({ markIndex: t.markIndex, mark: t.mark, kind })}>{i + 1}) {kind}</Button>)}
         </div>}
+        {t.mark === ',' && <p className="text-xs text-muted-foreground">부사구: 주어·동사 구조가 없는 부사 역할의 구 · 부사절: 주어·동사 구조가 있는 부사 역할의 절</p>}
+        {chosen === '부사 콤마' && <p className="text-xs text-muted-foreground">기존 선택: 부사 콤마 (유지됨). 변경하려면 위에서 부사구 또는 부사절을 골라 주세요.</p>}
       </div>;
     })}
   </div>;

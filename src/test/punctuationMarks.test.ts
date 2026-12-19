@@ -2,6 +2,12 @@ import { describe, it, expect } from "vitest";
 import { PUNCTUATION_KINDS, describePunctuation, mapPunctuationToUnits, missingPunctuation, scanPunctuation } from "@/lib/punctuationMarks";
 
 describe("문장부호 성격", () => {
+  it.each(["부사구 콤마", "부사절 콤마"])("%s 선택을 저장 가능한 완료 답안으로 인정한다", kind => {
+    const targets = scanPunctuation("After lunch, we left.");
+    const answers = [{ markIndex: 0, mark: ",", kind }];
+    expect(missingPunctuation(targets, answers)).toEqual([]);
+    expect(describePunctuation(targets[0], answers)).toContain(kind);
+  });
   it("대시는 부연 삽입과 계속적용법을 고른다", () => {
     expect(PUNCTUATION_KINDS['—']).toEqual(['부연(삽입)', '계속적용법']);
     const targets = scanPunctuation('They stayed—happy at last.');
@@ -27,7 +33,7 @@ describe("문장부호 성격", () => {
     expect(scanPunctuation('a–b‐c‑d').map(t => t.mark)).toEqual(['—', '-', '-']);
   });
   it("콤마·세미콜론·큰따옴표 선택지는 원장이 정한 그대로다", () => {
-    expect(PUNCTUATION_KINDS[","]).toEqual(["부사 콤마", "부연(삽입)", "동격", "병렬(나열)", "계속적용법"]);
+    expect(PUNCTUATION_KINDS[","]).toEqual(["부사구 콤마", "부사절 콤마", "부연(삽입)", "동격", "병렬(나열)", "계속적용법", "부사 콤마"]);
     expect(PUNCTUATION_KINDS[";"]).toEqual(["순접", "역접"]);
     expect(PUNCTUATION_KINDS['"']).toEqual(["인용", "강조", "비유"]);
   });

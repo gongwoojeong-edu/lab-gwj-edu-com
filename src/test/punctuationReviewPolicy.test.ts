@@ -2,6 +2,12 @@ import { describe, expect, it } from "vitest";
 import { normalizePunctuationJudgments, scanPunctuation } from "../../supabase/functions/_shared/punctuationReviewPolicy";
 
 describe("문장부호 AI 판정 응답 규칙", () => {
+  it("부사구·부사절을 서로 다른 유효한 정답으로 구분한다", () => {
+    const targets = scanPunctuation("When lunch ended, we left.");
+    const answers = [{ markIndex: 0, mark: ",", kind: "부사구 콤마" }];
+    expect(normalizePunctuationJudgments([{ mark_index: 0, verdict: "wrong", correct_kind: "부사절 콤마", reason: "주어와 동사가 있는 부사절입니다." }], targets, answers)[0]).toMatchObject({ verdict: "wrong", correct_kind: "부사절 콤마" });
+    expect(normalizePunctuationJudgments([{ mark_index: 0, verdict: "correct", correct_kind: "부사구 콤마", reason: "부사구입니다." }], targets, answers)[0].verdict).toBe("correct");
+  });
   const english = "However, birds sing.";
   const targets = scanPunctuation(english);
   const answers = [{ markIndex: 0, mark: ",", kind: "동격" }];
