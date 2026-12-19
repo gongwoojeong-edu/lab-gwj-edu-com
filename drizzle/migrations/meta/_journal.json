@@ -351,6 +351,13 @@
       "when": 1797650044718,
       "tag": "0049_retain_translation_process_review_history",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797651200147,
+      "tag": "0050_translation_review_coaching_draft",
+      "breakpoints": true
     }
   ]
 }

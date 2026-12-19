@@ -1,0 +1,2 @@
+ALTER TABLE public.translation_ai_reviews ADD COLUMN IF NOT EXISTS coaching jsonb;
+COMMENT ON COLUMN public.translation_ai_reviews.coaching IS '검토 필요 제출의 코칭 초안(no_skipping, no_guessing, grammar_watch, other). NULL = 아직 만들지 않음. 선생님 참고용이며 학생에게 직접 전달하지 않는다.';

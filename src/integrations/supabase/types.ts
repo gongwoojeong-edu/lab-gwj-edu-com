@@ -2091,6 +2091,7 @@ export type Database = {
       translation_ai_reviews: {
         Row: {
           approval_id: string
+          coaching: Json | null
           created_at: string
           id: string
           model: string | null
@@ -2105,6 +2106,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           approval_id: string
+          coaching?: Json | null
           created_at?: string
           id?: string
           model?: string | null
@@ -2118,6 +2120,7 @@ export type Database = {
         }
         Update: {
           approval_id?: string
+          coaching?: Json | null
           created_at?: string
           id?: string
           model?: string | null

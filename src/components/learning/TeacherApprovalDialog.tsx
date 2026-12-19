@@ -7,6 +7,8 @@ import { PronounReferentReview } from "@/components/learning/PronounReferentRevi
 import type { SentenceToken } from "@/data/sentences";
 import type { TranslationAnalysisAnswers } from "@/lib/translationAnalysis";
 import { TranslationAiReviewPanel } from "@/components/learning/TranslationAiReviewPanel";
+import { CoachingDraftButton } from "@/components/learning/CoachingDraftButton";
+import { mergeCoachingDraft } from "@/lib/coachingDraft";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Lock, ShieldCheck, PauseCircle, Trash2, Eye, EyeOff, GraduationCap, BookOpen, History, RefreshCw, CheckCircle2, Pencil, Save, Star, Flag } from "lucide-react";
 
@@ -1356,6 +1358,9 @@ export const TeacherApprovalDialog = ({
                 <Button size="sm" variant="outline" onClick={() => setTeachersReload(n => n + 1)}>다시 불러오기</Button>
               </div>}
             </div>}
+            {skipPin && studentUserId && (
+              <CoachingDraftButton key={`coach-${approvalId}`} approvalId={approvalId} disabled={saving} onInsert={(draft) => setMemo((m) => mergeCoachingDraft(m, draft))} />
+            )}
             <StructuredMemoInput value={memo} onChange={setMemo} disabled={saving} />
 
             {studentUserId && (
