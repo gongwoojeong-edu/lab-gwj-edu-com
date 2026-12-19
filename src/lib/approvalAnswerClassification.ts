@@ -64,6 +64,18 @@ export function classifyApprovalAnswers(input: {
   return { referents, punctuation };
 }
 
-export function matchesAnswerFilters(value: AnswerClassification | undefined, referents: AnswerFilter, punctuation: AnswerFilter): boolean {
-  return (referents === 'all' || value?.referents === referents) && (punctuation === 'all' || value?.punctuation === punctuation);
+/** One combined group per submission, so a "no targets" sentence never hides a wrong answer of the other kind. */
+export function overallAnswerGroup(value: AnswerClassification): AnswerGroup {
+  const groups = [value.referents, value.punctuation];
+  if (groups.includes('wrong')) return 'wrong';
+  if (groups.includes('check')) return 'check';
+  return groups.includes('correct') ? 'correct' : 'none';
+}
+
+export function answerKindLabel(kind: '지시어' | '문장부호', group: AnswerGroup): string {
+  return group === 'none' ? `${kind} 없음` : `${kind} ${ANSWER_FILTER_LABELS[group]}`;
+}
+
+export function matchesAnswerFilter(value: AnswerClassification | undefined, filter: AnswerFilter): boolean {
+  return filter === 'all' || (!!value && overallAnswerGroup(value) === filter);
 }

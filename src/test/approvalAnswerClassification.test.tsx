@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { classifyApprovalAnswers, currentReviewItems, matchesAnswerFilters } from '@/lib/approvalAnswerClassification';
+import { classifyApprovalAnswers, answerKindLabel, currentReviewItems, matchesAnswerFilter, overallAnswerGroup } from '@/lib/approvalAnswerClassification';
 import { ApprovalAnswerTabs } from '@/components/teacher/ApprovalAnswerTabs';
 import type { ReferentAnswer } from '@/lib/pronounReferents';
 const ref: ReferentAnswer = { wordIndex: 0, word: 'He', kind: 'outside', outsideText: 'Tom' };
@@ -44,18 +44,27 @@ describe('양호함 지시어·문장부호 분류', () => {
     expect(classifyApprovalAnswers({ ...base, key: [], punctuationReview: review }).punctuation).toBe('check');
     expect(classifyApprovalAnswers({ ...base, english: '' })).toEqual({ referents: 'check', punctuation: 'check' });
   });
-  it('두 필터를 동시에 선택하면 모두 해당하는 건만 남긴다', () => {
-    const value = { referents: 'wrong' as const, punctuation: 'correct' as const };
-    expect(matchesAnswerFilters(value, 'wrong', 'correct')).toBe(true);
-    expect(matchesAnswerFilters(value, 'wrong', 'wrong')).toBe(false);
-    expect(matchesAnswerFilters(undefined, 'correct', 'all')).toBe(false);
-    expect(matchesAnswerFilters(undefined, 'all', 'all')).toBe(true);
+  it('한쪽에 대상이 없어도 다른 쪽이 틀리면 오답함에 들어간다', () => {
+    const value = { referents: 'wrong' as const, punctuation: 'none' as const };
+    expect(overallAnswerGroup(value)).toBe('wrong');
+    expect(matchesAnswerFilter(value, 'none')).toBe(false);
+    expect(matchesAnswerFilter(value, 'wrong')).toBe(true);
   });
-  it('분류 탭은 항목별 건수를 표시하고 선택 값을 전달한다', () => {
+  it('대상 없음은 둘 다 없을 때만, 정답은 틀림·확인 필요가 없을 때만이다', () => {
+    expect(overallAnswerGroup({ referents: 'none', punctuation: 'none' })).toBe('none');
+    expect(overallAnswerGroup({ referents: 'correct', punctuation: 'none' })).toBe('correct');
+    expect(overallAnswerGroup({ referents: 'correct', punctuation: 'check' })).toBe('check');
+    expect(overallAnswerGroup({ referents: 'check', punctuation: 'wrong' })).toBe('wrong');
+    expect(matchesAnswerFilter(undefined, 'correct')).toBe(false);
+    expect(matchesAnswerFilter(undefined, 'all')).toBe(true);
+    expect(answerKindLabel('문장부호', 'none')).toBe('문장부호 없음');
+  });
+  it('분류 탭은 종합 건수를 표시하고 선택 값을 전달한다', () => {
     const onChange = vi.fn();
-    render(<ApprovalAnswerTabs label="지시어" kind="referents" values={[{ referents: 'correct', punctuation: 'wrong' }, { referents: 'wrong', punctuation: 'correct' }]} value="all" onChange={onChange} />);
+    render(<ApprovalAnswerTabs label="지시어·문장부호" values={[{ referents: 'correct', punctuation: 'none' }, { referents: 'wrong', punctuation: 'none' }]} value="all" onChange={onChange} />);
     fireEvent.mouseDown(screen.getByRole('tab', { name: '오답 1' }), { button: 0, ctrlKey: false });
     expect(onChange).toHaveBeenCalledWith('wrong');
     expect(screen.getByRole('tab', { name: '정답 1' })).toBeVisible();
+    expect(screen.getByRole('tab', { name: '대상 없음 0' })).toBeVisible();
   });
 });
