@@ -3,6 +3,10 @@ import type { POS, NounForm, AdjForm, AdvForm } from '@/data/sentences';
 export type GrammarPos = Exclude<POS, '동사' | '기타'>;
 export const ELEMENT_LABEL = { S: '주어', V: '동사', O: '목적어', 'I.O': '간접목적어', 'D.O': '직접목적어', '전치사의 o': '전치사의 목적어', 'to V의 o': 'to V의 목적어', 'V-ing의 o': 'V-ing의 목적어', C: '보어', 'S.C': '주격보어', 'O.C': '목적격보어', '성분 없음': '성분 없음' } as const;
 export type MainElement = keyof typeof ELEMENT_LABEL;
+/** Compact readout only; stored element and role values remain unchanged. */
+export function analysisElementLabel(element: string): string {
+  return ({ 'to V의 o': 'toV o', 'V-ing의 o': 'V-ing o', '전치사의 o': '전 o' } as Record<string, string>)[element] ?? element;
+}
 /** The four skeleton elements; the rest are detailed variants shown less prominently. */
 export const BASE_ELEMENTS: readonly MainElement[] = ['S', 'V', 'O', 'C'];
 export type SelectableElement = Exclude<MainElement, 'V'>;
@@ -190,6 +194,6 @@ export function grammarSummary(p: FlatGrammarProgress): string | undefined {
   if (!entry || !(p.grammarId === id || p.role)) return undefined;
   const variant = inferGrammarVariant(p);
   const selected = grammarSelectedElement(p);
-  const el = selected ? (selected === '성분 없음' || selected.includes('의 o') ? selected : `${selected} ${ELEMENT_LABEL[selected]}`) : '수식어';
+  const el = selected ? (selected === '성분 없음' || selected.includes('의 o') ? analysisElementLabel(selected) : `${selected} ${ELEMENT_LABEL[selected]}`) : '수식어';
   return [`${entry.id} ${entry.label}`, variant, el].filter(Boolean).join(' · ');
 }

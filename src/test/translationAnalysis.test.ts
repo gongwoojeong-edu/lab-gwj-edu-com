@@ -22,6 +22,13 @@ const plainTokens = [
 ] as SentenceToken[];
 
 describe("한글해석 분석 라벨", () => {
+  it.each([false, true])("세부 목적어는 번호 대신 구분된 짧은 이름으로 표시한다 (번호 표시: %s)", (showNumbers) => {
+    expect(buildTranslationAnalysisLabels({
+      "w0::0": { pos: "명사", grammarId: "1", element: "O", role: "to V의o" },
+      "w2::2": { pos: "noun", noun: { form: "명사", element: "O", role: "V-ing의o" } },
+      "w3::3": { pos: "명사", form: "명사", element: "O", role: "전치사의 목적어" },
+    }, plainTokens, ["She", "gives", "him", "books"], showNumbers)).toEqual({ 0: ["toV o"], 2: ["V-ing o"], 3: ["전 o"] });
+  });
   it("전치사구는 어법테이블 형태·용법과 전체 범위를 채점에 전달한다", () => {
     expect(buildAnalysisElementRanges({ "span::demo::2-3": { pos: "부사", form: "전N", grammarId: "15", role: "부사 전치사구" } }, plainTokens, ["She", "gives", "him", "books"]))
       .toEqual([{ ownerId: "span::demo::2-3", element: "PP", usage: "부사", start: 2, end: 3 }]);

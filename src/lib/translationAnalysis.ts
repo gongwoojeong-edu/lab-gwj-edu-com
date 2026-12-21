@@ -1,6 +1,6 @@
 import { getCurrentUserId } from "@/lib/authState";
 import { buildWordUnitsFromTokens } from "@/lib/analysisCompare";
-import { grammarSelectedElement, inferGrammarId, type FlatGrammarProgress } from "@/lib/grammarTable";
+import { analysisElementLabel, grammarSelectedElement, inferGrammarId, type FlatGrammarProgress } from "@/lib/grammarTable";
 import { supabase } from "@/integrations/supabase/client";
 import type { SentenceToken } from "@/data/sentences";
 
@@ -141,10 +141,10 @@ export const buildTranslationAnalysisLabels = (
   const unitToDisplayWord = buildUnitToDisplayWordMap(tokens, displayWords);
   Object.entries(answers).forEach(([ownerId, progress]) => {
     const element = translationAnalysisElement(progress);
-    const skeletonElements = ["S", "V", "O", "C", "I.O", "D.O", "S.C", "O.C"];
+    const skeletonElements = ["S", "V", "O", "C", "I.O", "D.O", "S.C", "O.C", "to V의 o", "V-ing의 o", "전치사의 o"];
     const label = showGrammarNumbers && !skeletonElements.includes(element ?? "")
       ? inferGrammarId(flattenAnalysisProgress(progress))
-      : element;
+      : element ? analysisElementLabel(element) : undefined;
     if (!label) return;
     const unitIndex = ownerAnchorUnit(ownerId, tokens);
     const displayIndex = unitToDisplayWord[unitIndex] ?? -1;

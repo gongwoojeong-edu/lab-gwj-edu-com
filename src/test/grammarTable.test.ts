@@ -128,7 +128,8 @@ describe('기타 층의 문장 범위 호환', () => {
     const choice = makeGrammarChoice('1', selected);
     expect(choice).toMatchObject({ element: base, role });
     expect(grammarSelectedElement(choice ?? {})).toBe(selected);
-    expect(grammarSummary(choice ?? {})).toContain(selected);
+    const display = selected === 'to V의 o' ? 'toV o' : selected === 'V-ing의 o' ? 'V-ing o' : selected === '전치사의 o' ? '전 o' : selected;
+    expect(grammarSummary(choice ?? {})).toContain(display);
     expect(compareGrammarAnswers(choice ?? {}, choice ?? {})).toBe(true);
     expect(compareGrammarAnswers(choice ?? {}, makeGrammarChoice('1', base) ?? {})).toBe(false);
   });
