@@ -22,7 +22,7 @@ const Body = z.object({
   sentenceId: z.string().trim().min(1).max(200),
   english: z.string().trim().min(1).max(30000).optional(),
   items: z.array(z.object({
-    element: z.enum(["S", "V", "O", "C", "toV", "gerund", "participle"]),
+    element: z.enum(["S", "V", "O", "C", "toV", "gerund", "participle", "PP"]),
     clause: z.enum(["main", "sub", "verbal", "fragment"]),
     start: z.number().int().min(0).max(2000), end: z.number().int().min(0).max(2000), head: z.number().int().min(0).max(2000),
     usage: z.enum(["명사", "형용사", "부사"]).optional(), form: z.enum(["V-ing", "p.p."]).optional(),
@@ -54,7 +54,8 @@ Do not mark ordinary modifiers, prepositional objects or adverbials as S/V/O/C. 
 - Additionally return element "gerund" for EVERY gerund (V-ing acting as a noun, including objects of prepositions). Set usage="명사", start=head=the gerund verb, end=last word of its phrase. Include its S/O/C item separately when it has that clause role.
 - Additionally return element "participle" for EVERY present/past participle used as a noun modifier or complement (usage="형용사") or participial adverbial clause, including absolute constructions (usage="부사"). Set form="V-ing" or "p.p." to distinguish present and past participles; start=head=the participle verb, end=last word of its phrase. Include nested verbals too. Do not mark ordinary adjectives with no verbal function.
 - For gerund/participle items use clause="verbal", or "fragment" if isFragment=true. Do not emit a separate participle for a word inside a finite progressive, perfect, or passive V phrase (is running, has eaten, was written): these belong to V. Do not mark bare infinitives as these types.
-- Set usage on toV/gerund/participle items only; use null for S/V/O/C. Set form only on participle items; null on all others.`;
+- Additionally return element "PP" for EVERY preposition + noun phrase, including pronoun/gerund objects and phrases inside subordinate clauses or verbals. start = preposition (first word of a multiword preposition), end = last word of its noun phrase, head = preposition. Set usage="형용사" when modifying a noun or serving as a complement, or "부사" when modifying a verb/adjective/adverb or clause. Use the containing clause's type (main/sub/verbal), or fragment for titles. Include nested prepositional phrases as separate items. Do not mark infinitive to, conjunctions introducing finite clauses, or phrasal-verb particles with no object as PP. Do not stop a noun phrase before its modifiers. Existing S/V/O/C spans are separate and must not be replaced by PP.
+- Set usage on toV/gerund/participle/PP items only; use null for S/V/O/C. Set form only on participle items; null on all others.`;
 
 async function generate(english: string): Promise<SkeletonItem[] | null> {
   const w = words(english);
@@ -70,7 +71,7 @@ async function generate(english: string): Promise<SkeletonItem[] | null> {
         items: { type: "array", items: {
           type: "object", additionalProperties: false, required: ["element", "clause", "start", "end", "head", "usage", "form"],
           properties: {
-            element: { type: "string", enum: ["S", "V", "O", "C", "toV", "gerund", "participle"] },
+            element: { type: "string", enum: ["S", "V", "O", "C", "toV", "gerund", "participle", "PP"] },
             form: { type: ["string", "null"], enum: ["V-ing", "p.p.", null] },
             usage: { type: ["string", "null"], enum: ["명사", "형용사", "부사", null] },
             clause: { type: "string", enum: ["main", "sub", "verbal", "fragment"] },
@@ -142,15 +143,20 @@ Deno.serve(async (req) => {
   const storedIsFragment = Array.isArray(existing?.items) && existing.items.every((r) => (r as { clause?: unknown })?.clause === "fragment");
   let items = existing && existing.english === english && reusableSkeleton(existing.model, STORED_MODEL) && mode !== "regenerate"
     ? parseSkeletonItems(existing.items, words(english).length, { allowFragment: storedIsFragment }) : null;
+  const previousTeacherItems = existing?.english === english && String(existing?.model ?? "").startsWith("teacher#")
+    ? parseSkeletonItems(existing.items, words(english).length, { allowFragment: storedIsFragment }) : null;
   if (!items) {
     try { items = await generate(english); } catch (e) {
       console.error("skeleton generation failed", e);
       return json({ ok: false, error: "AI 뼈대를 만들지 못했어요" }, 502);
     }
     if (!items) return json({ ok: false, error: "AI 응답을 읽지 못했어요" }, 502);
+    if (previousTeacherItems && mode !== "regenerate") {
+      items = [...previousTeacherItems.filter(i => i.element !== "PP"), ...items.filter(i => i.element === "PP")];
+    }
     items = excludeNeverFromVerbs(items, words(english));
     const { error } = await admin.from("sentence_skeletons").upsert(
-      { sentence_id: sentenceId, english, items, model: STORED_MODEL, updated_at: new Date().toISOString() }, { onConflict: "sentence_id" });
+      { sentence_id: sentenceId, english, items, model: previousTeacherItems && mode !== "regenerate" ? MANUAL_SKELETON_MODEL : STORED_MODEL, updated_at: new Date().toISOString() }, { onConflict: "sentence_id" });
     if (error) return json({ error: "save failed" }, 500);
   }
 

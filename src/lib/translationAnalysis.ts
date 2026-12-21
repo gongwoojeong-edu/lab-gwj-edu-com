@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { SentenceToken } from "@/data/sentences";
 
 interface NestedAnalysisProgress extends FlatGrammarProgress {
+  subjectPattern?: string | null;
   noun?: FlatGrammarProgress;
   adj?: FlatGrammarProgress;
   adv?: FlatGrammarProgress;
@@ -149,6 +150,9 @@ export const buildTranslationAnalysisLabels = (
     const displayIndex = unitToDisplayWord[unitIndex] ?? -1;
     if (displayIndex < 0 || displayIndex >= displayWords.length) return;
     labels[displayIndex] = [...new Set([...(labels[displayIndex] ?? []), label])];
+    if (element === "S" && /^[1-5]V$/.test(progress.subjectPattern ?? "")) {
+      labels[displayIndex].push(`${progress.subjectPattern![0]}형식`);
+    }
   });
   return labels;
 };
@@ -187,8 +191,10 @@ export const buildAnalysisElementRanges = (
   Object.entries(answers).forEach(([ownerId, progress]) => {
     const element = translationAnalysisElement(progress);
     const verbal = translationAnalysisVerbal(progress);
+    const flat = flattenAnalysisProgress(progress);
+    const prepositional = flat.form === "전N" && ["형용사", "부사"].includes(flat.pos ?? "");
     const unitRange = ownerUnitRange(ownerId, tokens);
-    if ((!element && !verbal) || !unitRange) return;
+    if ((!element && !verbal && !prepositional) || !unitRange) return;
     const idx: number[] = [];
     for (let u = unitRange[0]; u <= unitRange[1]; u += 1) {
       const d = unitToDisplayWord[u] ?? -1;
@@ -199,6 +205,7 @@ export const buildAnalysisElementRanges = (
     if (element) ranges.push({ ownerId, element, start, end });
     // 준동사는 문장성분과 별개로 형태·용법도 함께 보낸다.
     if (verbal) ranges.push({ ownerId, ...verbal, start, end });
+    if (prepositional) ranges.push({ ownerId, element: "PP", usage: flat.pos!, start, end });
   });
   return ranges;
 };

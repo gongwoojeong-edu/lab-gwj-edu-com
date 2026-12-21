@@ -16,6 +16,28 @@ const r = (ownerId: string, element: string, start: number, end = start) => ({ o
 const toV = (ownerId: string, usage: string, start: number, end: number) => ({ ownerId, element: "toV", usage, start, end });
 
 describe("AI 뼈대 정답 규칙", () => {
+  it("초중등 커리는 전치사+명사구 전체와 용법을 분석해야 하고 고등 커리는 선택이다", () => {
+    const pp: SkeletonItem[] = [{ element: "PP", clause: "main", start: 2, end: 5, head: 2, usage: "부사" }];
+    for (const level of ["L01", "L02", "L03", "L04", "L05", "L06"]) {
+      expect(checkSkeleton(pp, [], [], level).passed).toBe(false);
+      expect(checkSkeleton(pp, [{ ...r("pp", "PP", 2, 5), usage: "부사" }], [], level).passed).toBe(true);
+      expect(checkSkeleton(pp, [{ ...r("pp", "PP", 2, 3), usage: "부사" }], [], level).passed).toBe(false);
+      expect(checkSkeleton(pp, [{ ...r("pp", "PP", 2, 5), usage: "형용사" }], [], level).wrongOwnerIds).toEqual(["pp"]);
+      expect(checkSkeleton(pp, [r("noun", "O", 3, 5)], [], level).passed).toBe(false);
+    }
+    for (const level of ["L07", "L08", "L09", "L10"]) expect(checkSkeleton(pp, [], [], level).passed).toBe(true);
+    expect(skeletonItemsForRules(pp, "verbals1")).toEqual([]);
+    expect(skeletonItemsForRules(pp, SKELETON_RULES_VERSION)).toEqual(pp);
+    expect(checkSkeleton(pp.map(i => ({ ...i, clause: "fragment" })), [], [], "L04").passed).toBe(true);
+  });
+
+  it("전치사구 정답에는 형용사·부사 용법이 필요하다", () => {
+    const main = { element: "V", clause: "main", start: 1, end: 1, head: 1 };
+    const pp = { element: "PP", clause: "main", start: 2, end: 4, head: 2, usage: "형용사" };
+    expect(parseSkeletonItems([main, pp], 5)).toEqual([main, pp]);
+    expect(parseSkeletonItems([main, { ...pp, usage: "명사" }], 5)).toBeNull();
+    expect(parseSkeletonItems([main, { ...pp, usage: undefined }], 5)).toBeNull();
+  });
   const verbals: SkeletonItem[] = [
     { element: "gerund", clause: "verbal", start: 0, end: 1, head: 0, usage: "명사" },
     { element: "participle", clause: "verbal", start: 3, end: 4, head: 3, usage: "형용사", form: "V-ing" },

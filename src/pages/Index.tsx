@@ -2,6 +2,7 @@ import { allowsNoElement, isGrammarChoiceAllowed, makeGrammarChoice, grammarSele
 import { isVerbPattern, selectVerbPattern, type VerbPattern } from '@/lib/verbPattern';
 import { elementaryOptionsRequired, readShapeOptions, shapeOptionsComplete, SHAPE_OPTION_GROUPS, type ElementaryShape, type ShapeOptions, type ShapeOptionKey } from '@/lib/elementaryShapeOptions';
 import { ElementaryShapeWord } from '@/components/analyzer/ElementaryShapeOptions';
+import { SubjectPatternPicker } from '@/components/analyzer/SubjectPatternPicker';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { analysisWordAtPoint } from "@/lib/analysisPointer";
 
@@ -151,6 +152,7 @@ import {
 } from "@/integrations/supabase/storage";
 
 type WordProgress = {
+  subjectPattern?: VerbPattern | null;
   shapeOptions?: ShapeOptions;
   grammarId?: string;
   pos: POS | null;
@@ -224,6 +226,7 @@ const emptyProgress = (): WordProgress => ({
 
   const progressToCloudPatch = (wp: WordProgress): Record<string, unknown> => {
     const base: Record<string, unknown> = { pos: wp.pos };
+    if (wp.subjectPattern !== undefined) base.subjectPattern = wp.subjectPattern;
     if (wp.grammarId) base.grammarId = wp.grammarId;
     if (wp.shapeOptions) base.shapeOptions = wp.shapeOptions;
     if (wp.pos === "명사") {
@@ -1068,6 +1071,7 @@ const Index = ({
       const pos = p.pos as POS | undefined;
       if (!pos) return;
       const wp = emptyProgress();
+      if (isVerbPattern(p.subjectPattern)) wp.subjectPattern = p.subjectPattern;
       wp.shapeOptions = readShapeOptions(p.shapeOptions);
       if (typeof p.grammarId === "string") wp.grammarId = p.grammarId;
       wp.pos = pos;
@@ -3544,12 +3548,18 @@ const Index = ({
                 <span
                   key={idx}
                   className={cn(
-                    "inline-flex items-end leading-none whitespace-nowrap",
+                    "relative inline-flex items-end leading-none whitespace-nowrap",
                     isParallelHere && "parallel-box parallel-box-start parallel-box-end",
                     clauseUnderlineClass,
                   )}
                   style={{ backgroundImage: wordLayerBg, marginTop: (ownersHere.filter(id => id.includes("::extra-")).length) * 16 }}
                 >
+                  {showTeacherAnnotations && ownersHere.filter(id => progressMap[id]?.completed && buildElementBadge(progressMap[id]) === "S" && idx === findAnchorIdx(completedSelectionMap[id] ?? [], progressMap[id])).map(id => (
+                    <SubjectPatternPicker key={`pattern-${id}`} subject={word} value={progressMap[id]?.subjectPattern} disabled={compareMode} onChange={value => {
+                      updateProgress(id, prev => ({ ...prev, subjectPattern: value }));
+                      if (!studentMode) saveCustom(id, { subjectPattern: value });
+                    }} />
+                  ))}
                   {bracketRole && outerIsFirstLocal && (
                     <span
                       className={cn("self-end pr-0.5 clause-bracket", bracketColorClass, bracketWeight)}

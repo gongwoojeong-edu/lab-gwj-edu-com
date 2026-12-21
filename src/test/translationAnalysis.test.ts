@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SentenceToken } from "@/data/sentences";
-import { buildTranslationAnalysisLabels, translationAnalysisElement } from "@/lib/translationAnalysis";
+import { buildAnalysisElementRanges, buildTranslationAnalysisLabels, translationAnalysisElement } from "@/lib/translationAnalysis";
 
 const punctuatedTokens = [
   { type: "analyzable", id: "w0", text: "When" },
@@ -22,6 +22,19 @@ const plainTokens = [
 ] as SentenceToken[];
 
 describe("한글해석 분석 라벨", () => {
+  it("전치사구는 어법테이블 형태·용법과 전체 범위를 채점에 전달한다", () => {
+    expect(buildAnalysisElementRanges({ "span::demo::2-3": { pos: "부사", form: "전N", grammarId: "15", role: "부사 전치사구" } }, plainTokens, ["She", "gives", "him", "books"]))
+      .toEqual([{ ownerId: "span::demo::2-3", element: "PP", usage: "부사", start: 2, end: 3 }]);
+    expect(buildAnalysisElementRanges({ "span::demo::2-3": { pos: "adv", adv: { form: "전N", role: "부사 전치사구" } } }, plainTokens, ["She", "gives", "him", "books"])[0].element).toBe("PP");
+  });
+
+  it("주어 형식은 주어에 붙이고 S.C·O.C는 구분해 표시한다", () => {
+    expect(buildTranslationAnalysisLabels({
+      "w0::0": { pos: "명사", element: "S", subjectPattern: "5V" },
+      "w2::2": { pos: "형용사", element: "C", role: "형용사(주격보어)" },
+      "w3::3": { pos: "형용사", element: "C", role: "형용사(목적격보어)" },
+    }, plainTokens, ["She", "gives", "him", "books"], true)).toEqual({ 0: ["S", "5형식"], 2: ["S.C"], 3: ["O.C"] });
+  });
   it("승인 화면은 뼈대 외 분석을 첫 단어 위의 어법테이블 번호로 표시한다", () => {
     const labels = buildTranslationAnalysisLabels(
       {

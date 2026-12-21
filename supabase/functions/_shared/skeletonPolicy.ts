@@ -2,10 +2,10 @@
 // 주절은 S·V·O·C 모두, 종속절은 V·O·C만 의무(종속절 S는 생략 가능), 제목/구는 자유.
 // 준동사 형태·용법은 커리큘럼 기준으로 초·중등부(L01~L06)는 의무, 고등부(L07~L10)는 선택이다.
 // 학생의 실제 학년은 사용하지 않으며, 준동사 안쪽 목적어·보어는 항상 자유다.
-export type SkeletonElement = "S" | "V" | "O" | "C" | "toV" | "gerund" | "participle";
+export type SkeletonElement = "S" | "V" | "O" | "C" | "toV" | "gerund" | "participle" | "PP";
 export type ToVUsage = "명사" | "형용사" | "부사";
 /** 저장된 AI 정답이 이 규칙판으로 만들어졌는지 구분한다. 규칙이 늘면 올려서 다시 만들게 한다. */
-export const SKELETON_RULES_VERSION = "verbals1";
+export const SKELETON_RULES_VERSION = "prep1";
 export type SkeletonClause = "main" | "sub" | "verbal" | "fragment";
 
 export interface SkeletonItem {
@@ -35,7 +35,7 @@ export interface StudentSkeletonRange {
 /** 세 번 틀리면 정답을 공개한다. */
 export const WRONG_ATTEMPTS_BEFORE_REVEAL = 3;
 
-const ELEMENTS = ["S", "V", "O", "C", "toV", "gerund", "participle"];
+const ELEMENTS = ["S", "V", "O", "C", "toV", "gerund", "participle", "PP"];
 const USAGES = ["명사", "형용사", "부사"];
 const CLAUSES = ["main", "sub", "verbal", "fragment"];
 
@@ -50,10 +50,10 @@ export const requiresVerbalSkeleton = (level: string | null | undefined): boolea
 /** 예전 화면이 볼 수 있는 정답 범위를 유지한다. */
 export const skeletonItemsForRules = (items: SkeletonItem[], rules?: string): SkeletonItem[] =>
   rules === SKELETON_RULES_VERSION ? items : items.filter((i) =>
-    !isVerbalSkeletonElement(i.element) || (rules === "toV1" && i.element === "toV"));
+    i.element !== "PP" && (!isVerbalSkeletonElement(i.element) || rules === "verbals1" || (rules === "toV1" && i.element === "toV")));
 
 export const isRequiredSkeletonItem = (item: SkeletonItem, curriculumLevel?: string | null): boolean =>
-  isVerbalSkeletonElement(item.element)
+  (isVerbalSkeletonElement(item.element) || item.element === "PP")
     ? requiresVerbalSkeleton(curriculumLevel) && item.clause !== "fragment"
     : item.clause === "main" || (item.clause === "sub" && item.element !== "S");
 
@@ -93,12 +93,13 @@ export const parseSkeletonItems = (
     if (![start, end, head].every(Number.isInteger)) return null;
     if (start < 0 || end >= wordCount || start > end || head < start || head > end) return null;
     const isVerbal = isVerbalSkeletonElement(String(o.element));
+    if (o.element === "PP" && !["형용사", "부사"].includes(String(o.usage))) return null;
     if (isVerbal && !USAGES.includes(String(o?.usage))) return null;
     if (o.element === "gerund" && o.usage !== "명사") return null;
     if (o.element === "participle" && (o.usage === "명사" || !["V-ing", "p.p."].includes(String(o.form)))) return null;
     items.push({
       element: o.element as SkeletonElement, clause: o.clause as SkeletonClause, start, end, head,
-      ...(isVerbal ? { usage: o.usage as ToVUsage } : {}),
+      ...(isVerbal || o.element === "PP" ? { usage: o.usage as ToVUsage } : {}),
       ...(o.element === "participle" ? { form: o.form as "V-ing" | "p.p." } : {}),
     });
   }
@@ -108,7 +109,9 @@ export const parseSkeletonItems = (
 
 const overlaps = (a: { start: number; end: number }, b: { start: number; end: number }) => a.start <= b.end && b.start <= a.end;
 const covers = (s: StudentSkeletonRange, item: SkeletonItem) =>
-  isVerbalSkeletonElement(item.element)
+  item.element === "PP"
+    ? s.element === "PP" && s.start === item.start && s.end === item.end
+    : isVerbalSkeletonElement(item.element)
     ? isVerbalSkeletonElement(s.element) && s.start <= item.head && item.head <= s.end
     : !isVerbalSkeletonElement(s.element) && overlaps(s, item) && (item.element === "V" || (s.start <= item.head && item.head <= s.end));
 const plainWord = (word: string | undefined) => String(word ?? "").toLowerCase().replace(/^[^a-z]+|[^a-z]+$/g, "");
@@ -122,7 +125,7 @@ export const acceptedSkeletonUsages = (item: SkeletonItem, items: SkeletonItem[]
     ? ["명사", "형용사"] : [String(item.usage)];
 };
 const matches = (s: StudentSkeletonRange, item: SkeletonItem, items: SkeletonItem[], words: string[]) =>
-  covers(s, item) && (isVerbalSkeletonElement(item.element)
+  covers(s, item) && (item.element === "PP" ? s.usage === item.usage : isVerbalSkeletonElement(item.element)
     ? s.element === item.element && acceptedSkeletonUsages(item, items, words).includes(String(s.usage))
       && (item.element !== "participle" || s.form === item.form)
     : normalizeSkeletonElement(s.element) === item.element);

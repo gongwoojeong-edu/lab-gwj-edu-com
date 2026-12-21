@@ -34,14 +34,14 @@ function Editor({ sentenceId, english, onClose }: { sentenceId: string; english:
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           <label className="text-xs">성분<select className={selectClass} aria-label={`${index + 1}번 성분`} value={item.element} onChange={e => {
             const element = e.target.value as SkeletonItem["element"];
-            update(index, { element, usage: ["toV", "gerund", "participle"].includes(element) ? element === "gerund" ? "명사" : "형용사" : undefined, form: element === "participle" ? "V-ing" : undefined });
-          }}>{["S", "V", "O", "C", "toV", "gerund", "participle"].map(v => <option key={v}>{v}</option>)}</select></label>
+            update(index, { element, usage: ["toV", "gerund", "participle", "PP"].includes(element) ? element === "gerund" ? "명사" : "형용사" : undefined, form: element === "participle" ? "V-ing" : undefined });
+          }}>{["S", "V", "O", "C", "toV", "gerund", "participle", "PP"].map(v => <option key={v}>{v}</option>)}</select></label>
           <label className="text-xs">절<select className={selectClass} aria-label={`${index + 1}번 절`} value={item.clause} onChange={e => update(index, { clause: e.target.value as SkeletonItem["clause"] })}>{Object.entries({ main: "주절", sub: "종속절", verbal: "준동사", fragment: "제목·구" }).map(([v, label]) => <option value={v} key={v}>{label}</option>)}</select></label>
           {(["start", "end", "head"] as const).map(key => <label key={key} className="text-xs">{{ start: "시작 단어", end: "끝 단어", head: "중심 단어" }[key]}<select className={selectClass} aria-label={`${index + 1}번 ${{ start: "시작 단어", end: "끝 단어", head: "중심 단어" }[key]}`} value={item[key]} onChange={e => {
             const value = Number(e.target.value);
             update(index, { [key]: value, ...(key === "start" && item.head < value ? { head: value } : {}), ...(key === "end" && item.head > value ? { head: value } : {}) });
           }}>{words.map((word, i) => <option value={i} key={i}>{i + 1}. {word}</option>)}</select></label>)}
-          {item.usage && <label className="text-xs">용법<select className={selectClass} aria-label={`${index + 1}번 용법`} value={item.usage} onChange={e => update(index, { usage: e.target.value as SkeletonItem["usage"] })}>{(item.element === "gerund" ? ["명사"] : item.element === "participle" ? ["형용사", "부사"] : ["명사", "형용사", "부사"]).map(v => <option key={v}>{v}</option>)}</select></label>}
+          {item.usage && <label className="text-xs">용법<select className={selectClass} aria-label={`${index + 1}번 용법`} value={item.usage} onChange={e => update(index, { usage: e.target.value as SkeletonItem["usage"] })}>{(item.element === "gerund" ? ["명사"] : (item.element === "participle" || item.element === "PP") ? ["형용사", "부사"] : ["명사", "형용사", "부사"]).map(v => <option key={v}>{v}</option>)}</select></label>}
           {item.element === "participle" && <label className="text-xs">형태<select className={selectClass} aria-label={`${index + 1}번 형태`} value={item.form} onChange={e => update(index, { form: e.target.value as SkeletonItem["form"] })}><option>V-ing</option><option>p.p.</option></select></label>}
         </div>
         <Button variant="ghost" size="sm" onClick={() => setDraft(items.filter((_, i) => i !== index))}>이 정답 삭제</Button>
