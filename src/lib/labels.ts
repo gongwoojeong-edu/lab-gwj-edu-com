@@ -1,4 +1,4 @@
-import { grammarEntry, inferGrammarId } from "@/lib/grammarTable";
+import { analysisElementLabel, grammarEntry, grammarSelectedElement, inferGrammarId } from "@/lib/grammarTable";
 // ============================================================
 // labels.ts — 관리자가 분석 메뉴에서 클릭한 문자열만 가지고
 // 부배지(품사 라벨)와 SVOC 배지를 만드는 유틸.
@@ -128,6 +128,30 @@ export const buildElementBadge = (
 
   return undefined;
 };
+
+/** Readout only: include detailed object roles without changing shape/grading rules. */
+export const buildElementDisplayLabel = (p: OwnerProgress | undefined | null): string | undefined => {
+  if (!p || !p.pos) return undefined;
+  const details = p.pos === "명사" ? p.noun : p.pos === "형용사" ? p.adj : undefined;
+  const selected = grammarSelectedElement({ pos: p.pos, ...details });
+  if (selected === "성분 없음") return undefined;
+  if (selected) return analysisElementLabel(selected);
+  const badge = buildElementBadge(p);
+  return badge === "M" ? undefined : badge;
+};
+
+/** Every completed owner gets its own first-word badge, including overlapping ranges. */
+export const analysisElementBadgesAtIndex = (
+  owners: string[],
+  selections: Record<string, number[]>,
+  progress: Record<string, OwnerProgress>,
+  index: number,
+): { ownerId: string; label: string }[] => owners.flatMap(ownerId => {
+  const p = progress[ownerId];
+  if (!p?.completed || selections[ownerId]?.[0] !== index) return [];
+  const label = buildElementDisplayLabel(p);
+  return label ? [{ ownerId, label }] : [];
+});
 
 /**
  * 절(접SV) 여부 판단 — owner progress 만으로.

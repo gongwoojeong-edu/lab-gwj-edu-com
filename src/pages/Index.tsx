@@ -121,7 +121,7 @@ import { Link } from "react-router-dom";
 import { LEVEL_LABEL, formatSentenceCode } from "@/lib/levels";
 import { useLevelLabels } from "@/hooks/useLevelLabels";
 import { GraduationCap } from "lucide-react";
-import { buildSubBadgeLabel, buildElementBadge, isClauseProgress } from "@/lib/labels";
+import { analysisElementBadgesAtIndex, buildSubBadgeLabel, buildElementBadge, isClauseProgress } from "@/lib/labels";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   Dialog,
@@ -3409,15 +3409,6 @@ const Index = ({
               const innerSubLabel = wp ? buildSubBadgeLabel(wp) : undefined;
               const isClauseSelection = wp ? isClauseProgress(wp) : false;
               const isParallelSelection = isParallelProgress(wp);
-              let completedElement: "S" | "V" | "O" | "C" | undefined;
-              if (showTeacherAnnotations && isCompleted && innerBadge) {
-                if (innerBadge !== "M" && !isClauseSelection) {
-                  completedElement = innerBadge;
-                }
-              }
-              // SVOC 배지 anchor도 첫 단어(또는 등위접속사)
-              const isElementBadgeAnchor = isCompleted && idx === innerAnchorIdx;
-
               // === 절(외곽 layer) 정보도 동일 progress 기반 ===
               const outerProgress = outerOwnerId ? progressMap[outerOwnerId] : undefined;
               const outerIsClauseLocal =
@@ -3737,33 +3728,23 @@ const Index = ({
                     >
                       {elementaryMode && wp && innerBadge ? <ElementaryShapeWord shape={innerBadge} options={wp.shapeOptions} first={isFirstOfSelection} last={isLastOfSelection}>{word}</ElementaryShapeWord> : word}
                     </span>
-                    {!elementaryMode && completedElement && isElementBadgeAnchor && !isClauseSelection && (
+                    {!elementaryMode && showTeacherAnnotations && analysisElementBadgesAtIndex(ownersHere, completedSelectionMap, progressMap, idx).map(({ ownerId: badgeOwnerId, label }, badgeIndex) => (
                       <span
+                        key={`element-${badgeOwnerId}`}
+                        data-testid="analysis-element-badge"
+                        title={`문장성분: ${label}`}
+                        style={{ bottom: `${-12 - badgeIndex * 14}px` }}
                         className={cn(
-                          "absolute -bottom-3 px-1 py-0 rounded text-[9px] font-bold leading-none tracking-tight pointer-events-none",
-                          completedElement === "S" && "badge-s",
-                          completedElement === "V" && "badge-v",
-                          completedElement === "O" && "badge-o",
-                          completedElement === "C" && "badge-c",
+                          "absolute px-1 py-0 rounded text-[9px] font-bold leading-none tracking-tight pointer-events-none whitespace-nowrap",
+                          label === "S" && "badge-s",
+                          label === "V" && "badge-v",
+                          (label === "O" || label.endsWith(" o") || label === "I.O" || label === "D.O") && "badge-o",
+                          (label === "C" || label.endsWith(".C")) && "badge-c",
                         )}
                       >
-                        {completedElement}
+                        {label}
                       </span>
-                    )}
-                    {/* 절(접SV) — SVOC 배지: 절 시작 단어 아래 1회 (언더라인과 분리) */}
-                    {outerIsClauseLocal && outerIsFirstLocal && outerBadge && outerBadge !== "M" && (
-                      <span
-                        className={cn(
-                          "absolute -bottom-6 px-1.5 py-0.5 rounded text-[10px] font-extrabold leading-none tracking-tight pointer-events-none whitespace-nowrap shadow-sm",
-                          outerBadge === "S" && "badge-s",
-                          outerBadge === "V" && "badge-v",
-                          outerBadge === "O" && "badge-o",
-                          outerBadge === "C" && "badge-c",
-                        )}
-                      >
-                        {outerBadge}
-                      </span>
-                    )}
+                    ))}
                   </span>
                   {bracketRole && outerIsLastLocal && (
                     <span
