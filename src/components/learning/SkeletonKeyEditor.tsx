@@ -5,16 +5,16 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { ensureSkeleton, saveSkeleton, sentenceWords, skeletonItemLabel, type SkeletonItem } from "@/lib/analysisSkeleton";
 import { toast } from "@/hooks/use-toast";
 
-export function SkeletonKeyEditor({ sentenceId, english }: { sentenceId: string; english: string }) {
+export function SkeletonKeyEditor({ sentenceId, english, onSaved }: { sentenceId: string; english: string; onSaved?: () => Promise<unknown> | void }) {
   const [open, setOpen] = useState(false);
   return <><Button variant="outline" size="sm" onClick={() => setOpen(true)}>뼈대 정답 수정</Button>
     <Dialog open={open} onOpenChange={setOpen}><DialogContent className="max-w-3xl max-h-[85dvh] overflow-y-auto">
       <DialogHeader><DialogTitle>뼈대 정답 수정</DialogTitle><DialogDescription>학생 채점에 쓰는 정답입니다. 학생이 제출한 분석과 해석은 바뀌지 않습니다.</DialogDescription></DialogHeader>
-      {open && <Editor sentenceId={sentenceId} english={english} onClose={() => setOpen(false)} />}
+      {open && <Editor sentenceId={sentenceId} english={english} onSaved={onSaved} onClose={() => setOpen(false)} />}
     </DialogContent></Dialog></>;
 }
 
-function Editor({ sentenceId, english, onClose }: { sentenceId: string; english: string; onClose: () => void }) {
+function Editor({ sentenceId, english, onClose, onSaved }: { sentenceId: string; english: string; onClose: () => void; onSaved?: () => Promise<unknown> | void }) {
   const client = useQueryClient();
   const [draft, setDraft] = useState<SkeletonItem[] | null>(null);
   const query = useQuery({ queryKey: ["skeleton-key", sentenceId, english], queryFn: () => ensureSkeleton(sentenceId), staleTime: 0, retry: false });
@@ -22,6 +22,7 @@ function Editor({ sentenceId, english, onClose }: { sentenceId: string; english:
   const words = sentenceWords(english);
   const save = useMutation({ mutationFn: () => saveSkeleton(sentenceId, english, items), onSuccess: async () => {
     await client.invalidateQueries({ queryKey: ["skeleton-key", sentenceId] });
+    await onSaved?.();
     toast({ title: "뼈대 정답을 저장했어요", description: "다음 뼈대 확인부터 수정한 정답으로 채점합니다." }); onClose();
   } });
   const update = (index: number, patch: Partial<SkeletonItem>) => setDraft(items.map((item, i) => i === index ? { ...item, ...patch } : item));

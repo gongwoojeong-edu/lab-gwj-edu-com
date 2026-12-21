@@ -1,18 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { Check, Inbox, Loader2, RefreshCw, Send, X } from "lucide-react";
+import { Inbox, Loader2, RefreshCw } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { AnalysisSkipReviewDialog } from "@/components/teacher/AnalysisSkipReviewDialog";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { fetchAllPages, fetchInChunks } from "@/lib/paginatedQuery";
@@ -32,8 +23,6 @@ export const AnalysisSkipRequestInbox = ({ onCount }: { onCount: (count: number)
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [target, setTarget] = useState<{ row: Row; decision: "approved" | "rejected" } | null>(null);
-  const [reviewing, setReviewing] = useState(false);
 
   const load = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -71,25 +60,14 @@ export const AnalysisSkipRequestInbox = ({ onCount }: { onCount: (count: number)
 
   useEffect(() => { void load(); }, [load]);
 
-  const review = async () => {
-    if (!target) return;
-    setReviewing(true);
-    try {
-      await reviewAnalysisSkipRequest(target.row.id, target.decision);
-      toast({
-        title: target.decision === "approved" ? "분석 스킵을 승인했어요" : "요청을 반려했어요",
-        description: target.decision === "approved" ? "학생이 [승인 확인]을 선택하면 한글 해석으로 이동합니다." : "학생 화면에 반려 상태가 표시됩니다.",
-      });
-      // 처리한 요청은 바로 빼고 목록은 뒤에서 최신화한다 (실패하면 load 가 안내한다)
-      const doneId = target.row.id;
-      setRows((prev) => prev.filter((row) => row.id !== doneId));
-      setTarget(null);
-      void load(true);
-    } catch (error) {
-      toast({ title: "요청을 처리하지 못했어요", description: error instanceof Error ? error.message : String(error), variant: "destructive" });
-    } finally {
-      setReviewing(false);
-    }
+  const review = async (row: Row, decision: "approved" | "rejected") => {
+    await reviewAnalysisSkipRequest(row.id, decision);
+    toast({
+      title: decision === "approved" ? "분석 스킵을 승인했어요" : "요청을 반려했어요",
+      description: decision === "approved" ? "학생이 [승인 확인]을 선택하면 한글 해석으로 이동합니다." : "학생 화면에 반려 상태가 표시됩니다.",
+    });
+    setRows((prev) => prev.filter((item) => item.id !== row.id));
+    void load(true);
   };
 
   if (loading && rows.length === 0) return <Card className="p-8 text-center text-muted-foreground"><Loader2 className="inline size-4 animate-spin" /> 불러오는 중…</Card>;
@@ -121,30 +99,12 @@ export const AnalysisSkipRequestInbox = ({ onCount }: { onCount: (count: number)
           </div>
           <div className="rounded-md bg-muted/50 px-3 py-2 text-sm leading-snug">{row.english}</div>
           <div className="flex gap-2 justify-end">
-            <Button size="sm" variant="outline" onClick={() => setTarget({ row, decision: "rejected" })}><X className="size-4" />반려</Button>
-            <Button size="sm" onClick={() => setTarget({ row, decision: "approved" })}><Check className="size-4" />스킵 승인</Button>
+            <AnalysisSkipReviewDialog request={row} studentName={row.studentName ?? "학생"} onReview={(decision) => review(row, decision)} />
           </div>
         </Card>
       ))}
 
-      <AlertDialog open={!!target} onOpenChange={(open) => !open && !reviewing && setTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{target?.decision === "approved" ? "분석 스킵을 승인할까요?" : "요청을 반려할까요?"}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {target?.decision === "approved"
-                ? `${target.row.studentName} 학생은 이 문장에서 뼈대 분석 없이 한글 해석으로 이동합니다. 기존 해석·승인 기록은 바뀌지 않습니다.`
-                : `${target?.row.studentName ?? "학생"} 화면에 반려 상태가 표시되며, 학생은 계속 분석하거나 다시 요청할 수 있습니다.`}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={reviewing}>취소</AlertDialogCancel>
-            <AlertDialogAction disabled={reviewing} onClick={(event) => { event.preventDefault(); void review(); }}>
-              {reviewing && <Loader2 className="size-4 animate-spin" />}{target?.decision === "approved" ? "스킵 승인" : "요청 반려"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+
     </div>
   );
 };

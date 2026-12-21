@@ -95,6 +95,7 @@ import {
   type WordLearningSkipRequest,
 } from "@/lib/wordLearningSkipRequests";
 import { UnitWorkbookPreviewDialog } from "@/components/teacher/UnitWorkbookPreviewDialog";
+import { AnalysisSkipReviewDialog } from "@/components/teacher/AnalysisSkipReviewDialog";
 import { loadRequestWorkbook, printRequestWorkbook, type RequestWorkbook } from "@/lib/requestWorkbook";
 import type { WorkbookMode } from "@/lib/unitWorkbook";
 
@@ -479,6 +480,7 @@ const RequestsInbox = () => {
       await refresh();
     } catch (e) {
       toast({ title: "처리 실패", description: errMsg(e), variant: "destructive" });
+      throw e;
     } finally {
       setBusy((prev) => ({ ...prev, [busyKey]: false }));
     }
@@ -749,26 +751,7 @@ const RequestsInbox = () => {
                         )}
                       </div>
                     </div>
-                    {!isDone && (
-                      <div className="flex items-center gap-1.5">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={!!busy[busyKey]}
-                          onClick={() => void handleAnalysisSkipReview(request.id, "rejected")}
-                        >
-                          <XCircle className="size-3 mr-1" /> 반려
-                        </Button>
-                        <Button
-                          size="sm"
-                          disabled={!!busy[busyKey]}
-                          onClick={() => void handleAnalysisSkipReview(request.id, "approved")}
-                        >
-                          {busy[busyKey] ? <Loader2 className="size-3 mr-1 animate-spin" /> : <CheckCircle2 className="size-3 mr-1" />}
-                          스킵 승인
-                        </Button>
-                      </div>
-                    )}
+                    <AnalysisSkipReviewDialog request={request} studentName={studentName} onReview={(decision) => handleAnalysisSkipReview(request.id, decision)} />
                   </Card>
                 );
               }

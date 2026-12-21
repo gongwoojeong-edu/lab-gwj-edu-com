@@ -17,6 +17,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/components/teacher/TeacherLayout", () => ({
   TeacherLayout: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
+vi.mock("@/components/teacher/AnalysisSkipReviewDialog", () => ({
+  AnalysisSkipReviewDialog: ({ onReview }: { onReview: (decision: string) => void }) => <button onClick={() => onReview("approved")}>검토 후 스킵 승인</button>,
+}));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ roles: ["admin"] }) }));
 vi.mock("@/hooks/use-toast", () => ({ toast: mocks.toast }));
 vi.mock("@/lib/printRequests", () => ({
@@ -134,7 +137,7 @@ describe("요청확인함 분석 스킵", () => {
     expect(screen.getByRole("tab", { name: "대기 1" })).toBeInTheDocument();
     expect(screen.getByText(request.sentence_id)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "스킵 승인" }));
+    fireEvent.click(screen.getByRole("button", { name: "검토 후 스킵 승인" }));
 
     expect(mocks.review).toHaveBeenCalledWith("skip-1", "approved");
     expect(await screen.findByText("승인됨")).toBeInTheDocument();
