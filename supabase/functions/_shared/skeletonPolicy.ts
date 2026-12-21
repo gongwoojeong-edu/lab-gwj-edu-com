@@ -5,10 +5,12 @@
 export type SkeletonElement = "S" | "V" | "O" | "C" | "toV" | "gerund" | "participle" | "PP";
 export type ToVUsage = "명사" | "형용사" | "부사";
 /** 저장된 AI 정답이 이 규칙판으로 만들어졌는지 구분한다. 규칙이 늘면 올려서 다시 만들게 한다. */
-export const SKELETON_RULES_VERSION = "prep1";
+export const SKELETON_RULES_VERSION = "pattern1";
 export type SkeletonClause = "main" | "sub" | "verbal" | "fragment";
 
 export interface SkeletonItem {
+  /** 주절 주어가 속한 문장의 형식. */
+  pattern?: "1V" | "2V" | "3V" | "4V" | "5V";
   element: SkeletonElement;
   clause: SkeletonClause;
   /** 공백으로 나눈 단어 번호(0부터), 양 끝 포함 */
@@ -23,6 +25,7 @@ export interface SkeletonItem {
 }
 
 export interface StudentSkeletonRange {
+  pattern?: string;
   ownerId: string;
   element: string;
   start: number;
@@ -50,7 +53,7 @@ export const requiresVerbalSkeleton = (level: string | null | undefined): boolea
 /** 예전 화면이 볼 수 있는 정답 범위를 유지한다. */
 export const skeletonItemsForRules = (items: SkeletonItem[], rules?: string): SkeletonItem[] =>
   rules === SKELETON_RULES_VERSION ? items : items.filter((i) =>
-    i.element !== "PP" && (!isVerbalSkeletonElement(i.element) || rules === "verbals1" || (rules === "toV1" && i.element === "toV")));
+    (i.element !== "PP" || rules === "prep1") && (!isVerbalSkeletonElement(i.element) || rules === "prep1" || rules === "verbals1" || (rules === "toV1" && i.element === "toV"))).map(({ pattern: _pattern, ...item }) => item);
 
 export const isRequiredSkeletonItem = (item: SkeletonItem, curriculumLevel?: string | null): boolean =>
   (isVerbalSkeletonElement(item.element) || item.element === "PP")
@@ -93,6 +96,7 @@ export const parseSkeletonItems = (
     if (![start, end, head].every(Number.isInteger)) return null;
     if (start < 0 || end >= wordCount || start > end || head < start || head > end) return null;
     const isVerbal = isVerbalSkeletonElement(String(o.element));
+    if (o.pattern != null && (!/^[1-5]V$/.test(String(o.pattern)) || o.element !== "S" || o.clause !== "main")) return null;
     if (o.element === "PP" && !["형용사", "부사"].includes(String(o.usage))) return null;
     if (isVerbal && !USAGES.includes(String(o?.usage))) return null;
     if (o.element === "gerund" && o.usage !== "명사") return null;
@@ -101,6 +105,7 @@ export const parseSkeletonItems = (
       element: o.element as SkeletonElement, clause: o.clause as SkeletonClause, start, end, head,
       ...(isVerbal || o.element === "PP" ? { usage: o.usage as ToVUsage } : {}),
       ...(o.element === "participle" ? { form: o.form as "V-ing" | "p.p." } : {}),
+      ...(o.pattern != null ? { pattern: o.pattern as SkeletonItem["pattern"] } : {}),
     });
   }
   if (options.allowFragment !== true && !items.some((i) => i.clause === "main" && i.element === "V")) return null;
@@ -128,7 +133,7 @@ const matches = (s: StudentSkeletonRange, item: SkeletonItem, items: SkeletonIte
   covers(s, item) && (item.element === "PP" ? s.usage === item.usage : isVerbalSkeletonElement(item.element)
     ? s.element === item.element && acceptedSkeletonUsages(item, items, words).includes(String(s.usage))
       && (item.element !== "participle" || s.form === item.form)
-    : normalizeSkeletonElement(s.element) === item.element);
+    : normalizeSkeletonElement(s.element) === item.element && (!item.pattern || s.pattern === item.pattern));
 
 export interface SkeletonCheckResult {
   passed: boolean;
@@ -146,6 +151,9 @@ export const checkSkeleton = (items: SkeletonItem[], student: StudentSkeletonRan
   // 다른 뼈대를 이미 맞힌 분석은 틀렸다고 표시하지 않는다 — 큰 주어·목적어 덩어리 안에 아직 안 고른 뼈대가 있을 뿐이다.
   const correct = (s: StudentSkeletonRange) => items.some((i) => matches(s, i, items, words));
   unmet.forEach((item) => {
+    if (item.pattern) {
+      student.forEach(s => { if (covers(s, item) && normalizeSkeletonElement(s.element) === "S" && s.pattern !== item.pattern) wrong.add(s.ownerId); });
+    }
     if (!isVerbalSkeletonElement(item.element)) {
       student.forEach((s) => { if (covers(s, item) && !correct(s)) wrong.add(s.ownerId); });
       return;

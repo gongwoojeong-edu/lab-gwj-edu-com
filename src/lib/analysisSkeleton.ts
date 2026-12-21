@@ -86,7 +86,7 @@ export const skeletonItemLabel = (item: SkeletonItem, words: string[]): { text: 
   element: item.element === "toV" ? `to V·${item.usage ?? ""}`
     : item.element === "gerund" ? "동명사·명사"
     : item.element === "participle" ? `${item.form === "p.p." ? "과거분사" : "현재분사"}·${item.usage ?? ""}`
-    : item.element === "PP" ? `전치사구·${item.usage ?? ""}` : item.element,
+    : item.element === "PP" ? `전치사구·${item.usage ?? ""}` : item.pattern ? `${item.element}·${item.pattern[0]}형식` : item.element,
   text: words.slice(item.start, item.end + 1).join(" "),
   clause: CLAUSE_LABEL[item.clause],
 });

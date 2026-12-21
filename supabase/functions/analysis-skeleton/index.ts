@@ -4,7 +4,7 @@ import { streamResponse } from "npm:@lovable.dev/ai-gateway";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
 import { approvedSkipOutcome } from "./skipApprovalPolicy.ts";
-import { canEditSkeleton, excludeNeverFromVerbs, MANUAL_SKELETON_MODEL, reusableSkeleton, validateSkeletonEdit } from "./editPolicy.ts";
+import { addMissingTeacherPatterns, canEditSkeleton, excludeNeverFromVerbs, MANUAL_SKELETON_MODEL, reusableSkeleton, validateSkeletonEdit } from "./editPolicy.ts";
 import {
   checkSkeleton, isRequiredSkeletonItem, parseSkeletonItems, requiresVerbalSkeleton, skeletonItemsForRules, SKELETON_RULES_VERSION, WRONG_ATTEMPTS_BEFORE_REVEAL,
   type SkeletonItem,
@@ -25,11 +25,13 @@ const Body = z.object({
     element: z.enum(["S", "V", "O", "C", "toV", "gerund", "participle", "PP"]),
     clause: z.enum(["main", "sub", "verbal", "fragment"]),
     start: z.number().int().min(0).max(2000), end: z.number().int().min(0).max(2000), head: z.number().int().min(0).max(2000),
+    pattern: z.enum(["1V", "2V", "3V", "4V", "5V"]).optional(),
     usage: z.enum(["명사", "형용사", "부사"]).optional(), form: z.enum(["V-ing", "p.p."]).optional(),
   })).max(300).optional(),
   /** 화면이 아는 규칙판 — 저장된 준동사 정답의 표시·선택 기록 호환을 위해 유지한다. */
   rules: z.string().max(20).optional(),
   ranges: z.array(z.object({
+    pattern: z.enum(["1V", "2V", "3V", "4V", "5V"]).optional(),
     ownerId: z.string().max(200),
     element: z.string().max(20),
     start: z.number().int().min(0).max(2000),
@@ -55,6 +57,7 @@ Do not mark ordinary modifiers, prepositional objects or adverbials as S/V/O/C. 
 - Additionally return element "participle" for EVERY present/past participle used as a noun modifier or complement (usage="형용사") or participial adverbial clause, including absolute constructions (usage="부사"). Set form="V-ing" or "p.p." to distinguish present and past participles; start=head=the participle verb, end=last word of its phrase. Include nested verbals too. Do not mark ordinary adjectives with no verbal function.
 - For gerund/participle items use clause="verbal", or "fragment" if isFragment=true. Do not emit a separate participle for a word inside a finite progressive, perfect, or passive V phrase (is running, has eaten, was written): these belong to V. Do not mark bare infinitives as these types.
 - Additionally return element "PP" for EVERY preposition + noun phrase, including pronoun/gerund objects and phrases inside subordinate clauses or verbals. start = preposition (first word of a multiword preposition), end = last word of its noun phrase, head = preposition. Set usage="형용사" when modifying a noun or serving as a complement, or "부사" when modifying a verb/adjective/adverb or clause. Use the containing clause's type (main/sub/verbal), or fragment for titles. Include nested prepositional phrases as separate items. Do not mark infinitive to, conjunctions introducing finite clauses, or phrasal-verb particles with no object as PP. Do not stop a noun phrase before its modifiers. Existing S/V/O/C spans are separate and must not be replaced by PP.
+- For EVERY main-clause S item also return pattern: "1V" = SV, "2V" = SVC, "3V" = SVO, "4V" = S V indirect object direct object, "5V" = S V object object complement. Determine the pattern of THAT independent clause, not a nested clause; ignore ordinary adverbials/PP modifiers. Use the sentence's surface voice (passive sentences use their surface S/V/O/C), and the linking-verb curriculum rules above. Return null pattern on other items, including subordinate-clause S and fragments. Never omit a main-clause subject's pattern.
 - Set usage on toV/gerund/participle/PP items only; use null for S/V/O/C. Set form only on participle items; null on all others.`;
 
 async function generate(english: string): Promise<SkeletonItem[] | null> {
@@ -69,9 +72,10 @@ async function generate(english: string): Promise<SkeletonItem[] | null> {
       properties: {
         isFragment: { type: "boolean" },
         items: { type: "array", items: {
-          type: "object", additionalProperties: false, required: ["element", "clause", "start", "end", "head", "usage", "form"],
+          type: "object", additionalProperties: false, required: ["element", "clause", "start", "end", "head", "usage", "form", "pattern"],
           properties: {
             element: { type: "string", enum: ["S", "V", "O", "C", "toV", "gerund", "participle", "PP"] },
+            pattern: { type: ["string", "null"], enum: ["1V", "2V", "3V", "4V", "5V", null] },
             form: { type: ["string", "null"], enum: ["V-ing", "p.p.", null] },
             usage: { type: ["string", "null"], enum: ["명사", "형용사", "부사", null] },
             clause: { type: "string", enum: ["main", "sub", "verbal", "fragment"] },
@@ -84,7 +88,8 @@ async function generate(english: string): Promise<SkeletonItem[] | null> {
   for await (const ev of stream) if (ev.type === "response.output_text.delta") content += ev.delta;
   try {
     const parsed = JSON.parse(content);
-    return parseSkeletonItems(parsed.items, w.length, { allowFragment: parsed.isFragment === true });
+    const items = parseSkeletonItems(parsed.items, w.length, { allowFragment: parsed.isFragment === true });
+    return items?.every(i => i.element !== "S" || i.clause !== "main" || i.pattern) ? items : null;
   } catch { return null; }
 }
 
@@ -130,7 +135,7 @@ Deno.serve(async (req) => {
   if (mode === "save") {
     if (parsed.data.english !== english) return json({ error: "원문이 변경됐어요. 다시 열어 주세요." }, 409);
     const edited = validateSkeletonEdit(parsed.data.items, words(english));
-    if (!edited) return json({ error: "정답 범위·중심 단어·성분을 확인해 주세요. 일반 문장은 주절 동사가 필요합니다." }, 400);
+    if (!edited || edited.some(i => i.element === "S" && i.clause === "main" && !i.pattern)) return json({ error: "정답 범위·중심 단어·성분·주절 주어의 문장 형식을 확인해 주세요. 일반 문장은 주절 동사가 필요합니다." }, 400);
     const items = excludeNeverFromVerbs(edited, words(english));
     const { error } = await admin.from("sentence_skeletons").upsert({ sentence_id: sentenceId, english, items, model: MANUAL_SKELETON_MODEL, updated_at: new Date().toISOString() }, { onConflict: "sentence_id" });
     if (error) return json({ error: "정답을 저장하지 못했어요." }, 500);
@@ -138,13 +143,15 @@ Deno.serve(async (req) => {
   }
 
   // 원장 정답이 등록된 문장도 예외 없이 AI 뼈대 검사를 거친다(원장 정답은 ★필수 규칙으로 따로 적용).
-  const { data: existing, error: sErr } = await admin.from("sentence_skeletons").select("english,items,model").eq("sentence_id", sentenceId).maybeSingle();
+  const { data: existing, error: sErr } = await admin.from("sentence_skeletons").select("english,items,model,updated_at").eq("sentence_id", sentenceId).maybeSingle();
   if (sErr) return json({ error: "read failed" }, 500);
   const storedIsFragment = Array.isArray(existing?.items) && existing.items.every((r) => (r as { clause?: unknown })?.clause === "fragment");
   let items = existing && existing.english === english && reusableSkeleton(existing.model, STORED_MODEL) && mode !== "regenerate"
     ? parseSkeletonItems(existing.items, words(english).length, { allowFragment: storedIsFragment }) : null;
   const previousTeacherItems = existing?.english === english && String(existing?.model ?? "").startsWith("teacher#")
     ? parseSkeletonItems(existing.items, words(english).length, { allowFragment: storedIsFragment }) : null;
+  if (items?.some(i => i.element === "S" && i.clause === "main" && !i.pattern)) items = null;
+  const regenerated = !items;
   if (!items) {
     try { items = await generate(english); } catch (e) {
       console.error("skeleton generation failed", e);
@@ -152,7 +159,9 @@ Deno.serve(async (req) => {
     }
     if (!items) return json({ ok: false, error: "AI 응답을 읽지 못했어요" }, 502);
     if (previousTeacherItems && mode !== "regenerate") {
-      items = [...previousTeacherItems.filter(i => i.element !== "PP"), ...items.filter(i => i.element === "PP")];
+      const merged = addMissingTeacherPatterns(previousTeacherItems, items);
+      if (!merged) return json({ ok: false, error: "수정된 주어의 문장 형식을 확인해 주세요. 승인창에서 뼈대 정답을 수정할 수 있습니다." }, 409);
+      items = merged;
     }
     items = excludeNeverFromVerbs(items, words(english));
     const { error } = await admin.from("sentence_skeletons").upsert(
@@ -178,7 +187,8 @@ Deno.serve(async (req) => {
   };
 
   if (mode !== "check") {
-    return json({ ...base, wrongCount, passedAt: att?.passed_at ?? null, answers: answersFor(wrongCount), items: isStaff ? items : undefined });
+    const passIsCurrent = !regenerated && !!att?.passed_at && new Date(att.passed_at).getTime() >= new Date(existing?.updated_at ?? 0).getTime();
+    return json({ ...base, wrongCount, passedAt: required.some(i => i.pattern) && !passIsCurrent ? null : att?.passed_at ?? null, answers: answersFor(wrongCount), items: isStaff ? items : undefined });
   }
 
   const result = checkSkeleton(items, ranges ?? [], words(english), curriculumLevel);

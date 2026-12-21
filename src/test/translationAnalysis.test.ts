@@ -29,6 +29,8 @@ describe("한글해석 분석 라벨", () => {
   });
 
   it("주어 형식은 주어에 붙이고 S.C·O.C는 구분해 표시한다", () => {
+    expect(buildAnalysisElementRanges({ "w0::0": { pos: "명사", element: "S", subjectPattern: "5V" } }, plainTokens, ["She", "gives", "him", "books"]))
+      .toEqual([{ ownerId: "w0::0", element: "S", start: 0, end: 0, pattern: "5V" }]);
     expect(buildTranslationAnalysisLabels({
       "w0::0": { pos: "명사", element: "S", subjectPattern: "5V" },
       "w2::2": { pos: "형용사", element: "C", role: "형용사(주격보어)" },

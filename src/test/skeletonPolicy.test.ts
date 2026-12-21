@@ -16,6 +16,23 @@ const r = (ownerId: string, element: string, start: number, end = start) => ({ o
 const toV = (ownerId: string, usage: string, start: number, end: number) => ({ ownerId, element: "toV", usage, start, end });
 
 describe("AI 뼈대 정답 규칙", () => {
+  it.each(["1V", "2V", "3V", "4V", "5V"] as const)("주절 주어는 %s 형식까지 맞혀야 통과한다", pattern => {
+    const key: SkeletonItem[] = [{ element: "S", clause: "main", start: 0, end: 1, head: 1, pattern }];
+    const subject = r("subject", "S", 0, 1);
+    expect(checkSkeleton(key, [subject]).passed).toBe(false);
+    expect(checkSkeleton(key, [{ ...subject, pattern: pattern === "1V" ? "2V" : "1V" }]).wrongOwnerIds).toEqual(["subject"]);
+    expect(checkSkeleton(key, [{ ...subject, pattern }]).passed).toBe(true);
+    expect(checkSkeleton(key, [{ ...subject, pattern }], [], "L09").passed).toBe(true);
+    expect(checkSkeleton(skeletonItemsForRules(key, "prep1"), [subject]).passed).toBe(true);
+    expect(checkSkeleton(skeletonItemsForRules(key, SKELETON_RULES_VERSION), [subject]).passed).toBe(false);
+  });
+
+  it("종속절 주어는 기존처럼 생략 가능하고 제목에는 문장 형식을 요구하지 않는다", () => {
+    expect(checkSkeleton([{ element: "S", clause: "sub", start: 0, end: 0, head: 0 }], []).passed).toBe(true);
+    expect(checkSkeleton([{ element: "C", clause: "fragment", start: 0, end: 0, head: 0 }], []).passed).toBe(true);
+    const main = { element: "V", clause: "main", start: 2, end: 2, head: 2 };
+    expect(parseSkeletonItems([main, { element: "S", clause: "main", start: 0, end: 1, head: 1, pattern: "6V" }], 3)).toBeNull();
+  });
   it("초중등 커리는 전치사+명사구 전체와 용법을 분석해야 하고 고등 커리는 선택이다", () => {
     const pp: SkeletonItem[] = [{ element: "PP", clause: "main", start: 2, end: 5, head: 2, usage: "부사" }];
     for (const level of ["L01", "L02", "L03", "L04", "L05", "L06"]) {

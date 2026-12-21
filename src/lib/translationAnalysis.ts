@@ -170,6 +170,7 @@ const ownerUnitRange = (ownerId: string, tokens: SentenceToken[]): [number, numb
 };
 
 export interface AnalysisElementRange {
+  pattern?: string;
   ownerId: string;
   element: string;
   /** 공백으로 나눈 원문 단어 번호, 양 끝 포함 */
@@ -202,7 +203,7 @@ export const buildAnalysisElementRanges = (
     }
     if (idx.length === 0) return;
     const start = Math.min(...idx), end = Math.max(...idx);
-    if (element) ranges.push({ ownerId, element, start, end });
+    if (element) ranges.push({ ownerId, element, start, end, ...(element === "S" && /^[1-5]V$/.test(progress.subjectPattern ?? "") ? { pattern: progress.subjectPattern! } : {}) });
     // 준동사는 문장성분과 별개로 형태·용법도 함께 보낸다.
     if (verbal) ranges.push({ ownerId, ...verbal, start, end });
     if (prepositional) ranges.push({ ownerId, element: "PP", usage: flat.pos!, start, end });

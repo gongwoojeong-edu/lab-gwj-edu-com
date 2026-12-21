@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SkeletonKeyEditor } from "@/components/learning/SkeletonKeyEditor";
-import { canEditSkeleton, excludeNeverFromVerbs, MANUAL_SKELETON_MODEL, reusableSkeleton, validateSkeletonEdit } from "../../supabase/functions/analysis-skeleton/editPolicy";
+import { addMissingTeacherPatterns, canEditSkeleton, excludeNeverFromVerbs, MANUAL_SKELETON_MODEL, reusableSkeleton, validateSkeletonEdit } from "../../supabase/functions/analysis-skeleton/editPolicy";
 import { checkSkeleton, type SkeletonItem } from "../../supabase/functions/_shared/skeletonPolicy";
 
 const mocks = vi.hoisted(() => ({ ensure: vi.fn(), save: vi.fn() }));
@@ -17,6 +17,12 @@ const items: SkeletonItem[] = [
   { element: "V", clause: "main", start: 5, end: 6, head: 6 },
 ];
 describe("뼈대 정답 수정 정책", () => {
+  it("규칙을 올려도 원장 수정 범위·성분·형식은 보존하고 누락 형식만 보충한다", () => {
+    const teacher: SkeletonItem[] = [{ ...items[0], start: 0 }, { ...items[2], pattern: "3V" }];
+    const generated: SkeletonItem[] = [{ ...items[0], pattern: "1V" }, { ...items[2], pattern: "1V" }];
+    expect(addMissingTeacherPatterns(teacher, generated)).toEqual([{ ...teacher[0], pattern: "1V" }, teacher[1]]);
+    expect(addMissingTeacherPatterns(teacher, [generated[1]])).toBeNull();
+  });
   it("never은 제외하고 works만 동사로 채점한다", () => {
     const corrected = excludeNeverFromVerbs(items, words);
     expect(corrected[3]).toEqual({ element: "V", clause: "main", start: 6, end: 6, head: 6 });
@@ -60,5 +66,14 @@ describe("승인창 뼈대 정답 편집", () => {
     expect(screen.getByLabelText("4번 시작 단어")).toHaveValue("6");
     fireEvent.click(screen.getByRole("button", { name: "정답 저장" }));
     await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(2));
+  });
+  it("원장님이 주절 주어의 문장 형식 정답을 수정할 수 있다", async () => {
+    mocks.ensure.mockResolvedValue({ items: items.map(i => i.element === "S" ? { ...i, pattern: "1V" } : i) });
+    open();
+    fireEvent.change(await screen.findByLabelText("1번 문장 형식"), { target: { value: "3V" } });
+    fireEvent.click(screen.getByRole("button", { name: "정답 저장" }));
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith("1-1-alt38-18", english, [
+      { ...items[0], pattern: "3V" }, items[1], { ...items[2], pattern: "1V" }, items[3],
+    ]));
   });
 });
