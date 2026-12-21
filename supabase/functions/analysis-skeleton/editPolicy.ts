@@ -25,3 +25,7 @@ export const excludeNeverFromVerbs = (items: SkeletonItem[], words: string[]): S
   while (end > start && isNever(end)) end--;
   return { ...item, start, end, head: Math.max(start, Math.min(end, item.head)) };
 });
+
+/** 유도부사 there/here는 주어가 아니다 — 그 단어만을 주어로 잡은 AI 정답을 걸러 낸다. */
+export const hasExpletiveSubject = (items: SkeletonItem[], words: string[]): boolean => items.some((item) =>
+  item.element === "S" && item.start === item.end && /^(there|here)$/.test((words[item.start] ?? "").toLowerCase().replace(/[^a-z]/g, "")));

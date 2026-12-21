@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SkeletonKeyEditor } from "@/components/learning/SkeletonKeyEditor";
-import { addMissingTeacherPatterns, canEditSkeleton, excludeNeverFromVerbs, MANUAL_SKELETON_MODEL, reusableSkeleton, validateSkeletonEdit } from "../../supabase/functions/analysis-skeleton/editPolicy";
+import { addMissingTeacherPatterns, canEditSkeleton, excludeNeverFromVerbs, hasExpletiveSubject, MANUAL_SKELETON_MODEL, reusableSkeleton, validateSkeletonEdit } from "../../supabase/functions/analysis-skeleton/editPolicy";
 import { checkSkeleton, type SkeletonItem } from "../../supabase/functions/_shared/skeletonPolicy";
 
 const mocks = vi.hoisted(() => ({ ensure: vi.fn(), save: vi.fn() }));
@@ -17,6 +17,11 @@ const items: SkeletonItem[] = [
   { element: "V", clause: "main", start: 5, end: 6, head: 6 },
 ];
 describe("뼈대 정답 수정 정책", () => {
+  it("there를 주어로 잡은 정답만 걸러 내고, 뒤의 명사가 주어인 정답은 둔다", () => {
+    const w = "There are many ways to deal with stress.".split(" ");
+    expect(hasExpletiveSubject([{ element: "S", clause: "main", start: 0, end: 0, head: 0, pattern: "2V" }], w)).toBe(true);
+    expect(hasExpletiveSubject([{ element: "S", clause: "main", start: 2, end: 7, head: 3, pattern: "1V" }], w)).toBe(false);
+  });
   it("규칙을 올려도 원장 수정 범위·성분·형식은 보존하고 누락 형식만 보충한다", () => {
     const teacher: SkeletonItem[] = [{ ...items[0], start: 0 }, { ...items[2], pattern: "3V" }];
     const generated: SkeletonItem[] = [{ ...items[0], pattern: "1V" }, { ...items[2], pattern: "1V" }];

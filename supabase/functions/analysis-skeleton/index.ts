@@ -4,7 +4,7 @@ import { streamResponse } from "npm:@lovable.dev/ai-gateway";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
 import { approvedSkipOutcome } from "./skipApprovalPolicy.ts";
-import { addMissingTeacherPatterns, canEditSkeleton, excludeNeverFromVerbs, MANUAL_SKELETON_MODEL, reusableSkeleton, validateSkeletonEdit } from "./editPolicy.ts";
+import { addMissingTeacherPatterns, canEditSkeleton, excludeNeverFromVerbs, hasExpletiveSubject, MANUAL_SKELETON_MODEL, reusableSkeleton, validateSkeletonEdit } from "./editPolicy.ts";
 import {
   checkSkeleton, isRequiredSkeletonItem, parseSkeletonItems, requiresVerbalSkeleton, skeletonItemsForRules, SKELETON_RULES_VERSION, WRONG_ATTEMPTS_BEFORE_REVEAL,
   type SkeletonItem,
@@ -50,7 +50,8 @@ Words are numbered from 0. Return one item per skeleton element:
 - For every text containing a finite clause, set isFragment=false and never use clause "fragment".
 - start/end: inclusive word numbers of the whole phrase (include its modifiers). A whole subordinate clause acting as S/O/C of a higher clause is one item spanning the clause, with the higher clause's type.
 - head: the core word of the phrase (head noun/pronoun/adjective; main verb for V; the first word for a clause used as S/O/C). In a relative clause, the relative pronoun is the S or O of that clause when it plays that role.
-Do not mark ordinary modifiers, prepositional objects or adverbials as S/V/O/C. Mark verbals separately as specified below. Dummy 'it'/'there' subjects count as S. In imperatives there is no S.
+Do not mark ordinary modifiers, prepositional objects or adverbials as S/V/O/C. Mark verbals separately as specified below. Dummy 'it' subjects count as S. In imperatives there is no S.
+- Existential/inverted "there" or "here" (There is/are/was/were ..., There remains/exists/seems to be ..., Here comes ...) is an adverb, NEVER S and never any skeleton item. The noun phrase after the verb is the S (with its modifiers), and it is not C. Such a clause is pattern "1V" unless it has a real complement or object. Example: in "There are many ways to deal with stress.", are is V, "many ways to deal with stress" is S (head ways) with pattern "1V", and There gets no item.
 - Additionally return one item with element "toV" for every to-infinitive (to + base verb, including "in order to V", "so as to V", "too ... to V", "enough to V", "wh-word + to V", and the real subject/object after dummy 'it'). Set usage to its function: "명사" (noun use: subject, object, complement, wh-word + to V), "형용사" (adjective use: modifies a preceding noun, or the 'be to' predicate), "부사" (adverb use: purpose, cause of emotion, ground of judgment, result, modifying an adjective/adverb). start = the word "to", end = last word of the infinitive phrase, head = the base verb right after "to". For coordinated infinitives sharing one "to" ("to read and write") return one item. Use clause "verbal" (or "fragment" when isFragment=true). A noun-use infinitive that is the S/O/C of a clause gets both its S/O/C item and its toV item.
 - Never return toV for the preposition "to" (to + noun/gerund), bare infinitives, or to inside semi-modals that belong to V (have to, ought to, used to, be going to, be able to, be supposed to, be about to).
 - Additionally return element "gerund" for EVERY gerund (V-ing acting as a noun, including objects of prepositions). Set usage="명사", start=head=the gerund verb, end=last word of its phrase. Include its S/O/C item separately when it has that clause role.
@@ -89,7 +90,7 @@ async function generate(english: string): Promise<SkeletonItem[] | null> {
   try {
     const parsed = JSON.parse(content);
     const items = parseSkeletonItems(parsed.items, w.length, { allowFragment: parsed.isFragment === true });
-    return items?.every(i => i.element !== "S" || i.clause !== "main" || i.pattern) ? items : null;
+    return items?.every(i => i.element !== "S" || i.clause !== "main" || i.pattern) && !hasExpletiveSubject(items, w) ? items : null;
   } catch { return null; }
 }
 
@@ -151,6 +152,8 @@ Deno.serve(async (req) => {
   const previousTeacherItems = existing?.english === english && String(existing?.model ?? "").startsWith("teacher#")
     ? parseSkeletonItems(existing.items, words(english).length, { allowFragment: storedIsFragment }) : null;
   if (items?.some(i => i.element === "S" && i.clause === "main" && !i.pattern)) items = null;
+  // 옛 규칙으로 there/here를 주어로 저장한 AI 정답은 다시 만든다(선생님이 직접 고친 정답은 그대로 둔다).
+  if (items && !previousTeacherItems && hasExpletiveSubject(items, words(english))) items = null;
   const regenerated = !items;
   if (!items) {
     try { items = await generate(english); } catch (e) {
