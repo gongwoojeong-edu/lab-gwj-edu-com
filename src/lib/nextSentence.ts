@@ -8,6 +8,7 @@ import { fetchSkippedSentenceIds } from "@/lib/studentPassageOverrides";
 import { fetchSkippedUnitPassageCodes } from "@/lib/studentUnitOverrides";
 import { taskModeIncludesMemorize, type TaskMode } from "@/lib/taskMode";
 import { fetchOpenQuestionsForStudent } from "@/lib/teachingQuestions";
+import { fetchCompletedDeckCodes } from "@/lib/deckCompletion";
 import {
   assignmentSequenceKey,
   comparePassageOrder,
@@ -370,17 +371,10 @@ export const resolveNextSentence = async (
   if (!userId) return { sentence: null, profile, done: false, track };
 
   // 통과 기록과 지정 학습 범위는 독립 조회이므로 동시에 확인한다.
-  const [passedResponse, scopedCodes] = await Promise.all([
-    supabase
-      .from("sentence_progress")
-      .select("sentence_id, status")
-      .eq("user_id", userId)
-      .is("assignment_id", null)
-      .in("status", ["pass", "fail"]),
+  const [passed, scopedCodes] = await Promise.all([
+    fetchCompletedDeckCodes(userId),
     fetchScopedPassageCodes(trackScopeOf(profile, track)),
   ]);
-  const passedRows = passedResponse.data;
-  const passed = new Set(((passedRows ?? []) as { sentence_id: string }[]).map((r) => r.sentence_id));
 
   // 선생님 재학습 요청도 반드시 현재 트랙 범위 안의 문장만 적용한다.
   // 범위 미지정 레거시 계정은 현재 레벨을 범위로 사용한다.
@@ -849,16 +843,7 @@ export const resolveNextAfterPass = async (
       .order("passage_no", { ascending: true });
 
     const codes = ((unitPassages ?? []) as { code: string }[]).map((p) => p.code);
-    const { data: passedRows } = await supabase
-      .from("sentence_progress")
-      .select("sentence_id")
-      .eq("user_id", userId)
-      .is("assignment_id", null) // 현재 회독만
-      .in("status", ["pass", "fail"])
-      .in("sentence_id", codes);
-    const passed = new Set(
-      ((passedRows ?? []) as { sentence_id: string }[]).map((r) => r.sentence_id),
-    );
+    const passed = await fetchCompletedDeckCodes(userId);
 
     const skippedUnit = await fetchAllSkippedCodes(userId);
     const idx = codes.indexOf(currentSentenceId);
@@ -901,18 +886,8 @@ export const resolveNextAfterPass = async (
         );
         if (laterCodes.length === 0) continue;
 
-        const { data: laterPassed } = await supabase
-          .from("sentence_progress")
-          .select("sentence_id")
-          .eq("user_id", userId)
-          .is("assignment_id", null) // 현재 회독만
-          .in("status", ["pass", "fail"])
-          .in("sentence_id", laterCodes);
-        const laterPassedSet = new Set(
-          ((laterPassed ?? []) as { sentence_id: string }[]).map((r) => r.sentence_id),
-        );
         for (const code of laterCodes) {
-          if (laterPassedSet.has(code)) continue;
+          if (passed.has(code)) continue;
           if (skippedUnit.has(code)) continue;
           if (scoped && !scoped.has(code)) continue;
           const sentence = await loadSentenceById(code);
