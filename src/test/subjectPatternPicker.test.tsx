@@ -10,6 +10,6 @@ describe("주어 위 문장 형식 선택", () => {
     fireEvent.click(screen.getByRole("button", { name: "5형식" }));
     expect(onChange).toHaveBeenCalledWith("5V");
     view.rerender(<SubjectPatternPicker subject="She" value="5V" onChange={onChange} />);
-    expect(screen.getByRole("button", { name: "She 주어 문장 형식 선택" })).toHaveTextContent("5형식");
+    expect(screen.getByRole("button", { name: "She 주어 문장 형식 선택" })).toHaveTextContent("5v");
   });
 });
