@@ -7,6 +7,19 @@ import { orbitLearningTeachers, type OrbitSubjectTeacher, type OrbitLearningEnro
 
 const ORBIT_PROJECT_REF = "odyyafiexhebzoodeejl";
 
+async function readTeachingRows<T>(orbitSb: SupabaseClient, table: string, select: string, englishOnly: boolean | null): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; ; from += 1000) {
+    let query = orbitSb.schema("orbit").from(table).select(select).order("id").range(from, from + 999);
+    if (englishOnly) query = query.eq("subject", "영어");
+    else if (englishOnly === false) query = query.eq("active", true);
+    const { data, error } = await query;
+    if (error) throw new Error(`Orbit teaching membership: ${error.message}`);
+    rows.push(...((data ?? []) as T[]));
+    if (!data || data.length < 1000) return rows;
+  }
+}
+
 /** Legacy JWT(eyJ…) or opaque sb_secret_ — both work for admin/service REST. */
 function createServiceClient(url: string, serviceKey: string): SupabaseClient {
   const key = serviceKey.trim();
@@ -709,6 +722,40 @@ Deno.serve(async (req) => {
   }
 
   try {
+    const options = await req.json().catch(() => ({}));
+    if (options.mode === "learning_teachers") {
+      // Membership-only refresh avoids slow auth provisioning and does not alter
+      // primary teachers, enrollment flags, learning settings or learner answers.
+      const [subjectTeachers, enrollments, staffResult, sourceStudents] = await Promise.all([
+        readTeachingRows<OrbitSubjectTeacher>(orbitSb, "student_subject_teachers", "id, student_id, teacher_id, subject", true),
+        readTeachingRows<OrbitLearningEnrollment>(orbitSb, "enrollments", "id, student_id, active, classes(subject, teacher_id, teacher_ids)", false),
+        labSb.from("orbit_staff_cache").select("id, auth_user_id").eq("active", true),
+        readTeachingRows<{ id: string; hakbun: string; status: string | null }>(orbitSb, "students", "id, hakbun, status", null),
+      ]);
+      if (staffResult.error) throw new Error(staffResult.error.message);
+      const activeStaff = new Map<string, string>((staffResult.data ?? []).flatMap((s) => s.auth_user_id ? [[s.id, s.auth_user_id] as [string, string]] : []));
+      const orbitByLogin = new Map<string, { id: string; status: string | null }>(sourceStudents.map((s) => [String(s.hakbun ?? "").trim().toLowerCase(), s]));
+      const profiles: { user_id: string; student_no: string; teacher_id: string | null }[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await labSb.from("student_profiles").select("user_id, student_no, teacher_id").eq("orbit_enrollment_active", true).order("user_id").range(from, from + 999);
+        if (error) throw new Error(error.message);
+        profiles.push(...(data ?? []));
+        if (!data || data.length < 1000) break;
+      }
+      const updates = profiles.flatMap((p) => {
+        const source = orbitByLogin.get(p.student_no.toLowerCase());
+        if (!source || !coalesceStatus(source.status)) return [];
+        const teachers = isTimeToTopStudent(p.student_no) ? (p.teacher_id ? [p.teacher_id] : []) : orbitLearningTeachers(source.id, subjectTeachers, enrollments, activeStaff);
+        return [{ userId: p.user_id, teachers }];
+      });
+      for (let start = 0; start < updates.length; start += 5) {
+        await Promise.all(updates.slice(start, start + 5).map(async (u) => {
+          const { error } = await labSb.from("student_profiles").update({ learning_teacher_ids: u.teachers }).eq("user_id", u.userId);
+          if (error) throw new Error(error.message);
+        }));
+      }
+      return json({ ok: true, learningTeachersSynced: updates.length });
+    }
     const stats = {
       teachersSynced: 0,
       studentsSynced: 0,
@@ -907,21 +954,9 @@ Deno.serve(async (req) => {
 
     // Read all membership pages once, rather than per student. A failed source read
     // aborts synchronization, so existing teaching membership is never erased silently.
-    async function readTeachingRows<T>(table: string, select: string, englishOnly: boolean): Promise<T[]> {
-      const rows: T[] = [];
-      for (let from = 0; ; from += 1000) {
-        let query = orbitSb.schema("orbit").from(table).select(select).order("id").range(from, from + 999);
-        if (englishOnly) query = query.eq("subject", "영어");
-        else query = query.eq("active", true);
-        const { data, error } = await query;
-        if (error) throw new Error(`Orbit teaching membership: ${error.message}`);
-        rows.push(...((data ?? []) as T[]));
-        if (!data || data.length < 1000) return rows;
-      }
-    }
     const [subjectTeachers, teachingEnrollments] = await Promise.all([
-      readTeachingRows<OrbitSubjectTeacher>("student_subject_teachers", "id, student_id, teacher_id, subject", true),
-      readTeachingRows<OrbitLearningEnrollment>("enrollments", "id, student_id, active, classes(subject, teacher_id, teacher_ids)", false),
+      readTeachingRows<OrbitSubjectTeacher>(orbitSb, "student_subject_teachers", "id, student_id, teacher_id, subject", true),
+      readTeachingRows<OrbitLearningEnrollment>(orbitSb, "enrollments", "id, student_id, active, classes(subject, teacher_id, teacher_ids)", false),
     ]);
 
     const orbitActiveHakbuns = new Set<string>();

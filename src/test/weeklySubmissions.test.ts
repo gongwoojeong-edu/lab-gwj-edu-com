@@ -35,4 +35,12 @@ describe("강사용 주간 제출 요약", () => {
   it("학습일 수는 한국 날짜로 센다", () => {
     expect(summarizeWeeklySubmissions(mergeWeeklySubmissions([row({ submitted_at: "2026-12-07T14:59:00Z" }), row({ sentence_id: "s2", submitted_at: "2026-12-07T15:01:00Z" })], []))[0].activeDays).toBe(2);
   });
+  it("오르빗 공동 담당의 주간 기록을 포함하고 퇴원·다른 담당 기록은 제외한다", () => {
+    const students = [
+      student({ user_id: "co", teacher_id: "primary", learning_teacher_ids: ["teacher"] }),
+      student({ user_id: "withdrawn", teacher_id: "primary", learning_teacher_ids: ["teacher"], orbit_enrollment_active: false }),
+      student({ user_id: "other", teacher_id: "primary", learning_teacher_ids: ["other"] }),
+    ];
+    expect(visibleWeeklyStudents(students, "teacher", false).map(s => s.user_id)).toEqual(["co"]);
+  });
 });
