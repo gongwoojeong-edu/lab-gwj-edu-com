@@ -62,7 +62,7 @@ Deno.serve(async (req) => {
         .from("student_profiles")
         .select("user_id")
         .eq("user_id", approval.user_id)
-        .or(`teacher_id.eq.${callerId},teacher_id.is.null`)
+        .or(`teacher_id.eq.${callerId},learning_teacher_ids.cs.{${callerId}}`)
         .maybeSingle();
       if (profileError) return json({ error: "담당 학생을 확인하지 못했어요" }, 500);
       if (!profile) return json({ error: "담당 학생의 제출만 분류할 수 있어요" }, 403);

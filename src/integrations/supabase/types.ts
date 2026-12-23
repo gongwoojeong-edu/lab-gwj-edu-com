@@ -1610,6 +1610,7 @@ export type Database = {
           grade_unlock: string[] | null
           hint_mode_enabled: boolean
           homeroom_teacher_id: string | null
+          learning_teacher_ids: string[]
           notes: string | null
           orbit_class_days: string[] | null
           orbit_class_id: string | null
@@ -1654,6 +1655,7 @@ export type Database = {
           grade_unlock?: string[] | null
           hint_mode_enabled?: boolean
           homeroom_teacher_id?: string | null
+          learning_teacher_ids?: string[]
           notes?: string | null
           orbit_class_days?: string[] | null
           orbit_class_id?: string | null
@@ -1697,6 +1699,7 @@ export type Database = {
           grade_unlock?: string[] | null
           hint_mode_enabled?: boolean
           homeroom_teacher_id?: string | null
+          learning_teacher_ids?: string[]
           notes?: string | null
           orbit_class_days?: string[] | null
           orbit_class_id?: string | null

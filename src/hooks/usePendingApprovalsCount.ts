@@ -80,17 +80,17 @@ const refresh = async () => {
       if (!isAdmin) {
         const ids = Array.from(new Set(list.map((r) => r.user_id)));
         const profs = await fetchInChunks(ids, users => fetchAllPages((from, to) => supabase
-          .from("student_profiles").select("user_id, teacher_id")
+          .from("student_profiles").select("user_id, teacher_id, learning_teacher_ids")
           .in("user_id", users).order("user_id").range(from, to)));
         const teacherOf = new Map(
-          ((profs ?? []) as { user_id: string; teacher_id: string | null }[]).map((p) => [
+          ((profs ?? []) as { user_id: string; teacher_id: string | null; learning_teacher_ids: string[] }[]).map((p) => [
             p.user_id,
-            p.teacher_id,
+            p,
           ]),
         );
         scoped = list.filter((r) => {
           const t = teacherOf.get(r.user_id);
-          return canViewLearningStudent(t, { viewerId: user.id, isAdmin });
+          return canViewLearningStudent(t?.teacher_id, { viewerId: user.id, isAdmin }, t?.learning_teacher_ids);
         });
       }
     }

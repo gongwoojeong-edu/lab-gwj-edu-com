@@ -3,6 +3,7 @@
 // 영어과 학생·선생님·반만 동기화, 로그인 정책 동일 (gwj#### / gwjt### + default password)
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.50.0";
 import { isEnglishSyncEligible, isMockTeachingStaff, isStaffSyncEligible, isSupportedStudentLogin, isTimeToTopStudent, studentClassFields, timeToTopTeacherLogin } from "./eligibilityPolicy.ts";
+import { orbitLearningTeachers, type OrbitSubjectTeacher, type OrbitLearningEnrollment } from "./learningTeachers.ts";
 
 const ORBIT_PROJECT_REF = "odyyafiexhebzoodeejl";
 
@@ -904,6 +905,25 @@ Deno.serve(async (req) => {
 
     if (osErr) throw new Error(osErr.message);
 
+    // Read all membership pages once, rather than per student. A failed source read
+    // aborts synchronization, so existing teaching membership is never erased silently.
+    async function readTeachingRows<T>(table: string, select: string, englishOnly: boolean): Promise<T[]> {
+      const rows: T[] = [];
+      for (let from = 0; ; from += 1000) {
+        let query = orbitSb.schema("orbit").from(table).select(select).order("id").range(from, from + 999);
+        if (englishOnly) query = query.eq("subject", "영어");
+        else query = query.eq("active", true);
+        const { data, error } = await query;
+        if (error) throw new Error(`Orbit teaching membership: ${error.message}`);
+        rows.push(...((data ?? []) as T[]));
+        if (!data || data.length < 1000) return rows;
+      }
+    }
+    const [subjectTeachers, teachingEnrollments] = await Promise.all([
+      readTeachingRows<OrbitSubjectTeacher>("student_subject_teachers", "id, student_id, teacher_id, subject", true),
+      readTeachingRows<OrbitLearningEnrollment>("enrollments", "id, student_id, active, classes(subject, teacher_id, teacher_ids)", false),
+    ]);
+
     const orbitActiveHakbuns = new Set<string>();
     for (const staff of englishStaff) {
       if (isMockTeachingStaff(staff.employee_no)) {
@@ -965,6 +985,9 @@ Deno.serve(async (req) => {
           school_name: null,
           actual_grade: row.grade,
           teacher_id: teacherAuthId,
+          learning_teacher_ids: isTimeToTopStudent(hakbun)
+            ? (teacherAuthId ? [teacherAuthId] : [])
+            : orbitLearningTeachers(row.id, subjectTeachers, teachingEnrollments, staffIdToLabAuth),
           ...studentClassFields(hakbun, engClass),
           orbit_enrollment_active: true,
         };

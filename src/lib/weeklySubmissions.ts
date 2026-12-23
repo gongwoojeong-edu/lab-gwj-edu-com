@@ -32,11 +32,12 @@ export interface WeeklyStudent {
   display_name: string | null;
   student_no: string;
   teacher_id: string | null;
+  learning_teacher_ids?: string[];
   orbit_enrollment_active: boolean;
 }
 export function visibleWeeklyStudents(students: WeeklyStudent[], viewerId: string | null, isAdmin: boolean) {
   if (!isAdmin && !viewerId) return [];
-  return students.filter(s => s.orbit_enrollment_active && canViewLearningStudent(s.teacher_id, { viewerId, isAdmin }));
+  return students.filter(s => s.orbit_enrollment_active && canViewLearningStudent(s.teacher_id, { viewerId, isAdmin }, s.learning_teacher_ids));
 }
 const submissionKey = (row: WeeklySubmission) => JSON.stringify([row.user_id, row.sentence_id, row.attempt_no, row.assignment_id]);
 

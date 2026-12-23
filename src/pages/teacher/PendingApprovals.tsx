@@ -391,11 +391,11 @@ const PendingApprovals = () => {
         new Set([...rawList, ...rawOtherList].map((r) => r.user_id)),
       );
       const scopeProfiles = await fetchInChunks(allUserIds, ids => fetchAllPages((from, to) =>
-        supabase.from("student_profiles").select("user_id, teacher_id")
+        supabase.from("student_profiles").select("user_id, teacher_id, learning_teacher_ids")
           .in("user_id", ids).order("user_id").range(from, to)));
       const teacherOf = new Map(
-        ((scopeProfiles ?? []) as { user_id: string; teacher_id: string | null }[]).map(
-          (p) => [p.user_id, p.teacher_id],
+        ((scopeProfiles ?? []) as { user_id: string; teacher_id: string | null; learning_teacher_ids: string[] }[]).map(
+          (p) => [p.user_id, p],
         ),
       );
       const myId = effectiveTeacherAuthUserId ?? "";
@@ -410,7 +410,7 @@ const PendingApprovals = () => {
         }
         return rowsIn.filter((r) => {
           const t = teacherOf.get(r.user_id);
-          return canViewLearningStudent(t, { viewerId: myId, isAdmin });
+          return canViewLearningStudent(t?.teacher_id, { viewerId: myId, isAdmin }, t?.learning_teacher_ids);
         });
       };
       const list = scopeRows(rawList, tab);

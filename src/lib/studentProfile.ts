@@ -27,6 +27,7 @@ export interface StudentProfile {
   track_b_unit_id?: string | null;
   current_no: number;
   teacher_id: string | null;
+  learning_teacher_ids?: string[];
   homeroom_teacher_id: string | null;
   analysis_pass_threshold: number;
   hint_mode_enabled: boolean;

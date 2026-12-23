@@ -70,6 +70,7 @@ interface Student {
   /** student_profiles.user_id (DB 계정에 연결된 학생만 채워짐) */
   userId?: string;
   teacherId?: string | null;
+  learningTeacherIds?: string[];
   homeroomTeacherId?: string | null;
   campus?: string | null;
   orbitClassName?: string | null;
@@ -387,7 +388,7 @@ const TeacherStudents = () => {
       const { data, error } = await supabase
         .from("student_profiles")
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        .select("user_id, student_no, display_name, start_level, current_level, actual_grade, created_at, word_test_pass_threshold, analysis_pass_threshold, word_test_time_limit_sec, hint_mode_enabled, start_series_id, start_volume_id, start_unit_id, teacher_id, homeroom_teacher_id, campus, orbit_class_name, orbit_class_schedule, orbit_enrollment_active") as { data: any[] | null; error: { message: string } | null };
+        .select("user_id, student_no, display_name, start_level, current_level, actual_grade, created_at, word_test_pass_threshold, analysis_pass_threshold, word_test_time_limit_sec, hint_mode_enabled, start_series_id, start_volume_id, start_unit_id, teacher_id, learning_teacher_ids, homeroom_teacher_id, campus, orbit_class_name, orbit_class_schedule, orbit_enrollment_active") as { data: any[] | null; error: { message: string } | null };
       if (error) {
         toast({ title: "학생 목록 불러오기 실패", description: error.message, variant: "destructive" });
       }
@@ -450,6 +451,7 @@ const TeacherStudents = () => {
           createdAt: row.created_at,
           userId: row.user_id,
           teacherId: row.teacher_id ?? null,
+          learningTeacherIds: row.learning_teacher_ids ?? [],
           homeroomTeacherId: row.homeroom_teacher_id ?? null,
           campus: row.campus ?? null,
           orbitClassName: row.orbit_class_name ?? null,
@@ -528,6 +530,7 @@ const TeacherStudents = () => {
         if (!s.userId) return false;
         return (
           s.teacherId === effectiveTeacherAuthUserId ||
+          s.learningTeacherIds?.includes(effectiveTeacherAuthUserId) ||
           s.homeroomTeacherId === effectiveTeacherAuthUserId
         );
       });

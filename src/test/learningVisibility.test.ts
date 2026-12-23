@@ -22,9 +22,9 @@ describe("학습이력 열람", () => {
   });
   it("조회에 담당 강사 조건을 적용하고 어드민 조회는 유지한다", () => {
     const conditions: unknown[] = [];
-    const query = { eq: (column: string, value: string) => { conditions.push([column, value]); return query; } };
+    const query = { or: (condition: string) => { conditions.push(condition); return query; } };
     scopeLearningProfiles(query, teacher);
-    expect(conditions).toEqual([["teacher_id", "teacher-a"]]);
+    expect(conditions).toEqual(["teacher_id.eq.teacher-a,learning_teacher_ids.cs.{teacher-a}"]);
     scopeLearningProfiles(query, { viewerId: null, isAdmin: true });
     expect(conditions).toHaveLength(1);
   });
@@ -38,5 +38,11 @@ describe("학습이력 열람", () => {
     expect(canViewHeldApproval("teacher-a", teacher)).toBe(true);
     expect(canViewLearningStudent("teacher-b", teacher)).toBe(false);
     expect(canViewLearningStudent(null, teacher)).toBe(false);
+  });
+  it("오르빗 공동 담당도 열람하되 다른 선생님과 미확정 신원은 제외한다", () => {
+    expect(canViewLearningStudent("primary", teacher, ["teacher-a"])).toBe(true);
+    expect(canViewLearningStudent(null, teacher, ["teacher-a"])).toBe(true);
+    expect(canViewLearningStudent("primary", teacher, ["teacher-b"])).toBe(false);
+    expect(canViewLearningStudent(null, { viewerId: null, isAdmin: false }, ["teacher-a"])).toBe(false);
   });
 });

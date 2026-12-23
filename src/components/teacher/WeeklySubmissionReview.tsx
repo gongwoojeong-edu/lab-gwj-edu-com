@@ -29,7 +29,7 @@ export function WeeklySubmissionReview({ viewerId, isAdmin, onOpenPending }: {
     try {
       if (!viewerId && !isAdmin) throw new Error("강사 정보를 확인하지 못했습니다. 다시 불러와 주세요.");
       const profiles = await fetchAllPages<WeeklyStudent>((from, to) => supabase.from("student_profiles")
-        .select("user_id, display_name, student_no, teacher_id, orbit_enrollment_active")
+        .select("user_id, display_name, student_no, teacher_id, learning_teacher_ids, orbit_enrollment_active")
         .order("user_id").range(from, to));
       const visible = visibleWeeklyStudents(profiles, viewerId, isAdmin);
       const ids = visible.map(s => s.user_id);
