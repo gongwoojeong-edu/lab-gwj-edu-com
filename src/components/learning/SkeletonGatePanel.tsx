@@ -21,7 +21,7 @@ const Chips = ({ items, words, showClause, unmet }: { items: SkeletonItem[]; wor
   return (
   <div className="flex flex-wrap gap-1.5">
     {items.map((item, i) => {
-      const label = skeletonItemLabel(item, words);
+      const label = skeletonItemLabel(item, words, items);
       const wrong = unmetKeys.has(itemKey(item));
       return (
         <span

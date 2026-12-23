@@ -91,7 +91,7 @@ describe('어법테이블 위치와 주요 문장성분', () => {
     expect(compareGrammarAnswers({ pos: '명사', form: '명사', element: 'S', role: '주어' }, makeGrammarChoice('1','O') ?? {})).toBe(false);
   });
   it('관계사·분사 과거 정답과 새 답을 같은 위치로 비교한다', () => {
-    expect(compareGrammarAnswers({ pos: '형용사', form: '접SV', role: '관대 주격' }, makeGrammarChoice('12-1') ?? {})).toBe(true);
+    expect(compareGrammarAnswers({ pos: '형용사', form: '접SV', role: '관대 주격' }, makeGrammarChoice('12-1', 'S.R.P') ?? {})).toBe(true);
     expect(compareGrammarAnswers({ pos: '형용사', form: 'V-ing/PP', element: 'M', role: 'pp 명사뒤수식' }, makeGrammarChoice('9',undefined,'p.p.') ?? {})).toBe(true);
     expect(compareGrammarAnswers({ pos: '형용사', form: 'V-ing/PP', role: 'ing 명사뒤수식' }, makeGrammarChoice('9',undefined,'p.p.') ?? {})).toBe(false);
   });
@@ -139,3 +139,19 @@ describe('기타 층의 문장 범위 호환', () => {
     expect(makeGrammarChoice('3', 'S.C')).toMatchObject({ element: 'C', role: '형용사(주격보어)' });
   });
 });
+
+ describe('12-1 관계대명사의 격', () => {
+  it.each(['S.R.P', 'O.R.P'] as const)('%s를 고른 뒤에도 관계사절의 수식 역할은 유지한다', el => {
+    const choice = makeGrammarChoice('12-1', el);
+    expect(choice).toMatchObject({ element: 'M', role: `관계대명사(${el})` });
+    expect(grammarSelectedElement(JSON.parse(JSON.stringify(choice)))).toBe(el);
+    expect(grammarSummary(choice ?? {})).toContain(el);
+    expect(compareGrammarAnswers(choice ?? {}, choice ?? {})).toBe(true);
+  });
+  it('격 선택 없이 완료하거나 일반 목적어·보어로 저장할 수 없다', () => {
+    expect(makeGrammarChoice('12-1')).toBeNull();
+    expect(makeGrammarChoice('12-1', 'O')).toBeNull();
+    expect(makeGrammarChoice('12-1', 'C')).toBeNull();
+    expect(compareGrammarAnswers(makeGrammarChoice('12-1', 'S.R.P')!, makeGrammarChoice('12-1', 'O.R.P')!)).toBe(false);
+  });
+ });

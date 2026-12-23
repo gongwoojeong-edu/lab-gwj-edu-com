@@ -21,7 +21,7 @@ export function MainElementStep({ options, active, hint, onPick, children, allow
     <div className="flex min-w-0 items-center gap-1.5">
       <p className="shrink-0 whitespace-nowrap text-xs font-bold text-foreground">2) 문장성분 선택</p>
       <div role="group" aria-label="문장성분" tabIndex={0} className="flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-x-auto overscroll-x-contain py-1">
-        {(Object.keys(ELEMENT_NAME) as MainElement[]).filter(el => el !== '성분 없음' || allowNoElement).map(el => <Button key={el} variant="outline" size="sm" title={el === '성분 없음' ? '제목 등 문장성분으로 나누지 않는 표현' : `${el} · ${ELEMENT_NAME[el]}`} aria-label={el === '성분 없음' || el.includes('의 o') ? el : `${el} ${ELEMENT_NAME[el]}`} disabled={!options.includes(el) && active !== el} aria-pressed={active === el} className={cn('h-7 shrink-0 whitespace-nowrap', BASE_ELEMENTS.includes(el) ? 'min-w-8 border-2 border-foreground/40 px-2.5 text-sm font-extrabold' : 'px-1.5 text-[11px] font-normal text-muted-foreground', active === el && 'border-primary bg-primary/10 text-primary disabled:opacity-100')} onClick={() => { if (el !== 'V' && options.includes(el)) onPick?.(el); }}>{ELEMENT_SHORT[el] ?? el}</Button>)}
+        {(Object.keys(ELEMENT_NAME) as MainElement[]).filter(el => !['S.R.P', 'O.R.P'].includes(el) && (el !== '성분 없음' || allowNoElement)).map(el => <Button key={el} variant="outline" size="sm" title={el === '성분 없음' ? '제목 등 문장성분으로 나누지 않는 표현' : `${el} · ${ELEMENT_NAME[el]}`} aria-label={el === '성분 없음' || el.includes('의 o') ? el : `${el} ${ELEMENT_NAME[el]}`} disabled={!options.includes(el) && active !== el} aria-pressed={active === el} className={cn('h-7 shrink-0 whitespace-nowrap', BASE_ELEMENTS.includes(el) ? 'min-w-8 border-2 border-foreground/40 px-2.5 text-sm font-extrabold' : 'px-1.5 text-[11px] font-normal text-muted-foreground', active === el && 'border-primary bg-primary/10 text-primary disabled:opacity-100')} onClick={() => { if (el !== 'V' && options.includes(el)) onPick?.(el); }}>{ELEMENT_SHORT[el] ?? el}</Button>)}
         {children}
       </div>
     </div>
@@ -57,6 +57,17 @@ export function GrammarTablePanel({ pos, initialId, chart, progress, onCommit, a
   const needsVariant = variants.length > 0 && !variant;
   const elementOptions = grammarElementOptions(entry).filter(el => el !== '성분 없음' || allowNoElement);
   const isComplete = progress.grammarId === id || inferGrammarId(progress) === id && !!progress.role;
+  if (entry.id === '12-1') return <div className="space-y-2">
+    {!chart && <Button variant="ghost" size="sm" onClick={() => setId(undefined)}>어법테이블 위치 다시 선택</Button>}
+    <p className="text-xs font-bold text-foreground">12-1 관계대명사의 격 선택</p>
+    <div role="group" aria-label="관계대명사의 격" className="flex flex-wrap gap-2">
+      {(['S.R.P', 'O.R.P'] as const).map(el => <Button key={el} variant="outline" size="sm"
+        aria-pressed={isComplete && grammarSelectedElement(progress) === el}
+        className={cn(isComplete && grammarSelectedElement(progress) === el && 'border-primary bg-primary/10 text-primary')}
+        onClick={() => commit(entry.id, el)}>{el} ({el === 'S.R.P' ? '주격' : '목적격'})</Button>)}
+    </div>
+    <p className="text-xs text-muted-foreground">관계사절 전체가 아니라, 관계대명사 자체가 절 안에서 하는 역할을 고르세요.</p>
+  </div>;
   if (chart) return <div className="flex min-w-0 w-full flex-wrap items-center gap-x-3 gap-y-1">
     {variants.length > 0 && <div className="flex flex-wrap items-center gap-1.5">
       <span className="text-xs font-bold text-foreground">{entry.id} {entry.label} 형태</span>

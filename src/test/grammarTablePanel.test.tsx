@@ -141,3 +141,15 @@ describe('세부 성분 선택 전달', () => {
     expect(onCommit).toHaveBeenCalledWith(expect.objectContaining({ grammarId: '1', role }));
   });
 });
+
+describe('12-1 격 선택 화면', () => {
+  it.each([false, true])('관계사절 성분 대신 주격·목적격을 선택한다 (인라인: %s)', chart => {
+    const onCommit = vi.fn();
+    render(<GrammarTablePanel chart={chart} initialId="12-1" pos="형용사" progress={{}} onCommit={onCommit} />);
+    expect(screen.queryByRole('button', { name: 'C 보어' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '수식으로 완료' })).not.toBeInTheDocument();
+    expect(onCommit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'O.R.P (목적격)' }));
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith({ grammarId: '12-1', pos: '형용사', form: '접SV', element: 'M', role: '관계대명사(O.R.P)' });
+  });
+});

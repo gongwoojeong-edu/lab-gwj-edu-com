@@ -130,3 +130,14 @@ it("접속절 번호와 기타 접속 선택을 별도 채점 증거로 전달�
   expect(ranges).toContainEqual({ ownerId: "w3::3", element: "conjunction", grammarId: "병렬", start: 3, end: 3 });
   expect(buildAnalysisElementRanges({ "w0::0": { pos: "부사", form: "부사", role: "접속부사" } }, plainTokens, ["However", "she", "reads", "books"])).toEqual([]);
 });
+
+describe('관계대명사 격 표시·채점 전달', () => {
+  it.each(['S.R.P', 'O.R.P'])('%s를 번호나 관계사절 O로 바꾸지 않고 표시한다', el => {
+    const answers = { 'w2::2': { pos: '형용사', grammarId: '12-1', form: '접SV', element: 'M', role: `관계대명사(${el})` } };
+    expect(buildTranslationAnalysisLabels(answers, plainTokens, ['She','gives','him','books'], true)).toEqual({ 2: [el] });
+    expect(buildAnalysisElementRanges(answers, plainTokens, ['She','gives','him','books'])).toEqual([
+      { ownerId: 'w2::2', element: el === 'S.R.P' ? 'S' : 'O', start: 2, end: 2 },
+      { ownerId: 'w2::2', element: 'conjunction', grammarId: '12-1', usage: el, start: 2, end: 2 },
+    ]);
+  });
+});

@@ -32,7 +32,7 @@ function Editor({ sentenceId, english, onClose, onSaved }: { sentenceId: string;
     <p className="text-sm leading-relaxed">{english}</p>
     {query.isPending ? <p role="status">정답을 불러오는 중…</p> : query.isError ? <div role="alert">정답을 불러오지 못했어요. <Button variant="outline" onClick={() => query.refetch()}>다시 불러오기</Button></div> : <>
       {items.map((item, index) => <fieldset key={index} className="rounded border border-border p-3 space-y-2">
-        <legend className="text-sm px-1">{index + 1}. {skeletonItemLabel(item, words).element} · {skeletonItemLabel(item, words).text}</legend>
+        <legend className="text-sm px-1">{index + 1}. {skeletonItemLabel(item, words, items).element} · {skeletonItemLabel(item, words, items).text}</legend>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           <label className="text-xs">성분<select className={selectClass} aria-label={`${index + 1}번 성분`} value={item.element} onChange={e => {
             const element = e.target.value as SkeletonItem["element"];

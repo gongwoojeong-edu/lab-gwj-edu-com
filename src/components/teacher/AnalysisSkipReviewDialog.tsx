@@ -75,7 +75,7 @@ function ReviewContents({ request, onReview, onClose }: {
     <section className="rounded border border-border p-3 space-y-2">
       <h3 className="font-semibold">학생 채점에 쓰는 뼈대 정답</h3>
       <p className="text-xs text-muted-foreground">원장님 마스터키와 별도로 저장된 채점 정답입니다. 학생에게 잘못 안내되는 정답은 아래 ‘뼈대 정답 수정’에서 고쳐 주세요.</p>
-      <ul className="text-sm space-y-1">{skeleton.items!.map((item, i) => { const label = skeletonItemLabel(item, words); return <li key={i}>{label.clause} · {label.element} — {label.text}</li>; })}</ul>
+      <ul className="text-sm space-y-1">{skeleton.items!.map((item, i) => { const label = skeletonItemLabel(item, words, skeleton.items); return <li key={i}>{label.clause} · {label.element} — {label.text}</li>; })}</ul>
       {!skeleton.items!.length && <p className="text-sm text-muted-foreground">이 문장의 뼈대 정답 항목은 없습니다.</p>}
       <div className="flex flex-wrap gap-2">
         <SkeletonKeyEditor sentenceId={request.sentence_id} english={english} onSaved={() => client.invalidateQueries({ queryKey })} />

@@ -163,7 +163,9 @@ export const acceptedSkeletonUsages = (item: SkeletonItem, items: SkeletonItem[]
     ? ["명사", "형용사"] : [String(item.usage)];
 };
 const matches = (s: StudentSkeletonRange, item: SkeletonItem, items: SkeletonItem[], words: string[]) =>
-  covers(s, item) && (item.element === "conjunction" ? s.element === "conjunction" && s.grammarId === item.grammarId : item.element === "PP" ? s.usage === item.usage : isVerbalSkeletonElement(item.element)
+  covers(s, item) && (item.element === "conjunction" ? s.element === "conjunction" && s.grammarId === item.grammarId
+      && (item.grammarId !== "12-1" || !items.some(i => i.clause === "sub" && ["S", "O"].includes(i.element) && i.head === item.head)
+        || items.some(i => i.clause === "sub" && i.head === item.head && (i.element === "S" && s.usage === "S.R.P" || i.element === "O" && s.usage === "O.R.P"))) : item.element === "PP" ? s.usage === item.usage : isVerbalSkeletonElement(item.element)
     ? s.element === item.element && acceptedSkeletonUsages(item, items, words).includes(String(s.usage))
       && (item.element !== "participle" || s.form === item.form)
     : normalizeSkeletonElement(s.element) === item.element && (!item.pattern || s.pattern === item.pattern));
@@ -184,6 +186,9 @@ export const checkSkeleton = (items: SkeletonItem[], student: StudentSkeletonRan
   // 다른 뼈대를 이미 맞힌 분석은 틀렸다고 표시하지 않는다 — 큰 주어·목적어 덩어리 안에 아직 안 고른 뼈대가 있을 뿐이다.
   const correct = (s: StudentSkeletonRange) => items.some((i) => matches(s, i, items, words));
   unmet.forEach((item) => {
+    if (item.element === "conjunction" && item.grammarId === "12-1") {
+      student.forEach(s => { if (covers(s, item) && s.element === "conjunction" && !matches(s, item, items, words)) wrong.add(s.ownerId); });
+    }
     if (item.pattern) {
       student.forEach(s => { if (covers(s, item) && normalizeSkeletonElement(s.element) === "S" && s.pattern !== item.pattern) wrong.add(s.ownerId); });
     }

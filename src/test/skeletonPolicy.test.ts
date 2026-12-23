@@ -293,3 +293,18 @@ describe("커리별 접속사 의무", () => {
     expect(parseSkeletonItems([main, { ...conjunction, grammarId: undefined }], 3)).toBeNull();
   });
 });
+
+describe('12-1 주격·목적격 채점', () => {
+  it.each(['S', 'O'] as const)('%s 역할은 관계대명사 격 선택으로 맞히며 반대 격은 통과하지 않는다', element => {
+    const key: SkeletonItem[] = [
+      { element: 'conjunction', grammarId: '12-1', clause: 'sub', start: 0, end: 0, head: 0 },
+      { element, clause: 'sub', start: 0, end: 0, head: 0 },
+    ];
+    const usage = element === 'S' ? 'S.R.P' : 'O.R.P';
+    const ranges = [{ ...r('which', 'conjunction', 0), grammarId: '12-1', usage }, r('which', element, 0)];
+    expect(checkSkeleton(key, ranges, [], 'L09').passed).toBe(true);
+    expect(checkSkeleton(key, [{ ...ranges[0], usage: element === 'S' ? 'O.R.P' : 'S.R.P' }, ranges[1]], [], 'L09').wrongOwnerIds).toContain('which');
+    expect(checkSkeleton(key, [{ ...ranges[0], usage: undefined }, ranges[1]], [], 'L09').passed).toBe(false);
+    expect(checkSkeleton(key, [r('which', 'M', 0)], [], 'L09').passed).toBe(false);
+  });
+});

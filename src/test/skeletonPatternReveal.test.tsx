@@ -16,3 +16,8 @@ describe("문장 형식 정답 공개", () => {
     expect(skeletonItemLabel(answer, props.words).element).toBe("S·2형식");
   });
 });
+ it('목적격 관계대명사 정답은 O가 아닌 O.R.P로 안내한다', () => {
+   const key = [{ element: 'conjunction' as const, grammarId: '12-1', clause: 'sub' as const, start: 0, end: 0, head: 0 },
+     { element: 'O' as const, clause: 'sub' as const, start: 0, end: 0, head: 0 }];
+   expect(skeletonItemLabel(key[1], ['which'], key).element).toBe('O.R.P (목적격)');
+ });

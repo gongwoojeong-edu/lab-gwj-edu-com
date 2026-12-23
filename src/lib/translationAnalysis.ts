@@ -143,7 +143,7 @@ export const buildTranslationAnalysisLabels = (
   const unitToDisplayWord = buildUnitToDisplayWordMap(tokens, displayWords);
   Object.entries(answers).forEach(([ownerId, progress]) => {
     const element = translationAnalysisElement(progress);
-    const skeletonElements = ["S", "V", "O", "C", "I.O", "D.O", "S.C", "O.C", "to V의 o", "V-ing의 o", "전치사의 o"];
+    const skeletonElements = ["S.R.P", "O.R.P", "S", "V", "O", "C", "I.O", "D.O", "S.C", "O.C", "to V의 o", "V-ing의 o", "전치사의 o"];
     const label = showGrammarNumbers && !skeletonElements.includes(element ?? "")
       ? inferGrammarId(flattenAnalysisProgress(progress))
       : element ? analysisElementLabel(element) : undefined;
@@ -210,10 +210,10 @@ export const buildAnalysisElementRanges = (
     }
     if (idx.length === 0) return;
     const start = Math.min(...idx), end = Math.max(...idx);
-    if (element) ranges.push({ ownerId, element, start, end, ...(element === "S" && /^[1-5]V$/.test(progress.subjectPattern ?? "") ? { pattern: progress.subjectPattern! } : {}) });
+    if (element) ranges.push({ ownerId, element: element === "S.R.P" ? "S" : element === "O.R.P" ? "O" : element, start, end, ...(element === "S" && /^[1-5]V$/.test(progress.subjectPattern ?? "") ? { pattern: progress.subjectPattern! } : {}) });
     // 준동사는 문장성분과 별개로 형태·용법도 함께 보낸다.
     if (verbal) ranges.push({ ownerId, ...verbal, start, end });
-    if (conjunctionId) ranges.push({ ownerId, element: "conjunction", grammarId: conjunctionId, start, end });
+    if (conjunctionId) ranges.push({ ownerId, element: "conjunction", grammarId: conjunctionId, start, end, ...(conjunctionId === "12-1" && ["S.R.P", "O.R.P"].includes(element ?? "") ? { usage: element } : {}) });
     if (prepositional) ranges.push({ ownerId, element: "PP", usage: flat.pos!, start, end });
   });
   return ranges;
