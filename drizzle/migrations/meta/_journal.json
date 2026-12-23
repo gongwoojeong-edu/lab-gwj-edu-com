@@ -365,6 +365,13 @@
       "when": 1798017814442,
       "tag": "0051_orbit_learning_co_teachers",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1798018316040,
+      "tag": "0052_restrict_level_label_reads_to_members",
+      "breakpoints": true
     }
   ]
 }
