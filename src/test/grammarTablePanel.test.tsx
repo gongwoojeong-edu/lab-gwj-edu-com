@@ -25,14 +25,15 @@ describe('단계별 어법 선택 저장', () => {
     fireEvent.click(screen.getByRole('button', { name: 'C 보어' }));
     expect(commit).toHaveBeenCalledExactlyOnceWith({ grammarId: '11-1', pos: '명사', form: '접SV', role: 'that(보어)', element: 'C' });
   });
-  it('9번은 분사 형태 선택 후 보어로 저장한다', () => {
+  it('9번은 분사 형태로 완료하고 보어는 선택적으로 추가한다', () => {
     const commit = vi.fn();
     render(<GrammarTablePanel pos="형용사" progress={{ pos: '형용사' }} onCommit={commit} />);
     fireEvent.click(screen.getByRole('button', { name: '9 V-ing / p.p.' }));
     fireEvent.click(screen.getByRole('button', { name: 'p.p.' }));
-    expect(commit).not.toHaveBeenCalled();
+    expect(commit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ grammarId: '9', element: 'M' }));
+    fireEvent.click(screen.getByText('문장성분 추가 (선택)'));
     fireEvent.click(screen.getByRole('button', { name: 'C 보어' }));
-    expect(commit).toHaveBeenCalledExactlyOnceWith({ grammarId: '9', pos: '형용사', form: 'V-ing/PP', role: 'p.p.', element: 'C' });
+    expect(commit).toHaveBeenLastCalledWith({ grammarId: '9', pos: '형용사', form: 'V-ing/PP', role: 'p.p.', element: 'C' });
   });
 });
 describe('선택표 기타 버튼', () => {

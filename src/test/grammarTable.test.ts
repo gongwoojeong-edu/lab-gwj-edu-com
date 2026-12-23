@@ -155,3 +155,16 @@ describe('기타 층의 문장 범위 호환', () => {
     expect(compareGrammarAnswers(makeGrammarChoice('12-1', 'S.R.P')!, makeGrammarChoice('12-1', 'O.R.P')!)).toBe(false);
   });
  });
+
+describe('준동사 번호로 완료', () => {
+  it.each(['5', '6', '8'])('%s번은 보어·목적어 선택을 강제하지 않는다', id => {
+    const choice = makeGrammarChoice(id);
+    expect(choice).not.toBeNull();
+    expect(grammarSummary(choice!)).not.toContain('보어');
+    expect(compareGrammarAnswers(choice!, makeGrammarChoice(id, 'C')!)).toBe(true);
+  });
+  it('준동사 번호·형태를 다르게 고르면 오답이다', () => {
+    expect(compareGrammarAnswers(makeGrammarChoice('5')!, makeGrammarChoice('6')!)).toBe(false);
+    expect(compareGrammarAnswers(makeGrammarChoice('9', undefined, 'V-ing')!, makeGrammarChoice('9', undefined, 'p.p.')!)).toBe(false);
+  });
+});

@@ -1,4 +1,4 @@
-import { analysisElementLabel, grammarEntry, grammarSelectedElement, inferGrammarId } from "@/lib/grammarTable";
+import { analysisElementLabel, isVerbalGrammarId, grammarEntry, grammarSelectedElement, inferGrammarId } from "@/lib/grammarTable";
 // ============================================================
 // labels.ts — 관리자가 분석 메뉴에서 클릭한 문자열만 가지고
 // 부배지(품사 라벨)와 SVOC 배지를 만드는 유틸.
@@ -132,8 +132,11 @@ export const buildElementBadge = (
 /** Readout only: include detailed object roles without changing shape/grading rules. */
 export const buildElementDisplayLabel = (p: OwnerProgress | undefined | null): string | undefined => {
   if (!p || !p.pos) return undefined;
-  const details = p.pos === "명사" ? p.noun : p.pos === "형용사" ? p.adj : undefined;
+  const details = p.pos === "명사" ? p.noun : p.pos === "형용사" ? p.adj : p.pos === "부사" ? p.adv : undefined;
+  const grammarId = inferGrammarId({ pos: p.pos, grammarId: p.grammarId, ...details });
   const selected = grammarSelectedElement({ pos: p.pos, ...details });
+  if (selected && ["to V의 o", "V-ing의 o", "전치사의 o"].includes(selected)) return analysisElementLabel(selected);
+  if (isVerbalGrammarId(grammarId)) return grammarId;
   if (selected === "성분 없음") return undefined;
   if (selected) return analysisElementLabel(selected);
   const badge = buildElementBadge(p);

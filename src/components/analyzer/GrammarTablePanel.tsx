@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { ArrowLeft, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { grammarEntries, grammarEntry, grammarVariants, grammarElementOptions, inferGrammarId, inferGrammarVariant, makeGrammarChoice, type FlatGrammarProgress, type GrammarChoice, type GrammarPos, type MainElement, type SelectableElement, ELEMENT_LABEL, BASE_ELEMENTS, grammarSelectedElement } from '@/lib/grammarTable';
+import { isVerbalGrammarId, grammarEntries, grammarEntry, grammarVariants, grammarElementOptions, inferGrammarId, inferGrammarVariant, makeGrammarChoice, type FlatGrammarProgress, type GrammarChoice, type GrammarPos, type MainElement, type SelectableElement, ELEMENT_LABEL, BASE_ELEMENTS, grammarSelectedElement } from '@/lib/grammarTable';
 
 interface Props {
   pos: GrammarPos;
@@ -41,7 +41,7 @@ export function GrammarTablePanel({ pos, initialId, chart, progress, onCommit, a
   const select = (nextId: string) => {
     setId(nextId);
     setVariant(undefined);
-    if (['2', '3', '4', '14', '15'].includes(nextId) || nextId.startsWith('13-')) {
+    if (['2', '3', '4', '5', '6', '8', '14', '15'].includes(nextId) || nextId.startsWith('13-')) {
       // 14 still offers C after its default modifier selection.
       commit(nextId);
     }
@@ -57,6 +57,22 @@ export function GrammarTablePanel({ pos, initialId, chart, progress, onCommit, a
   const needsVariant = variants.length > 0 && !variant;
   const elementOptions = grammarElementOptions(entry).filter(el => el !== '성분 없음' || allowNoElement);
   const isComplete = progress.grammarId === id || inferGrammarId(progress) === id && !!progress.role;
+  if (isVerbalGrammarId(entry.id)) return <div className="space-y-2">
+    {!chart && <Button variant="ghost" size="sm" onClick={() => setId(undefined)}>어법테이블 위치 다시 선택</Button>}
+    <p className="text-xs font-bold text-foreground">준동사 · {entry.id}번 {entry.label} ({entry.pos})</p>
+    {variants.length > 0 && <div role="group" aria-label="준동사 형태·용법" className="flex flex-wrap gap-2">
+      {variants.map(v => <Button key={v} variant={variant === v ? 'secondary' : 'outline'} size="sm"
+        aria-pressed={variant === v} onClick={() => { setVariant(v); commit(entry.id, undefined, v); }}>{v}</Button>)}
+    </div>}
+    <p className="text-xs text-muted-foreground">어법번호{variants.length ? '와 형태·용법을' : '를'} 고르면 준동사 분석이 끝납니다.</p>
+    {!needsVariant && elementOptions.length > 0 && <details>
+      <summary className="cursor-pointer text-xs text-muted-foreground">문장성분 추가 (선택)</summary>
+      <p className="text-xs text-muted-foreground">주절·종속절의 S·O·C도 표시할 때만 추가하세요. 준동사 안쪽 목적어·보어는 필수가 아닙니다.</p>
+      <div className="flex flex-wrap gap-2 mt-1">
+        {elementOptions.map(el => <Button key={el} variant="outline" size="sm" onClick={() => commit(entry.id, el as SelectableElement, variant)}>{el === '성분 없음' || el.includes('의 o') ? el : `${el} ${ELEMENT_NAME[el]}`}</Button>)}
+      </div>
+    </details>}
+  </div>;
   if (entry.id === '12-1') return <div className="space-y-2">
     {!chart && <Button variant="ghost" size="sm" onClick={() => setId(undefined)}>어법테이블 위치 다시 선택</Button>}
     <p className="text-xs font-bold text-foreground">12-1 관계대명사의 격 선택</p>

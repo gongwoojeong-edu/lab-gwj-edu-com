@@ -84,9 +84,9 @@ const CLAUSE_LABEL: Record<SkeletonItem["clause"], string> = { main: "주절", s
 
 export const skeletonItemLabel = (item: SkeletonItem, words: string[], items: SkeletonItem[] = []): { text: string; clause: string; element: string } => ({
   element: ["S", "O"].includes(item.element) && item.clause === "sub" && items.some(i => i.element === "conjunction" && i.grammarId === "12-1" && i.head === item.head)
-    ? `${item.element === "S" ? "S.R.P (주격)" : "O.R.P (목적격)"}` : item.element === "conjunction" ? `접속사·${item.grammarId ?? ""}` : item.element === "toV" ? `to V·${item.usage ?? ""}`
-    : item.element === "gerund" ? "동명사·명사"
-    : item.element === "participle" ? `${item.form === "p.p." ? "과거분사" : "현재분사"}·${item.usage ?? ""}`
+    ? `${item.element === "S" ? "S.R.P (주격)" : "O.R.P (목적격)"}` : item.element === "conjunction" ? `접속사·${item.grammarId ?? ""}` : item.element === "toV" ? `${item.usage === "명사" ? "5" : item.usage === "형용사" ? "6" : "7"}번·to V·${item.usage ?? ""}`
+    : item.element === "gerund" ? "8번·V-ing·명사"
+    : item.element === "participle" ? `${item.usage === "형용사" ? "9" : "10"}번·${item.form === "p.p." ? "p.p." : "V-ing"}·${item.usage ?? ""}`
     : item.element === "PP" ? `전치사구·${item.usage ?? ""}` : item.pattern ? `${item.element}·${item.pattern[0]}형식` : item.element,
   text: words.slice(item.start, item.end + 1).join(" "),
   clause: CLAUSE_LABEL[item.clause],

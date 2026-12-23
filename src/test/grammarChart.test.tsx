@@ -24,14 +24,15 @@ describe('전체 어법표 직접 선택', () => {
     fireEvent.click(screen.getByRole('button', { name: '13-5 접SV 조건' }));
     expect(onCommit).toHaveBeenCalledExactlyOnceWith({ grammarId: '13-5', pos: '부사', form: '접SV', element: undefined, role: '조건' });
   });
-  it('9번 형태를 고른 뒤 C를 선택해야 저장한다', () => {
+  it('9번은 형태 선택만으로 번호 분석을 완료하고 보어는 선택 추가다', () => {
     const onCommit = vi.fn();
     render(<GrammarChart progress={{}} onCommit={onCommit} onVerbSelect={vi.fn()} verbPanel={null} />);
     fireEvent.click(screen.getByRole('button', { name: '9 V-ing / p.p.' }));
     fireEvent.click(screen.getByRole('button', { name: 'p.p.' }));
-    expect(onCommit).not.toHaveBeenCalled();
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith({ grammarId: '9', pos: '형용사', form: 'V-ing/PP', element: 'M', role: 'p.p.' });
+    fireEvent.click(screen.getByText('문장성분 추가 (선택)'));
     fireEvent.click(screen.getByRole('button', { name: 'C 보어' }));
-    expect(onCommit).toHaveBeenCalledExactlyOnceWith({ grammarId: '9', pos: '형용사', form: 'V-ing/PP', element: 'C', role: 'p.p.' });
+    expect(onCommit).toHaveBeenLastCalledWith({ grammarId: '9', pos: '형용사', form: 'V-ing/PP', element: 'C', role: 'p.p.' });
   });
   it('문장성분 단계는 항상 보이고, 수식어·동사에서는 고를 수 없다', () => {
     const onCommit = vi.fn();
@@ -56,4 +57,12 @@ describe('전체 어법표 직접 선택', () => {
     fireEvent.click(screen.getByRole('button', { name: '확인' }));
     expect(onConfirm).toHaveBeenCalledOnce();
   });
+});
+
+it.each(['5','6','8'])('%s번은 성분 선택 없이 저장한다', id => {
+  const onCommit = vi.fn();
+  render(<GrammarChart progress={{}} onCommit={onCommit} onVerbSelect={vi.fn()} verbPanel={null} />);
+  const name = id === '8' ? '8 V-ing' : `${id} to V`;
+  fireEvent.click(screen.getByRole('button', { name }));
+  expect(onCommit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ grammarId: id }));
 });

@@ -141,3 +141,13 @@ describe('관계대명사 격 표시·채점 전달', () => {
     ]);
   });
 });
+
+it.each([false,true])('준동사는 보어 대신 어법번호를 원문에 표시한다 (%s)', numbers => {
+ const answers = { 'w2::2': { pos: '명사', grammarId: '5', form: 'to V', element: 'C', role: 'toV(보어)' },
+   'w3::3': { pos: '형용사', grammarId: '9', form: 'V-ing/PP', element: 'C', role: 'p.p.' } };
+ expect(buildTranslationAnalysisLabels(answers, plainTokens, ['She','gives','him','books'], numbers)).toEqual({ 2: ['5'], 3: ['9'] });
+});
+
+it('준동사 형태가 남은 안쪽 목적어 기록도 세부 목적어 이름을 보존한다', () => {
+ expect(buildTranslationAnalysisLabels({ 'w2::2': { pos: '명사', grammarId: '5', form: 'to V', element: 'O', role: 'to V의o' } }, plainTokens, ['She','gives','him','books'], true)).toEqual({ 2: ['toV o'] });
+});

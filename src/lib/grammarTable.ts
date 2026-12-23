@@ -85,6 +85,7 @@ export const grammarEntry = (id: string) => GRAMMAR_TABLE.find(e => e.id === id)
 export const grammarElementOptions = (entry: GrammarEntry): MainElement[] =>
   entry.id === '12-1' ? ['S.R.P', 'O.R.P'] :
   [...(entry.pos === '명사' ? ['S', 'O', ...OBJECT_ELEMENTS, ...COMPLEMENT_ELEMENTS] as MainElement[] : entry.pos === '형용사' && entry.id !== '2' ? [...COMPLEMENT_ELEMENTS] : []), '성분 없음'];
+export const isVerbalGrammarId = (id: string | undefined): boolean => ['5', '6', '7', '8', '9', '10'].includes(id ?? '');
 export const grammarVariants = (id: string): string[] =>
   id === '9' ? ['V-ing', 'p.p.'] : id === '10' ? ['V-ing', 'p.p.'] :
   id === '7' ? ['목적', '감정의원인', '판단의근거', '결과'] : [];
@@ -100,7 +101,7 @@ export function makeGrammarChoice(id: string, element?: SelectableElement, varia
   if (element === '성분 없음') {
     return { grammarId: id, pos: entry.pos, form: entry.form, element: undefined, role: `${variant ?? entry.role ?? entry.label} · 성분 없음` };
   }
-  if (entry.pos === '명사' && (!element || !grammarElementOptions(entry).includes(element))) return null;
+  if (entry.pos === '명사' && !['5', '8'].includes(id) && (!element || !grammarElementOptions(entry).includes(element))) return null;
   if (element && !grammarElementOptions(entry).includes(element)) return null;
   if ((entry.pos === '부사' || id === '2') && element) return null;
   const baseElement = element === 'S' ? 'S' : element && COMPLEMENT_ELEMENTS.includes(element) ? 'C' : element ? 'O' : undefined;
@@ -153,6 +154,13 @@ export function sameGrammarSelection(a: FlatGrammarProgress, b: FlatGrammarProgr
     return grammarSelectedElement(a) === grammarSelectedElement(b) && inferGrammarId(a) !== undefined && inferGrammarVariant(a) === inferGrammarVariant(b);
   }
   if (inferGrammarId(a) === '12-1') return grammarSelectedElement(a) === grammarSelectedElement(b);
+  // 준동사는 어법번호·형태·용법으로 비교한다. 안쪽 목적어의 별도 분석은 합치지 않는다.
+  if (isVerbalGrammarId(inferGrammarId(a)) && ![a, b].some(p => /전치사의o|to V의o|V-ing의o|의미상주어/.test(p.role ?? ''))) {
+    const id = inferGrammarId(a);
+    if (id === '7' || id === '9') return inferGrammarVariant(a) === inferGrammarVariant(b);
+    if (id === '10') return !inferGrammarVariant(a) || !inferGrammarVariant(b) || inferGrammarVariant(a) === inferGrammarVariant(b);
+    return true;
+  }
   const detailed = (p: FlatGrammarProgress) => !!p.grammarId && !['S', 'O', 'C', 'V', undefined].includes(grammarSelectedElement(p));
   if ((detailed(a) || detailed(b)) && grammarSelectedElement(a) !== grammarSelectedElement(b)) return false;
   // Non-skeleton objects remain distinct from the new main O.
@@ -203,6 +211,7 @@ export function grammarSummary(p: FlatGrammarProgress): string | undefined {
   const entry = id ? grammarEntry(id) : undefined;
   if (!entry || !(p.grammarId === id || p.role)) return undefined;
   const variant = inferGrammarVariant(p);
+  if (isVerbalGrammarId(id)) return [`${entry.id} ${entry.label}`, variant, entry.pos].filter(Boolean).join(' · ');
   const selected = grammarSelectedElement(p);
   const el = selected ? (selected === '성분 없음' || selected.includes('의 o') ? analysisElementLabel(selected) : `${selected} ${ELEMENT_LABEL[selected]}`) : '수식어';
   return [`${entry.id} ${entry.label}`, variant, el].filter(Boolean).join(' · ');

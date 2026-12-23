@@ -20,7 +20,7 @@ const Chips = ({ items, words, showClause, unmet }: { items: SkeletonItem[]; wor
   const unmetKeys = new Set((unmet ?? []).map(itemKey));
   return (
   <div className="flex flex-wrap gap-1.5">
-    {items.map((item, i) => {
+    {items.filter(item => !(item.clause === "verbal" && ["S", "V", "O", "C"].includes(item.element))).map((item, i) => {
       const label = skeletonItemLabel(item, words, items);
       const wrong = unmetKeys.has(itemKey(item));
       return (
