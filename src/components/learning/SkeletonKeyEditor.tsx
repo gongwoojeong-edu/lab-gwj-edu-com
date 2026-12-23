@@ -1,3 +1,4 @@
+import { CONJUNCTION_CHOICES } from "../../../supabase/functions/_shared/skeletonPolicy";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -35,14 +36,15 @@ function Editor({ sentenceId, english, onClose, onSaved }: { sentenceId: string;
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           <label className="text-xs">성분<select className={selectClass} aria-label={`${index + 1}번 성분`} value={item.element} onChange={e => {
             const element = e.target.value as SkeletonItem["element"];
-            update(index, { element, pattern: element === "S" && item.clause === "main" ? item.pattern : undefined, usage: ["toV", "gerund", "participle", "PP"].includes(element) ? element === "gerund" ? "명사" : "형용사" : undefined, form: element === "participle" ? "V-ing" : undefined });
-          }}>{["S", "V", "O", "C", "toV", "gerund", "participle", "PP"].map(v => <option key={v}>{v}</option>)}</select></label>
+            update(index, { element, grammarId: element === "conjunction" ? "병렬" : undefined, pattern: element === "S" && item.clause === "main" ? item.pattern : undefined, usage: ["toV", "gerund", "participle", "PP"].includes(element) ? element === "gerund" ? "명사" : "형용사" : undefined, form: element === "participle" ? "V-ing" : undefined });
+          }}>{["S", "V", "O", "C", "toV", "gerund", "participle", "PP", "conjunction"].map(v => <option key={v}>{v}</option>)}</select></label>
           <label className="text-xs">절<select className={selectClass} aria-label={`${index + 1}번 절`} value={item.clause} onChange={e => update(index, { clause: e.target.value as SkeletonItem["clause"], pattern: e.target.value === "main" && item.element === "S" ? item.pattern : undefined })}>{Object.entries({ main: "주절", sub: "종속절", verbal: "준동사", fragment: "제목·구" }).map(([v, label]) => <option value={v} key={v}>{label}</option>)}</select></label>
           {item.element === "S" && item.clause === "main" && <label className="text-xs">문장 형식<select className={selectClass} aria-label={`${index + 1}번 문장 형식`} value={item.pattern ?? ""} onChange={e => update(index, { pattern: e.target.value as SkeletonItem["pattern"] })}><option value="" disabled>형식 선택</option>{[1, 2, 3, 4, 5].map(n => <option key={n} value={`${n}V`}>{n}형식</option>)}</select></label>}
           {(["start", "end", "head"] as const).map(key => <label key={key} className="text-xs">{{ start: "시작 단어", end: "끝 단어", head: "중심 단어" }[key]}<select className={selectClass} aria-label={`${index + 1}번 ${{ start: "시작 단어", end: "끝 단어", head: "중심 단어" }[key]}`} value={item[key]} onChange={e => {
             const value = Number(e.target.value);
             update(index, { [key]: value, ...(key === "start" && item.head < value ? { head: value } : {}), ...(key === "end" && item.head > value ? { head: value } : {}) });
           }}>{words.map((word, i) => <option value={i} key={i}>{i + 1}. {word}</option>)}</select></label>)}
+          {item.element === "conjunction" && <label className="text-xs">접속사 항목<select className={selectClass} aria-label={`${index + 1}번 접속사 항목`} value={item.grammarId ?? ""} onChange={e => update(index, { grammarId: e.target.value })}>{CONJUNCTION_CHOICES.map(v => <option key={v}>{v}</option>)}</select></label>}
           {item.usage && <label className="text-xs">용법<select className={selectClass} aria-label={`${index + 1}번 용법`} value={item.usage} onChange={e => update(index, { usage: e.target.value as SkeletonItem["usage"] })}>{(item.element === "gerund" ? ["명사"] : (item.element === "participle" || item.element === "PP") ? ["형용사", "부사"] : ["명사", "형용사", "부사"]).map(v => <option key={v}>{v}</option>)}</select></label>}
           {item.element === "participle" && <label className="text-xs">형태<select className={selectClass} aria-label={`${index + 1}번 형태`} value={item.form} onChange={e => update(index, { form: e.target.value as SkeletonItem["form"] })}><option>V-ing</option><option>p.p.</option></select></label>}
         </div>

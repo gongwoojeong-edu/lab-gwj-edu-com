@@ -119,3 +119,14 @@ describe("한글해석 분석 라벨", () => {
     expect(labels).toEqual({ 1: ["V"] });
   });
 });
+
+
+it("접속절 번호와 기타 접속 선택을 별도 채점 증거로 전달한다", () => {
+  const ranges = buildAnalysisElementRanges({
+    "span::demo::0-2": { pos: "부사", form: "접SV", grammarId: "13-1", role: "시간" },
+    "w3::3": { pos: "기타", etc: { kind: "접속", role: "병렬" } },
+  }, plainTokens.map((t, i) => ({ ...t, text: ["When", "she", "reads", "and"][i] })) as SentenceToken[], ["When", "she", "reads", "and"]);
+  expect(ranges).toContainEqual({ ownerId: "span::demo::0-2", element: "conjunction", grammarId: "13-1", start: 0, end: 2 });
+  expect(ranges).toContainEqual({ ownerId: "w3::3", element: "conjunction", grammarId: "병렬", start: 3, end: 3 });
+  expect(buildAnalysisElementRanges({ "w0::0": { pos: "부사", form: "부사", role: "접속부사" } }, plainTokens, ["However", "she", "reads", "books"])).toEqual([]);
+});

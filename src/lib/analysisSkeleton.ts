@@ -83,7 +83,7 @@ export const checkMySkeleton = async (
 const CLAUSE_LABEL: Record<SkeletonItem["clause"], string> = { main: "주절", sub: "종속절", verbal: "준동사", fragment: "제목·구" };
 
 export const skeletonItemLabel = (item: SkeletonItem, words: string[]): { text: string; clause: string; element: string } => ({
-  element: item.element === "toV" ? `to V·${item.usage ?? ""}`
+  element: item.element === "conjunction" ? `접속사·${item.grammarId ?? ""}` : item.element === "toV" ? `to V·${item.usage ?? ""}`
     : item.element === "gerund" ? "동명사·명사"
     : item.element === "participle" ? `${item.form === "p.p." ? "과거분사" : "현재분사"}·${item.usage ?? ""}`
     : item.element === "PP" ? `전치사구·${item.usage ?? ""}` : item.pattern ? `${item.element}·${item.pattern[0]}형식` : item.element,

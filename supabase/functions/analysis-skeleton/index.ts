@@ -6,7 +6,7 @@ import { z } from "npm:zod@3";
 import { approvedSkipOutcome } from "./skipApprovalPolicy.ts";
 import { addMissingTeacherPatterns, canEditSkeleton, excludeNeverFromVerbs, hasExpletiveSubject, MANUAL_SKELETON_MODEL, reusableSkeleton, validateSkeletonEdit } from "./editPolicy.ts";
 import {
-  checkSkeleton, isRequiredSkeletonItem, parseSkeletonItems, requiresVerbalSkeleton, skeletonItemsForRules, SKELETON_RULES_VERSION, WRONG_ATTEMPTS_BEFORE_REVEAL,
+  CONJUNCTION_CHOICES, checkSkeleton, isRequiredSkeletonItem, parseSkeletonItems, requiresVerbalSkeleton, skeletonItemsForRules, SKELETON_RULES_VERSION, WRONG_ATTEMPTS_BEFORE_REVEAL,
   type SkeletonItem,
 } from "../_shared/skeletonPolicy.ts";
 
@@ -22,9 +22,10 @@ const Body = z.object({
   sentenceId: z.string().trim().min(1).max(200),
   english: z.string().trim().min(1).max(30000).optional(),
   items: z.array(z.object({
-    element: z.enum(["S", "V", "O", "C", "toV", "gerund", "participle", "PP"]),
+    element: z.enum(["S", "V", "O", "C", "toV", "gerund", "participle", "PP", "conjunction"]),
     clause: z.enum(["main", "sub", "verbal", "fragment"]),
     start: z.number().int().min(0).max(2000), end: z.number().int().min(0).max(2000), head: z.number().int().min(0).max(2000),
+    grammarId: z.enum(CONJUNCTION_CHOICES).optional(),
     pattern: z.enum(["1V", "2V", "3V", "4V", "5V"]).optional(),
     usage: z.enum(["명사", "형용사", "부사"]).optional(), form: z.enum(["V-ing", "p.p."]).optional(),
   })).max(300).optional(),
@@ -32,6 +33,7 @@ const Body = z.object({
   rules: z.string().max(20).optional(),
   ranges: z.array(z.object({
     pattern: z.enum(["1V", "2V", "3V", "4V", "5V"]).optional(),
+    grammarId: z.string().max(20).optional(),
     ownerId: z.string().max(200),
     element: z.string().max(20),
     start: z.number().int().min(0).max(2000),
@@ -59,6 +61,7 @@ Do not mark ordinary modifiers, prepositional objects or adverbials as S/V/O/C. 
 - For gerund/participle items use clause="verbal", or "fragment" if isFragment=true. Do not emit a separate participle for a word inside a finite progressive, perfect, or passive V phrase (is running, has eaten, was written): these belong to V. Do not mark bare infinitives as these types.
 - Additionally return element "PP" for EVERY preposition + noun phrase, including pronoun/gerund objects and phrases inside subordinate clauses or verbals. start = preposition (first word of a multiword preposition), end = last word of its noun phrase, head = preposition. Set usage="형용사" when modifying a noun or serving as a complement, or "부사" when modifying a verb/adjective/adverb or clause. Use the containing clause's type (main/sub/verbal), or fragment for titles. Include nested prepositional phrases as separate items. Do not mark infinitive to, conjunctions introducing finite clauses, or phrasal-verb particles with no object as PP. Do not stop a noun phrase before its modifiers. Existing S/V/O/C spans are separate and must not be replaced by PP.
 - For EVERY main-clause S item also return pattern: "1V" = SV, "2V" = SVC, "3V" = SVO, "4V" = S V indirect object direct object, "5V" = S V object object complement. Determine the pattern of THAT independent clause, not a nested clause; ignore ordinary adverbials/PP modifiers. Use the sentence's surface voice (passive sentences use their surface S/V/O/C), and the linking-verb curriculum rules above. Return null pattern on other items, including subordinate-clause S and fragments. Never omit a main-clause subject's pattern.
+- Additionally return element "conjunction" for EVERY explicit conjunction, including noun-clause/relative introducers and coordinating or correlative conjunctions inside phrases/verbals, not just between finite clauses. start/end span ONLY the conjunction words (multiword introducers as one span), head=start, clause=containing clause. Set grammarId to the existing grammar-table choice: 11-1 noun-clause that, 11-2 whether/if, 11-3 interrogative wh, 11-4 nominal relative what, 11-5 nominal compound relative -ever; 12-1 adjective relative pronoun, 12-2 adjective relative adverb; 13-1 adverb time, 13-2 reason, 13-3 result, 13-4 concession, 13-5 condition, 13-6 purpose. Use "병렬" for coordinating conjunctions, "상관" for each part of a correlative pair (both/and, either/or, neither/nor, not only/but also), "유사관대" for quasi-relative as/than/but. Do not mark omitted conjunctions, prepositions or conjunctive adverbs (however/therefore) as conjunctions. Preserve other S/V/O/C items even if the same relative word has a clause role. In a fragment use clause="fragment". Set grammarId=null on all other items.
 - Set usage on toV/gerund/participle/PP items only; use null for S/V/O/C. Set form only on participle items; null on all others.`;
 
 async function generate(english: string): Promise<SkeletonItem[] | null> {
@@ -73,9 +76,10 @@ async function generate(english: string): Promise<SkeletonItem[] | null> {
       properties: {
         isFragment: { type: "boolean" },
         items: { type: "array", items: {
-          type: "object", additionalProperties: false, required: ["element", "clause", "start", "end", "head", "usage", "form", "pattern"],
+          type: "object", additionalProperties: false, required: ["element", "clause", "start", "end", "head", "usage", "form", "pattern", "grammarId"],
           properties: {
-            element: { type: "string", enum: ["S", "V", "O", "C", "toV", "gerund", "participle", "PP"] },
+            element: { type: "string", enum: ["S", "V", "O", "C", "toV", "gerund", "participle", "PP", "conjunction"] },
+            grammarId: { type: ["string", "null"], enum: [...CONJUNCTION_CHOICES, null] },
             pattern: { type: ["string", "null"], enum: ["1V", "2V", "3V", "4V", "5V", null] },
             form: { type: ["string", "null"], enum: ["V-ing", "p.p.", null] },
             usage: { type: ["string", "null"], enum: ["명사", "형용사", "부사", null] },
@@ -191,7 +195,7 @@ Deno.serve(async (req) => {
 
   if (mode !== "check") {
     const passIsCurrent = !regenerated && !!att?.passed_at && new Date(att.passed_at).getTime() >= new Date(existing?.updated_at ?? 0).getTime();
-    return json({ ...base, wrongCount, passedAt: required.some(i => i.pattern) && !passIsCurrent ? null : att?.passed_at ?? null, answers: answersFor(wrongCount), items: isStaff ? items : undefined });
+    return json({ ...base, wrongCount, passedAt: (required.some(i => i.pattern || i.element === "conjunction")) && !passIsCurrent ? null : att?.passed_at ?? null, answers: answersFor(wrongCount), items: isStaff ? items : undefined });
   }
 
   const result = checkSkeleton(items, ranges ?? [], words(english), curriculumLevel);

@@ -8,6 +8,10 @@ export const reusableSkeleton = (model: string | null, expected: string) => mode
 export const addMissingTeacherPatterns = (teacher: SkeletonItem[], generated: SkeletonItem[]): SkeletonItem[] | null => {
   const items = teacher.map(i => i.element === "S" && i.clause === "main" && !i.pattern
     ? { ...i, pattern: generated.find(g => g.element === "S" && g.clause === "main" && g.head === i.head)?.pattern } : i);
+  // New conjunction evidence is added without overwriting a teacher's edited answers.
+  for (const item of generated.filter(i => i.element === "conjunction")) {
+    if (!teacher.some(t => t.element === "conjunction" && t.start === item.start && t.end === item.end)) items.push(item);
+  }
   return items.some(i => i.element === "S" && i.clause === "main" && !i.pattern) ? null : items;
 };
 

@@ -266,3 +266,30 @@ describe("뼈대 통과 전 한글 해석 탭 잠금", () => {
     expect(skeletonLocksTranslationTab({ ...base, gate: false })).toBe(false);
   });
 });
+
+
+describe("커리별 접속사 의무", () => {
+  const conjunction: SkeletonItem = { element: "conjunction", clause: "sub", start: 0, end: 0, head: 0, grammarId: "13-1" };
+  it.each(["L01", "L02", "L03", "L04", "L05", "L06", "L07", "L08", "L09", "L10"])("%s 커리는 접속사를 맞혀야 통과한다", level => {
+    expect(checkSkeleton([conjunction], [], [], level).passed).toBe(false);
+    expect(checkSkeleton([conjunction], [{ ...r("when", "conjunction", 0, 3), grammarId: "13-1" }], [], level).passed).toBe(true);
+    expect(checkSkeleton([conjunction], [{ ...r("when", "conjunction", 0, 3), grammarId: "13-2" }], [], level).wrongOwnerIds).toEqual(["when"]);
+    expect(checkSkeleton([conjunction], [r("adv", "M", 0)], [], level).passed).toBe(false);
+  });
+  it("등위·상관 접속사는 준동사 안에서도 의무이며 제목은 제외한다", () => {
+    for (const grammarId of ["병렬", "상관", "유사관대"]) {
+      const key = { ...conjunction, clause: "verbal" as const, grammarId };
+      expect(checkSkeleton([key], [], [], "L09").passed).toBe(false);
+      expect(checkSkeleton([key], [{ ...r("and", "conjunction", 0, 4), grammarId }], [], "L09").passed).toBe(true);
+    }
+    expect(checkSkeleton([{ ...conjunction, clause: "fragment" }], [], [], "L04").passed).toBe(true);
+  });
+  it("구버전은 새 접속사를 제외하되 pattern1의 형식·준동사·전명구 검사는 유지한다", () => {
+    const key: SkeletonItem[] = [conjunction, { element: "S", clause: "main", start: 1, end: 1, head: 1, pattern: "1V" }, { element: "PP", clause: "main", start: 3, end: 4, head: 3, usage: "부사" }, { element: "toV", clause: "verbal", start: 5, end: 6, head: 6, usage: "명사" }];
+    expect(skeletonItemsForRules(key, "pattern1")).toEqual(key.slice(1));
+    expect(skeletonItemsForRules(key, SKELETON_RULES_VERSION)).toEqual(key);
+    const main = { element: "V", clause: "main", start: 2, end: 2, head: 2 };
+    expect(parseSkeletonItems([main, conjunction], 3)).toEqual([main, conjunction]);
+    expect(parseSkeletonItems([main, { ...conjunction, grammarId: undefined }], 3)).toBeNull();
+  });
+});

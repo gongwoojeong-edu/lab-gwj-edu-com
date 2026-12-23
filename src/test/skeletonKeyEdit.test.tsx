@@ -82,3 +82,10 @@ describe("승인창 뼈대 정답 편집", () => {
     ]));
   });
 });
+
+it("새 접속사만 보충하고 선생님이 고친 접속사와 뼈대는 보존한다", () => {
+  const old: SkeletonItem = { element: "conjunction", clause: "main", start: 3, end: 3, head: 3, grammarId: "상관" };
+  const added: SkeletonItem = { element: "conjunction", clause: "verbal", start: 7, end: 7, head: 7, grammarId: "병렬" };
+  const teacher = [...items.map(i => i.element === "S" ? { ...i, pattern: "1V" as const } : i), old];
+  expect(addMissingTeacherPatterns(teacher, [{ ...old, grammarId: "병렬" }, added])).toEqual([...teacher, added]);
+});

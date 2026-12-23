@@ -5,6 +5,8 @@ import { supabase } from "@/integrations/supabase/client";
 import type { SentenceToken } from "@/data/sentences";
 
 interface NestedAnalysisProgress extends FlatGrammarProgress {
+  etc?: { kind?: string; role?: string };
+  kind?: string;
   subjectPattern?: string | null;
   noun?: FlatGrammarProgress;
   adj?: FlatGrammarProgress;
@@ -172,6 +174,7 @@ const ownerUnitRange = (ownerId: string, tokens: SentenceToken[]): [number, numb
 export interface AnalysisElementRange {
   pattern?: string;
   ownerId: string;
+  grammarId?: string;
   element: string;
   /** 공백으로 나눈 원문 단어 번호, 양 끝 포함 */
   start: number;
@@ -193,9 +196,13 @@ export const buildAnalysisElementRanges = (
     const element = translationAnalysisElement(progress);
     const verbal = translationAnalysisVerbal(progress);
     const flat = flattenAnalysisProgress(progress);
+    const grammarId = flat.form === "접SV" ? inferGrammarId(flat) : undefined;
+    const conjunctionId = grammarId && /^(11|12|13)-/.test(grammarId) ? grammarId
+      : flat.pos === "기타" && (progress.etc?.kind ?? progress.kind) === "접속"
+        && ["병렬", "상관", "유사관대"].includes(progress.etc?.role ?? flat.role ?? "") ? (progress.etc?.role ?? flat.role) : undefined;
     const prepositional = flat.form === "전N" && ["형용사", "부사"].includes(flat.pos ?? "");
     const unitRange = ownerUnitRange(ownerId, tokens);
-    if ((!element && !verbal && !prepositional) || !unitRange) return;
+    if ((!element && !verbal && !prepositional && !conjunctionId) || !unitRange) return;
     const idx: number[] = [];
     for (let u = unitRange[0]; u <= unitRange[1]; u += 1) {
       const d = unitToDisplayWord[u] ?? -1;
@@ -206,6 +213,7 @@ export const buildAnalysisElementRanges = (
     if (element) ranges.push({ ownerId, element, start, end, ...(element === "S" && /^[1-5]V$/.test(progress.subjectPattern ?? "") ? { pattern: progress.subjectPattern! } : {}) });
     // 준동사는 문장성분과 별개로 형태·용법도 함께 보낸다.
     if (verbal) ranges.push({ ownerId, ...verbal, start, end });
+    if (conjunctionId) ranges.push({ ownerId, element: "conjunction", grammarId: conjunctionId, start, end });
     if (prepositional) ranges.push({ ownerId, element: "PP", usage: flat.pos!, start, end });
   });
   return ranges;
