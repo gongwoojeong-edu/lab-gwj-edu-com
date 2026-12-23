@@ -22,8 +22,9 @@ describe("buildIdiomAppendixSection", () => {
     expect(html).toContain("생각해내다");
     // 3개 표현 개수 표기
     expect(html).toContain("3개 표현");
-    // 새 페이지에서 시작 (워크본 뒤쪽 부록)
-    expect(html).toContain("page-break-before");
+    // 앞 페이지 여백에 이어서 인쇄 (강제 새 페이지 나눔 없음)
+    expect(html).not.toContain("page-break-before: always");
+    expect(html).not.toContain("break-before: page");
     // 학생 이름 표기
     expect(html).toContain("김서연");
     expect(html).toContain("S-102");

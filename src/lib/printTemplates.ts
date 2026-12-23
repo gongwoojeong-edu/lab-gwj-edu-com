@@ -1892,14 +1892,14 @@ export const buildIdiomAppendixSection = (p: IdiomAppendixPayload): string => {
   const col = (list: typeof left, offset: number) => list.map((it, i) => row(it, offset + i)).join("");
 
   return `
-<section class="iapx" style="page-break-before: always; break-before: page;">
+<section class="iapx">
   <style>
-    .iapx { font-family: inherit; }
-    .iapx-head { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1.2pt solid #000; padding: 2mm 5mm 1.5mm; }
+    .iapx { font-family: inherit; margin-top: 5mm; page-break-before: auto; break-before: auto; }
+    .iapx-head { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1.2pt solid #000; padding: 2mm 0 1.5mm; break-after: avoid; page-break-after: avoid; }
     .iapx-title { font-size: 13pt; font-weight: 800; letter-spacing: 0.5px; }
     .iapx-meta { font-size: 9pt; color: #333; }
-    .iapx-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 5mm; padding: 3mm 5mm; }
-    .iapx-row { display: grid; grid-template-columns: 6mm 1.2fr 1fr; gap: 2mm; align-items: end; border-bottom: 0.5pt solid #999; padding: 1.6mm 0; min-height: 8mm; }
+    .iapx-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 5mm; padding: 2.5mm 0 0; }
+    .iapx-row { display: grid; grid-template-columns: 6mm 1.2fr 1fr; gap: 2mm; align-items: end; border-bottom: 0.5pt solid #999; padding: 1.6mm 0; min-height: 8mm; break-inside: avoid; page-break-inside: avoid; }
     .iapx-num { font-size: 8pt; color: #555; text-align: right; padding-right: 1mm; }
     .iapx-en { font-size: 10pt; font-weight: 600; word-break: break-word; }
     .iapx-ko { font-size: 9pt; color: #333; word-break: keep-all; }
