@@ -64,7 +64,10 @@ vi.mock("@/integrations/supabase/client", () => ({
     from: () => ({
       select: () => ({
         in: async () => ({
-          data: [{ user_id: "student-1", display_name: "김나연", student_no: "gwj0211" }],
+          data: [
+            { user_id: "student-1", display_name: "김나연", student_no: "gwj0211" },
+            { user_id: "student-2", display_name: "박시우", student_no: "gwj0323" },
+          ],
           error: null,
         }),
       }),
@@ -143,6 +146,37 @@ describe("요청확인함 분석 스킵", () => {
     expect(await screen.findByText("승인됨")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "처리완료함 1" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "대기 0" })).toBeInTheDocument();
+  });
+
+  it("학생 이름으로 모든 종류의 요청을 검색한다", async () => {
+    mocks.pending = [request, { ...request, id: "skip-2", user_id: "student-2", sentence_id: "sentence-2" }];
+    mocks.wordPending = [wordRequest];
+    render(<MemoryRouter><RequestsInbox /></MemoryRouter>);
+
+    expect(await screen.findByText(request.sentence_id)).toBeInTheDocument();
+    expect(screen.getByText("sentence-2")).toBeInTheDocument();
+    expect(screen.getByText("provide · 발화")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole("textbox", { name: "요청 학생 검색" }), {
+      target: { value: "박시우" },
+    });
+
+    expect(screen.queryByText(request.sentence_id)).not.toBeInTheDocument();
+    expect(screen.getByText("sentence-2")).toBeInTheDocument();
+    expect(screen.queryByText("provide · 발화")).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "대기 3" })).toBeInTheDocument();
+  });
+
+  it("검색한 학생의 요청이 없으면 안내를 보여 준다", async () => {
+    render(<MemoryRouter><RequestsInbox /></MemoryRouter>);
+
+    expect(await screen.findByText(request.sentence_id)).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("textbox", { name: "요청 학생 검색" }), {
+      target: { value: "없는학생" },
+    });
+
+    expect(screen.getByText("검색한 학생의 요청이 없습니다.")).toBeInTheDocument();
+    expect(screen.queryByText(request.sentence_id)).not.toBeInTheDocument();
   });
 
   it("단어학습 요청의 단어와 활동을 보고 승인하면 처리완료함에 남긴다", async () => {

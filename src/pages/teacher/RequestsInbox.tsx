@@ -3,9 +3,10 @@
 // 유닛 인쇄 요청 + 자료열람 요청 + 분석/단어학습 스킵 + (레거시) 지문별 시험지 + 정답보기
 // ============================================================
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { TeacherLayout } from "@/components/teacher/TeacherLayout";
 import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -28,6 +29,7 @@ import {
   Trash2,
   KeyRound,
   RefreshCw,
+  Search,
 } from "lucide-react";
 import { getAnalysisPdfSignedUrl } from "@/lib/textbooks";
 import { openSignedStorageFile } from "@/lib/openSignedStorageFile";
@@ -113,6 +115,18 @@ type InboxItem =
   | { kind: "analysis_skip"; created_at: string; row: AnalysisSkipRequest }
   | { kind: "word_learning_skip"; created_at: string; row: WordLearningSkipRequest };
 
+const matchesInboxStudent = (
+  item: InboxItem,
+  students: Record<string, StudentInfo>,
+  normalizedQuery: string,
+) => {
+  if (!normalizedQuery) return true;
+  const student = students[item.row.user_id];
+  return [student?.display_name, student?.student_no].some((value) =>
+    value?.toLocaleLowerCase("ko-KR").includes(normalizedQuery),
+  );
+};
+
 const RequestsInbox = () => {
   const navigate = useNavigate();
   const [printRows, setPrintRows] = useState<PrintRequest[]>([]);
@@ -132,6 +146,8 @@ const RequestsInbox = () => {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<Record<string, boolean>>({});
   const [tab, setTab] = useState<"pending" | "done">("pending");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const studentQuery = searchParams.get("student") ?? "";
   const [workbookRequest, setWorkbookRequest] = useState<{ row: UnitWorkflowRow; workbook: RequestWorkbook } | null>(null);
   const [workbookPrinting, setWorkbookPrinting] = useState(false);
   const { roles } = useAuth();
@@ -343,6 +359,16 @@ const RequestsInbox = () => {
     return out;
   }, [handledPrintRows, reviewRows, handledUnitPrintRows, handledMaterialViewRows, handledAnalysisSkipRows, handledWordLearningSkipRows]);
 
+  const normalizedStudentQuery = studentQuery.trim().toLocaleLowerCase("ko-KR");
+  const visiblePendingItems = useMemo(
+    () => pendingItems.filter((item) => matchesInboxStudent(item, students, normalizedStudentQuery)),
+    [pendingItems, students, normalizedStudentQuery],
+  );
+  const visibleDoneItems = useMemo(
+    () => doneItems.filter((item) => matchesInboxStudent(item, students, normalizedStudentQuery)),
+    [doneItems, students, normalizedStudentQuery],
+  );
+
   const pendingCount = pendingItems.length;
   const doneCount = doneItems.length;
 
@@ -523,7 +549,7 @@ const RequestsInbox = () => {
     }
   };
 
-  const items = tab === "pending" ? pendingItems : doneItems;
+  const items = tab === "pending" ? visiblePendingItems : visibleDoneItems;
 
   return (
     <TeacherLayout>
@@ -554,6 +580,25 @@ const RequestsInbox = () => {
           </div>
         </div>
 
+        <div className="relative w-full max-w-sm">
+          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={studentQuery}
+            onChange={(event) => {
+              const value = event.target.value;
+              setSearchParams((previous) => {
+                const next = new URLSearchParams(previous);
+                if (value) next.set("student", value);
+                else next.delete("student");
+                return next;
+              }, { replace: true });
+            }}
+            placeholder="학생 이름 또는 학번 검색"
+            aria-label="요청 학생 검색"
+            className="pl-9"
+          />
+        </div>
+
         <Tabs value={tab} onValueChange={(v) => setTab(v as "pending" | "done")}>
           <TabsList>
             <TabsTrigger value="pending">대기 {pendingCount}</TabsTrigger>
@@ -567,7 +612,11 @@ const RequestsInbox = () => {
           </Card>
         ) : items.length === 0 ? (
           <Card className="p-10 text-center text-sm text-muted-foreground">
-            {tab === "pending" ? "현재 대기 중인 요청이 없습니다." : "처리완료된 요청이 없습니다."}
+            {normalizedStudentQuery
+              ? "검색한 학생의 요청이 없습니다."
+              : tab === "pending"
+                ? "현재 대기 중인 요청이 없습니다."
+                : "처리완료된 요청이 없습니다."}
           </Card>
         ) : (
           <div className="space-y-2">
