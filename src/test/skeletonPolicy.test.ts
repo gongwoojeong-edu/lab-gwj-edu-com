@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   acceptedSkeletonUsages, checkSkeleton, isRequiredSkeletonItem, normalizeSkeletonElement, parseSkeletonItems,
-  requiresVerbalSkeleton, shouldCheckSkeletonOnEntry, skeletonItemsForRules, SKELETON_RULES_VERSION, WRONG_ATTEMPTS_BEFORE_REVEAL, type SkeletonItem,
+  requiresVerbalSkeleton, shouldCheckSkeletonOnEntry, skeletonItemsForRules, skeletonLocksTranslationTab, SKELETON_RULES_VERSION, WRONG_ATTEMPTS_BEFORE_REVEAL, type SkeletonItem,
 } from "../../supabase/functions/_shared/skeletonPolicy";
 
 // "When he lies, his nose gets longer." → 0 When 1 he 2 lies, 3 his 4 nose 5 gets 6 longer.
@@ -249,5 +249,20 @@ describe("AI 뼈대 정답 규칙", () => {
     const otherConstruction = [...words];
     otherConstruction[11] = "option";
     expect(acceptedSkeletonUsages(sentence[5], sentence, otherConstruction)).toEqual(["형용사"]);
+  });
+});
+
+describe("뼈대 통과 전 한글 해석 탭 잠금", () => {
+  const base = { applies: true, analysisIncluded: true, translationDone: false, skipApproved: false, unresolved: false, gate: true, passedAt: null };
+  it("모든 단어를 분석해도 뼈대를 통과하지 않았으면 잠근다", () => {
+    expect(skeletonLocksTranslationTab(base)).toBe(true);
+    expect(skeletonLocksTranslationTab({ ...base, unresolved: true, gate: undefined })).toBe(true);
+  });
+  it("뼈대 통과, 선생님 스킵 승인, 이미 제출한 해석 열람, 마스터 등록은 잠그지 않는다", () => {
+    expect(skeletonLocksTranslationTab({ ...base, passedAt: "2026-12-23T00:00:00Z" })).toBe(false);
+    expect(skeletonLocksTranslationTab({ ...base, skipApproved: true })).toBe(false);
+    expect(skeletonLocksTranslationTab({ ...base, translationDone: true })).toBe(false);
+    expect(skeletonLocksTranslationTab({ ...base, applies: false })).toBe(false);
+    expect(skeletonLocksTranslationTab({ ...base, gate: false })).toBe(false);
   });
 });

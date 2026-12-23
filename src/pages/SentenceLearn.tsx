@@ -95,7 +95,7 @@ import { memoToPlainText } from "@/lib/approvalMemo";
 import { pickPraise, pickComebackPraise } from "@/lib/praisePhrases";
 import { getCurrentUserId, waitForAuthReady } from "@/lib/authState";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { checkMySkeleton, ensureSkeleton, sentenceWords, shouldCheckSkeletonOnEntry } from "@/lib/analysisSkeleton";
+import { checkMySkeleton, ensureSkeleton, sentenceWords, shouldCheckSkeletonOnEntry, skeletonLocksTranslationTab } from "@/lib/analysisSkeleton";
 import { SkeletonGatePanel } from "@/components/learning/SkeletonGatePanel";
 import { allowsRelearningTranslation, teacherRelearningStep, relearningEntryState, resolveRelearningChoice, resumeRelearningStep, RELEARNING_STEP_LABELS, type RelearningStep } from "@/lib/learningStepPolicy";
 import { fetchLatestWordPre } from "@/lib/wordPre";
@@ -289,6 +289,16 @@ const SentenceLearn = () => {
   const skeletonGateOn = skeletonApplies && skeletonQuery.data?.gate === true;
   const skeletonBlocked = skeletonApplies && (skeletonQuery.isLoading || skeletonQuery.isError);
   const teacherSkipApproved = skeletonQuery.data?.skippedByTeacher === true;
+  // 모든 단어를 분석해 '분석 완료'가 되어도, 뼈대 확인을 통과하기 전에는 상단 탭으로 해석에 들어갈 수 없다.
+  const skeletonTabLocked = skeletonLocksTranslationTab({
+    applies: skeletonApplies,
+    analysisIncluded: skipFlags.analysis,
+    translationDone,
+    skipApproved: teacherSkipApproved,
+    unresolved: skeletonQuery.isLoading || skeletonQuery.isError,
+    gate: skeletonQuery.data?.gate,
+    passedAt: skeletonQuery.data?.passedAt,
+  });
   const runSkeletonCheck = async () => {
     if (!sentence) return;
     setSkeletonChecking(true);
@@ -899,11 +909,12 @@ const SentenceLearn = () => {
         locked: !relearningTranslationAllowed && (
           (skipFlags.pre && !preDone) ||
           (skipFlags.wordtest && !wordtestDone) ||
-          (skipFlags.analysis && !analysisDone)),
+          (skipFlags.analysis && !analysisDone) ||
+          skeletonTabLocked),
         skipped: !skipFlags.translation,
       },
     }),
-    [preDone, wordtestDone, analysisDone, translationDone, skipFlags, masterMode, relearning, relearningTranslationAllowed, teacherAssignedStep],
+    [preDone, wordtestDone, analysisDone, translationDone, skipFlags, masterMode, relearning, relearningTranslationAllowed, teacherAssignedStep, skeletonTabLocked],
   );
 
   /** 다음으로 진입 가능한 OFF가 아닌 단계로 자동 점프 */

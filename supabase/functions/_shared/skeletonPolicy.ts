@@ -68,6 +68,25 @@ export const shouldCheckSkeletonOnEntry = (input: {
   redoRequested: boolean;
 }): boolean => !input.masterMode && input.analysisIncluded && (!input.translationDone || input.redoRequested);
 
+/**
+ * 분석 화면에서 뼈대 확인을 통과하기 전에는 상단 '한글 해석' 탭도 잠근다.
+ * 모든 단어를 분석하면 분석 완료로 표시되지만, 그것은 뼈대 정답 통과가 아니다.
+ */
+export const skeletonLocksTranslationTab = (input: {
+  applies: boolean;
+  analysisIncluded: boolean;
+  translationDone: boolean;
+  skipApproved: boolean;
+  /** 뼈대 정답을 아직 불러오는 중이거나 불러오지 못함 */
+  unresolved: boolean;
+  gate: boolean | undefined;
+  passedAt: string | null | undefined;
+}): boolean => {
+  if (!input.applies || !input.analysisIncluded || input.translationDone || input.skipApproved) return false;
+  if (input.unresolved) return true;
+  return input.gate === true && !input.passedAt;
+};
+
 /** 학생이 고른 성분 표기(I.O, D.O, O.C, S.C 등)를 뼈대 글자로 맞춘다. */
 export const normalizeSkeletonElement = (raw: string | null | undefined): SkeletonElement | null => {
   const v = String(raw ?? "").trim().toUpperCase();
