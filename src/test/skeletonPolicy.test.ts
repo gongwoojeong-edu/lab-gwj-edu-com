@@ -267,6 +267,43 @@ describe("뼈대 통과 전 한글 해석 탭 잠금", () => {
   });
 });
 
+describe("잘못 추가한 주어·동사 차단", () => {
+  const key: SkeletonItem[] = [
+    { element: "S", clause: "main", start: 0, end: 5, head: 0, pattern: "2V" },
+    { element: "V", clause: "main", start: 6, end: 6, head: 6 },
+    { element: "C", clause: "main", start: 7, end: 9, head: 7 },
+    { element: "participle", clause: "verbal", start: 3, end: 5, head: 3, usage: "형용사", form: "V-ing" },
+    { element: "S", clause: "sub", start: 10, end: 10, head: 10 },
+    { element: "V", clause: "sub", start: 11, end: 11, head: 11 },
+  ];
+  const base = [{ ...r("subject", "S", 0, 5), pattern: "2V" }, r("verb", "V", 6), r("complement", "C", 7, 9), r("sub-verb", "V", 11)];
+  it.each(["L04", "L09"])("%s에서 준동사를 V로 덧붙이면 필수 뼈대가 맞아도 막는다", level => {
+    const selections = [...base, { ...r("participle", "participle", 3, 5), usage: "형용사", form: "V-ing" }, r("extra-v", "V", 3)];
+    const result = checkSkeleton(key, selections, [], level);
+    expect(result.unmet).toEqual([]);
+    expect(result.passed).toBe(false);
+    expect(result.wrongOwnerIds).toEqual(["extra-v"]);
+  });
+  it("큰 주어 내부의 엉뚱한 단어를 S로 덧붙이면 그 추가 표시만 틀리다", () => {
+    const result = checkSkeleton(key, [...base, { ...r("extra-s", "S", 5), pattern: "1V" }], [], "L09");
+    expect(result.passed).toBe(false);
+    expect(result.wrongOwnerIds).toEqual(["extra-s"]);
+  });
+  it("동사에 엉뚱한 앞 단어를 포함한 범위도 막는다", () => {
+    expect(checkSkeleton(key, [...base, r("extra-v", "V", 5, 6)], [], "L09").wrongOwnerIds).toEqual(["extra-v"]);
+  });
+  it("주어·동사 오표시를 지우면 목적어·보어 추가를 유지한 채 통과한다", () => {
+    expect(checkSkeleton(key, [...base, r("free-o", "O", 4), r("free-c", "C", 9)], [], "L09").passed).toBe(true);
+  });
+  it("정확한 종속절 주어는 선택 가능하고 잘못 고른 주어는 막는다", () => {
+    expect(checkSkeleton(key, [...base, r("sub-s", "S", 10)], [], "L09").passed).toBe(true);
+    expect(checkSkeleton(key, [...base, r("bad-sub-s", "S", 9)], [], "L09").passed).toBe(false);
+  });
+  it("제목·구의 기존 선택 분석 예외는 유지한다", () => {
+    expect(checkSkeleton([{ element: "C", clause: "fragment", start: 0, end: 0, head: 0 }], [r("s", "S", 0), r("v", "V", 1)]).passed).toBe(true);
+  });
+});
+
 
 describe("커리별 접속사 의무", () => {
   const conjunction: SkeletonItem = { element: "conjunction", clause: "sub", start: 0, end: 0, head: 0, grammarId: "13-1" };

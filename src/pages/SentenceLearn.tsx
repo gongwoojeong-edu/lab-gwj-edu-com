@@ -315,7 +315,7 @@ const SentenceLearn = () => {
       toast({
         title: `뼈대 ${r.unmetCount}곳이 아직 맞지 않아요`,
         description: r.answers
-          ? "아래 정답을 보고 그대로 다시 골라 보세요."
+          ? "아래 정답과 틀린 표시를 확인해 주세요. 잘못 추가한 주어(S)·동사(V)는 지우거나 바르게 바꿔 주세요."
           : r.verbalRequired
             ? `S·V·O·C와 준동사 형태·용법을 다시 확인해 보세요. (틀린 횟수 ${r.wrongCount}/${r.revealAfter})`
             : `주절과 종속절의 S·V·O·C를 다시 확인해 보세요. (틀린 횟수 ${r.wrongCount}/${r.revealAfter})`,

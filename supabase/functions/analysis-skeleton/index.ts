@@ -205,7 +205,7 @@ Deno.serve(async (req) => {
   if (!saved.ok) return json({ error: "save failed" }, 500);
   const passedAt = saved.passedAt;
   return json({
-    ...base, passed: result.passed, passedAt, unmetCount: result.unmet.length, wrongOwnerIds: result.wrongOwnerIds,
+    ...base, passed: result.passed, passedAt, unmetCount: Math.max(result.unmet.length, result.wrongOwnerIds.length), wrongOwnerIds: result.wrongOwnerIds,
     wrongCount, answers: result.passed ? null : answersFor(wrongCount),
     // 정답이 공개된 뒤에는 그중 어느 항목이 아직 다른지도 알려 준다.
     unmet: !result.passed && answersFor(wrongCount) ? result.unmet : null,

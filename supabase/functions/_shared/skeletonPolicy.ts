@@ -185,6 +185,19 @@ export const checkSkeleton = (items: SkeletonItem[], student: StudentSkeletonRan
   const wrong = new Set<string>();
   // 다른 뼈대를 이미 맞힌 분석은 틀렸다고 표시하지 않는다 — 큰 주어·목적어 덩어리 안에 아직 안 고른 뼈대가 있을 뿐이다.
   const correct = (s: StudentSkeletonRange) => items.some((i) => matches(s, i, items, words));
+  // S/V를 선택했다면 실제 S/V 자리여야 한다. 큰 주어 안의 수식어·준동사를
+  // 별도 S/V로 덧붙인 것은 큰 덩어리를 맞혔더라도 통과시켜서는 안 된다.
+  // 종속절 S는 생략할 수 있지만 선택한 경우에는 맞아야 한다. 제목/구는 제외한다.
+  const unexpected = student.filter((s) => {
+    const element = normalizeSkeletonElement(s.element);
+    if (element !== "S" && element !== "V") return false;
+    if (!items.some((i) => i.clause !== "fragment")) return false;
+    return !items.some((i) => i.clause !== "fragment" && i.element === element
+      && s.start >= i.start && s.end <= i.end
+      && s.start <= i.head && i.head <= s.end
+      && matches(s, i, items, words));
+  });
+  unexpected.forEach((s) => wrong.add(s.ownerId));
   unmet.forEach((item) => {
     if (item.element === "conjunction" && item.grammarId === "12-1") {
       student.forEach(s => { if (covers(s, item) && s.element === "conjunction" && !matches(s, item, items, words)) wrong.add(s.ownerId); });
@@ -204,5 +217,5 @@ export const checkSkeleton = (items: SkeletonItem[], student: StudentSkeletonRan
       if (s.end - s.start === tightest && (sameSpan || !correct(s))) wrong.add(s.ownerId);
     });
   });
-  return { passed: unmet.length === 0, requiredTotal: required.length, unmet, wrongOwnerIds: [...wrong] };
+  return { passed: unmet.length === 0 && unexpected.length === 0, requiredTotal: required.length, unmet, wrongOwnerIds: [...wrong] };
 };

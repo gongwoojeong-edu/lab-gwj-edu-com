@@ -97,6 +97,7 @@ export const SkeletonGatePanel = ({ state, loading, error, words, staffView, reg
     <Card className="p-3 space-y-2 border-primary/30" data-testid="skeleton-gate">
       <div className="text-sm text-foreground">
         뼈대 <b>{state.requiredTotal}곳</b>과 주절 주어 위 문장 형식(1~5형식)을 맞혀야 한글 해석으로 넘어갈 수 있어요.
+        <span className="block text-muted-foreground">잘못 추가한 주어(S)·동사(V)도 고쳐야 해요. 준동사를 동사(V)로 표시하면 통과할 수 없어요.</span>
         <span className="text-muted-foreground"> 주절은 S·V·O·C 모두, 종속절은 V·O·C를 골라야 해요. 접속사는 어법테이블 11~13번 또는 기타 → 접속에서 맞게 골라야 해요. {state.verbalRequired ? "to부정사·동명사·분사는 형태와 용법(어법테이블 5~10번)까지, 전치사+명사구는 전체 범위와 형용사·부사 용법(14·15번)을 골라야 해요." : "to부정사·동명사·분사·전치사구는 선택해서 기록할 수 있지만 필수는 아니에요."}</span>
       </div>
       {state.answers ? (
