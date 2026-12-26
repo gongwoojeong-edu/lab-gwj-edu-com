@@ -16,6 +16,16 @@ interface Props {
 
 const itemKey = (item: SkeletonItem) => `${item.start}-${item.end}-${item.element}`;
 
+const unmetReason = (item: SkeletonItem) => {
+  if (item.element === "S") return item.pattern ? "주어·형식 선택이 없거나 달라요" : "주어 선택이 없거나 달라요";
+  if (item.element === "V") return "동사 선택이 없거나 달라요";
+  if (item.element === "O") return "목적어 선택이 없거나 달라요";
+  if (item.element === "C") return "보어 선택이 없거나 달라요";
+  if (item.element === "conjunction") return item.grammarId === "12-1" ? "관계사·격 선택이 없거나 달라요" : "접속사 선택이 없거나 달라요";
+  if (item.element === "PP") return "전치사구 범위·용법이 없거나 달라요";
+  return "준동사 번호·용법이 없거나 달라요";
+};
+
 const Chips = ({ items, words, showClause, unmet }: { items: SkeletonItem[]; words: string[]; showClause: boolean; unmet?: SkeletonItem[] | null }) => {
   const unmetKeys = new Set((unmet ?? []).map(itemKey));
   return (
@@ -101,6 +111,7 @@ export const SkeletonGatePanel = ({ state, loading, error, words, staffView, reg
           return (
             <div key={`${itemKey(item)}-${i}`} className="text-sm text-destructive" data-testid="skeleton-unmet">
               <span className="font-semibold">✗ {label.text}</span> → {label.element}
+              <span className="text-muted-foreground"> · {unmetReason(item)}</span>
             </div>
           );
         }) : (
