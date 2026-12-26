@@ -93,6 +93,26 @@ export const SkeletonGatePanel = ({ state, loading, error, words, staffView, reg
     );
   }
   const left = Math.max(0, state.revealAfter - state.wrongCount);
+  if (state.answers) {
+    return (
+      <Card className="p-3 space-y-1 border-destructive/30" data-testid="skeleton-gate">
+        {state.unmet?.length ? state.unmet.map((item, i) => {
+          const label = skeletonItemLabel(item, words, state.answers!);
+          return (
+            <div key={`${itemKey(item)}-${i}`} className="text-sm text-destructive" data-testid="skeleton-unmet">
+              <span className="font-semibold">✗ {label.text}</span> → {label.element}
+            </div>
+          );
+        }) : (
+          <div className="text-sm text-foreground">
+            {state.unmet == null
+              ? "다시 채점하면 고칠 부분만 보여 줄게요."
+              : "필수 뼈대는 맞았어요. 추가한 주어·동사 표시를 확인해 주세요."}
+          </div>
+        )}
+      </Card>
+    );
+  }
   return (
     <Card className="p-3 space-y-2 border-primary/30" data-testid="skeleton-gate">
       <div className="text-sm text-foreground">
@@ -100,17 +120,7 @@ export const SkeletonGatePanel = ({ state, loading, error, words, staffView, reg
         <span className="block text-muted-foreground">잘못 추가한 주어(S)·동사(V)도 고쳐야 해요. 준동사를 동사(V)로 표시하면 통과할 수 없어요.</span>
         <span className="text-muted-foreground"> 주절은 S·V·O·C 모두, 종속절은 V·O·C를 골라야 해요. 접속사는 어법테이블 11~13번 또는 기타 → 접속에서 맞게 골라야 해요. {state.verbalRequired ? "to부정사·동명사·분사는 형태와 용법(어법테이블 5~10번)까지, 전치사+명사구는 전체 범위와 형용사·부사 용법(14·15번)을 골라야 해요." : "to부정사·동명사·분사·전치사구는 선택해서 기록할 수 있지만 필수는 아니에요."}</span>
       </div>
-      {state.answers ? (
-        <div className="space-y-1">
-          <div className="text-xs font-semibold text-foreground">정답을 보고 그대로 다시 골라 보세요.</div>
-          <Chips items={state.answers} words={words} showClause unmet={state.unmet} />
-          {state.unmet && state.unmet.length > 0 && (
-            <div className="text-xs text-destructive">
-              빨간 항목만 아직 달라요. {state.verbalRequired ? "to부정사·동명사·분사는 어법테이블 1번(명사)이 아니라 5~10번에서 골라야 해요." : "해당 자리의 문장성분을 다시 골라 보세요."}
-            </div>
-          )}
-        </div>
-      ) : state.wrongCount > 0 ? (
+      {state.wrongCount > 0 ? (
         <div className="text-xs text-muted-foreground">틀린 횟수 {state.wrongCount}번 · {left}번 더 틀리면 정답을 보여 줄게요.</div>
       ) : null}
     </Card>
