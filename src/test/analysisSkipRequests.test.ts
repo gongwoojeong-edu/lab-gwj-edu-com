@@ -25,6 +25,22 @@ describe("분석 스킵 요청·승인", () => {
     expect(readQuery.eq).toHaveBeenCalledWith("sentence_id", "sentence-1");
   });
 
+  it("검토 요청은 사유와 종류를 저장한다", async () => {
+    const query = { insert: vi.fn(), select: vi.fn(), single: vi.fn().mockResolvedValue({ data: { request_kind: "review" }, error: null }) };
+    query.insert.mockReturnValue(query); query.select.mockReturnValue(query); mocks.from.mockReturnValue(query);
+    await requestAnalysisSkip("sentence-1", { request_kind: "review", student_note: "  정답이 이상해요  " });
+    expect(query.insert).toHaveBeenCalledWith({ user_id: "teacher-1", sentence_id: "sentence-1", request_kind: "review", student_note: "정답이 이상해요" });
+  });
+  it("빈 검토 이유는 저장하지 않는다", async () => {
+    await expect(requestAnalysisSkip("sentence-1", { request_kind: "review", student_note: " " })).rejects.toThrow("검토 이유");
+    expect(mocks.from).not.toHaveBeenCalled();
+  });
+  it("선생님 검토 답변을 처리 기록에 저장한다", async () => {
+    const query = { update: vi.fn(), eq: vi.fn(), select: vi.fn().mockResolvedValue({ data: [{ id: "request-1" }], error: null }) };
+    query.update.mockReturnValue(query); query.eq.mockReturnValue(query); mocks.from.mockReturnValue(query);
+    await reviewAnalysisSkipRequest("request-1", "approved", " 정답 수정 완료 ");
+    expect(query.update).toHaveBeenCalledWith(expect.objectContaining({ review_note: "정답 수정 완료" }));
+  });
   it("처리완료함은 승인·반려 요청을 처리 시각 최신순으로 읽는다", async () => {
     const handled = [{ id: "request-2", status: "approved" }];
     const query = { select: vi.fn(), in: vi.fn(), order: vi.fn(), limit: vi.fn().mockResolvedValue({ data: handled, error: null }) };

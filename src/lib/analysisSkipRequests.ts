@@ -13,9 +13,11 @@ export interface AnalysisSkipRequest {
   reviewed_at: string | null;
   reviewed_by: string | null;
   review_note: string | null;
+  request_kind?: "skip" | "review";
+  student_note?: string | null;
 }
 
-const SELECT = "id, user_id, sentence_id, status, requested_at, reviewed_at, reviewed_by, review_note";
+const SELECT = "id, user_id, sentence_id, status, requested_at, reviewed_at, reviewed_by, review_note, request_kind, student_note";
 
 export async function fetchMyAnalysisSkipRequest(sentenceId: string): Promise<AnalysisSkipRequest | null> {
   const userId = await getCurrentUserId();
@@ -32,12 +34,13 @@ export async function fetchMyAnalysisSkipRequest(sentenceId: string): Promise<An
   return ((data?.[0] ?? null) as AnalysisSkipRequest | null);
 }
 
-export async function requestAnalysisSkip(sentenceId: string): Promise<AnalysisSkipRequest> {
+export async function requestAnalysisSkip(sentenceId: string, details?: { request_kind: "review"; student_note: string }): Promise<AnalysisSkipRequest> {
   const userId = await getCurrentUserId();
   if (!userId) throw new Error("로그인 정보를 확인해 주세요.");
+  if (details && (!details.student_note.trim() || details.student_note.length > 1000)) throw new Error("검토 이유를 1~1000자로 입력해 주세요.");
   const { data, error } = await supabase
     .from("analysis_skip_requests")
-    .insert({ user_id: userId, sentence_id: sentenceId })
+    .insert({ user_id: userId, sentence_id: sentenceId, ...(details ? { ...details, student_note: details.student_note.trim() } : {}) })
     .select(SELECT)
     .single();
   if (!error) return data as AnalysisSkipRequest;
@@ -90,12 +93,13 @@ export function subscribeToAnalysisSkipRequests(onChange: () => void) {
 export async function reviewAnalysisSkipRequest(
   id: string,
   status: Exclude<AnalysisSkipRequestStatus, "pending">,
+  note?: string,
 ): Promise<void> {
   const reviewerId = await getCurrentUserId();
   if (!reviewerId) throw new Error("로그인 정보를 확인해 주세요.");
   const { data, error } = await supabase
     .from("analysis_skip_requests")
-    .update({ status, reviewed_at: new Date().toISOString(), reviewed_by: reviewerId })
+    .update({ status, reviewed_at: new Date().toISOString(), reviewed_by: reviewerId, ...(note !== undefined ? { review_note: note.trim() } : {}) })
     .eq("id", id)
     .eq("status", "pending")
     .select("id");

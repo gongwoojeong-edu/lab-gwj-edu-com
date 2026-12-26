@@ -9,8 +9,8 @@ vi.mock("@/lib/analysisSkeleton", async original => ({ ...await original<typeof 
 vi.mock("@/components/learning/SkeletonKeyEditor", () => ({ SkeletonKeyEditor: ({ onSaved }: { onSaved: () => void }) => <button onClick={onSaved}>뼈대 정답 수정</button> }));
 
 const request = { id: "skip-1", user_id: "student-1", sentence_id: "sentence-1", status: "pending" as const, requested_at: "2026-12-21T00:00:00Z", reviewed_at: null, reviewed_by: null, review_note: null };
-function mount() {
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AnalysisSkipReviewDialog request={request} studentName="김나연" onReview={mocks.review} /></QueryClientProvider>);
+function mount(override: Partial<typeof request> & { request_kind?: "review"; student_note?: string } = {}) {
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AnalysisSkipReviewDialog request={{ ...request, ...override }} studentName="김나연" onReview={mocks.review} /></QueryClientProvider>);
   fireEvent.click(screen.getByRole("button", { name: "분석·정답 검토" }));
 }
 describe("분석 스킵 요청 검토", () => {
@@ -51,6 +51,17 @@ describe("분석 스킵 요청 검토", () => {
     expect(screen.queryByRole("button", { name: "학생 오답 · 반려" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "다시 불러오기" })).toBeInTheDocument();
     expect(mocks.review).not.toHaveBeenCalled();
+  });
+  it("이의제기 사유를 보여 주고 답변 후 검토 완료로 처리한다", async () => {
+    mount({ request_kind: "review", student_note: "who 정답이 이상해요" });
+    await screen.findByText("학생 채점에 쓰는 뼈대 정답");
+    expect(screen.getByText("who 정답이 이상해요")).toBeInTheDocument();
+    const done = screen.getByRole("button", { name: "검토 완료 · 다시 분석" });
+    expect(done).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "검토 후 스킵 승인" })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("검토 답변"), { target: { value: "주격 관계대명사로 정답을 수정했어요" } });
+    fireEvent.click(done);
+    await waitFor(() => expect(mocks.review).toHaveBeenCalledWith("approved", "주격 관계대명사로 정답을 수정했어요"));
   });
   it("검토 후 승인은 명시적으로 눌렀을 때만 처리한다", async () => {
     mount();

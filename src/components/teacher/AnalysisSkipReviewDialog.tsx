@@ -9,12 +9,14 @@ import { ensureSkeleton, sentenceWords, skeletonItemLabel } from "@/lib/analysis
 import { buildAnalysisElementRanges, type TranslationAnalysisAnswers } from "@/lib/translationAnalysis";
 import { buildTokensFromEnglish } from "@/lib/sentenceSource";
 import type { AnalysisSkipRequest } from "@/lib/analysisSkipRequests";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
 import { toast } from "@/hooks/use-toast";
 
 export function AnalysisSkipReviewDialog({ request, studentName, onReview }: {
   request: AnalysisSkipRequest;
   studentName: string;
-  onReview: (decision: "approved" | "rejected") => Promise<void>;
+  onReview: (decision: "approved" | "rejected", note?: string) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
   return <>
@@ -22,8 +24,8 @@ export function AnalysisSkipReviewDialog({ request, studentName, onReview }: {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="max-w-4xl max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>분석 스킵 요청 검토 · {studentName}</DialogTitle>
-          <DialogDescription>학생 분석과 채점 정답을 비교하세요. 정답 오류는 수정하고, 학생 오답이면 반려할 수 있습니다. 정답 수정만으로 스킵 승인되지는 않습니다.</DialogDescription>
+          <DialogTitle>{request.request_kind === "review" ? "분석 검토 요청" : "분석 스킵 요청 검토"} · {studentName}</DialogTitle>
+          <DialogDescription>학생 분석과 채점 정답을 비교하세요. 정답 오류는 수정하고, 학생 오답이면 반려할 수 있습니다. 검토 요청은 답변 후 다시 분석하게 하며, 정답 수정만으로 스킵 승인되지는 않습니다.</DialogDescription>
         </DialogHeader>
         {open && <ReviewContents request={request} onReview={onReview} onClose={() => setOpen(false)} />}
       </DialogContent>
@@ -33,11 +35,13 @@ export function AnalysisSkipReviewDialog({ request, studentName, onReview }: {
 
 function ReviewContents({ request, onReview, onClose }: {
   request: AnalysisSkipRequest;
-  onReview: (decision: "approved" | "rejected") => Promise<void>;
+  onReview: (decision: "approved" | "rejected", note?: string) => Promise<void>;
   onClose: () => void;
 }) {
   const client = useQueryClient();
   const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  const isReview = request.request_kind === "review";
   const queryKey = ["analysis-skip-review", request.id, request.user_id, request.sentence_id];
   const query = useQuery({ queryKey, retry: false, staleTime: 0, queryFn: async () => {
     const [passage, progress, skeleton] = await Promise.all([
@@ -57,7 +61,7 @@ function ReviewContents({ request, onReview, onClose }: {
   } });
   const review = async (decision: "approved" | "rejected") => {
     setBusy(true);
-    try { await onReview(decision); onClose(); }
+    try { await onReview(decision, ...(isReview ? [note.trim()] : [])); onClose(); }
     catch (error) { toast({ title: "요청을 처리하지 못했어요", description: error instanceof Error ? error.message : String(error), variant: "destructive" }); }
     finally { setBusy(false); }
   };
@@ -67,6 +71,8 @@ function ReviewContents({ request, onReview, onClose }: {
   const words = sentenceWords(english);
   const ranges = buildAnalysisElementRanges(answers, buildTokensFromEnglish(english), words);
   return <div className="space-y-4">
+    {request.student_note && <section className="rounded border border-primary/30 p-3"><h3 className="font-semibold">학생의 검토 요청 이유</h3><p className="whitespace-pre-wrap text-sm">{request.student_note}</p></section>}
+    {request.review_note && <p className="text-sm"><b>선생님 답변:</b> {request.review_note}</p>}
     <section className="rounded border border-border p-3 space-y-2">
       <h3 className="font-semibold">원문 · 학생 분석</h3>
       <AnalysisLabeledText english={english} answers={answers} />
@@ -82,9 +88,10 @@ function ReviewContents({ request, onReview, onClose }: {
         <Button variant="outline" size="sm" onClick={() => window.open(`/learn/sentence/${encodeURIComponent(request.sentence_id)}?master=1`, "_blank", "noopener,noreferrer")}>마스터키 수정</Button>
       </div>
     </section>
+    {request.status === "pending" && isReview && <div className="space-y-2"><Label htmlFor="analysis-review-answer">검토 답변</Label><Textarea id="analysis-review-answer" value={note} onChange={e => setNote(e.target.value)} maxLength={1000} placeholder="수정한 정답이나 학생이 고칠 부분을 짧게 적어 주세요." /></div>}
     {request.status === "pending" && <div className="flex flex-wrap justify-end gap-2">
-      <Button variant="outline" disabled={busy || query.isFetching} onClick={() => void review("rejected")}>학생 오답 · 반려</Button>
-      <Button disabled={busy || query.isFetching} onClick={() => void review("approved")}>검토 후 스킵 승인</Button>
+      <Button variant="outline" disabled={busy || query.isFetching || (isReview && !note.trim())} onClick={() => void review("rejected")}>학생 오답 · 반려</Button>
+      <Button disabled={busy || query.isFetching || (isReview && !note.trim())} onClick={() => void review("approved")}>{isReview ? "검토 완료 · 다시 분석" : "검토 후 스킵 승인"}</Button>
     </div>}
   </div>;
 }

@@ -1950,6 +1950,7 @@ const SentenceLearn = () => {
                 {!masterMode && (
                   <AnalysisSkipRequestButton
                     sentenceId={sentence.id}
+                    onReviewed={async () => { await skeletonQuery.refetch(); }}
                     onApproved={async () => {
                       const refreshed = await skeletonQuery.refetch();
                       if (!refreshed.data?.passedAt) throw new Error("승인 기록을 아직 확인하지 못했어요. 잠시 후 다시 눌러 주세요.");

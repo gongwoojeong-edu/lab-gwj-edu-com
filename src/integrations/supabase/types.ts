@@ -69,33 +69,39 @@ export type Database = {
       analysis_skip_requests: {
         Row: {
           id: string
+          request_kind: string
           requested_at: string
           review_note: string | null
           reviewed_at: string | null
           reviewed_by: string | null
           sentence_id: string
           status: string
+          student_note: string | null
           user_id: string
         }
         ComputedFields: never
         Insert: {
           id?: string
+          request_kind?: string
           requested_at?: string
           review_note?: string | null
           reviewed_at?: string | null
           reviewed_by?: string | null
           sentence_id: string
           status?: string
+          student_note?: string | null
           user_id: string
         }
         Update: {
           id?: string
+          request_kind?: string
           requested_at?: string
           review_note?: string | null
           reviewed_at?: string | null
           reviewed_by?: string | null
           sentence_id?: string
           status?: string
+          student_note?: string | null
           user_id?: string
         }
         Relationships: []

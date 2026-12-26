@@ -495,13 +495,13 @@ const RequestsInbox = () => {
     }
   };
 
-  const handleAnalysisSkipReview = async (id: string, decision: "approved" | "rejected") => {
+  const handleAnalysisSkipReview = async (id: string, decision: "approved" | "rejected", note?: string) => {
     const busyKey = `analysis-skip:${id}`;
     if (busy[busyKey]) return;
     setBusy((prev) => ({ ...prev, [busyKey]: true }));
     try {
-      await reviewAnalysisSkipRequest(id, decision);
-      toast({ title: decision === "approved" ? "분석 스킵 승인" : "분석 스킵 반려" });
+      await reviewAnalysisSkipRequest(id, decision, ...(note !== undefined ? [note] : []));
+      toast({ title: decision === "approved" ? (note !== undefined ? "분석 검토 완료" : "분석 스킵 승인") : "분석 요청 반려" });
       setTab("done");
       await refresh();
     } catch (e) {
@@ -784,7 +784,7 @@ const RequestsInbox = () => {
                     key={`analysis-skip-${request.id}`}
                     className="p-3 flex items-center gap-3 flex-wrap border-l-4 border-l-primary"
                   >
-                    <Badge className="font-bold">분석스킵</Badge>
+                    <Badge className="font-bold">{request.request_kind === "review" ? "분석검토" : "분석스킵"}</Badge>
                     <div className="min-w-0 flex-1">
                       <div className="font-bold text-foreground">
                         {studentName}{" "}
@@ -795,12 +795,13 @@ const RequestsInbox = () => {
                         {time}
                         {isDone && (
                           <span className="ml-2 px-1.5 py-0.5 rounded bg-muted text-muted-foreground font-bold text-[10px]">
-                            {request.status === "approved" ? "승인됨" : "반려됨"}
+                            {request.status === "approved" ? (request.request_kind === "review" ? "검토 완료" : "승인됨") : "반려됨"}
                           </span>
                         )}
                       </div>
                     </div>
-                    <AnalysisSkipReviewDialog request={request} studentName={studentName} onReview={(decision) => handleAnalysisSkipReview(request.id, decision)} />
+                    {request.student_note && <p className="w-full text-sm">{request.student_note}</p>}
+                    <AnalysisSkipReviewDialog request={request} studentName={studentName} onReview={(decision, note) => handleAnalysisSkipReview(request.id, decision, note)} />
                   </Card>
                 );
               }

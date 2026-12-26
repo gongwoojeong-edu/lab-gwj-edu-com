@@ -119,10 +119,10 @@ Deno.serve(async (req) => {
   // A teacher-approved skip is authoritative, even if a later/stale check erased passed_at.
   // Resolve it before AI generation or grading so neither can block the approval.
   const { data: skip, error: skipErr } = await admin.from("analysis_skip_requests")
-    .select("reviewed_at").eq("user_id", u.user.id).eq("sentence_id", sentenceId)
-    .eq("status", "approved").order("reviewed_at", { ascending: false }).limit(1).maybeSingle();
+    .select("reviewed_at,request_kind").eq("user_id", u.user.id).eq("sentence_id", sentenceId)
+    .eq("request_kind", "skip").eq("status", "approved").order("reviewed_at", { ascending: false }).limit(1).maybeSingle();
   if (skipErr) return json({ error: "read failed" }, 500);
-  const skipOutcome = mode === "save" ? null : approvedSkipOutcome(skip?.reviewed_at, mode);
+  const skipOutcome = mode === "save" ? null : approvedSkipOutcome(skip?.reviewed_at, mode, skip?.request_kind);
   if (skipOutcome) {
     return json({ ...skipOutcome, revealAfter: WRONG_ATTEMPTS_BEFORE_REVEAL });
   }

@@ -772,7 +772,7 @@ const PendingApprovals = () => {
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-6 h-6 text-primary" />
-            <h1 className="text-2xl font-bold">{tab === "weekly" ? "학생 주간 제출 검토" : tab === "analysisSkip" ? "분석 스킵 요청" : "한글해석 승인 대기"}</h1>
+            <h1 className="text-2xl font-bold">{tab === "weekly" ? "학생 주간 제출 검토" : tab === "analysisSkip" ? "분석 검토·스킵 요청" : "한글해석 승인 대기"}</h1>
             {tab !== "weekly" && <Badge variant="secondary">{countLabel}</Badge>}
           </div>
           <div className={tab === "weekly" || tab === "analysisSkip" || tab === "processChecks" ? "hidden" : "flex items-center gap-2"}>
@@ -839,7 +839,7 @@ const PendingApprovals = () => {
               <Badge variant="secondary" className="h-5 px-1.5">{qnaCount}</Badge>
             </TabsTrigger>
             <TabsTrigger value="analysisSkip" className="gap-2">
-              <Send className="w-3.5 h-3.5" /> 분석 스킵
+              <Send className="w-3.5 h-3.5" /> 분석 검토·스킵
               <Badge variant="secondary" className="h-5 px-1.5">{analysisSkipCount}</Badge>
             </TabsTrigger>
             <TabsTrigger value="processChecks" className="gap-2">해석 과정 확인함</TabsTrigger>
@@ -931,7 +931,7 @@ const PendingApprovals = () => {
             : tab === "qna"
             ? "승인창에서 보낸 질문에 학생이 답한 내용입니다. 학생은 답하기 전에는 다음 문장으로 넘어가지 못합니다."
             : tab === "analysisSkip"
-            ? "학생이 요청한 뼈대 분석 스킵을 검토합니다. 승인하면 해당 학생만 한글 해석으로 넘어갑니다."
+            ? "학생의 분석 이의제기와 스킵 요청을 검토합니다. 검토 완료는 다시 분석, 스킵 승인은 한글 해석으로 이어집니다."
             : tab === "held"
             ? "지금 판정하지 않고 보류해둔 문장입니다. 카드의 [승인하기]를 눌러 상세한 첨삭 메모와 함께 최종 평가를 남기세요."
             : (<>학생이 제출한 한글해석을 확인하고 <b>매우잘함/잘함/보통/미흡/재학습</b> 중 하나로 평가하거나, 지금 판정하기 어렵다면 <b>보류</b>로 넘겨두세요.</>)}

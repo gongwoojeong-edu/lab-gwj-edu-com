@@ -52,7 +52,7 @@ export const AnalysisSkipRequestInbox = ({ onCount }: { onCount: (count: number)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       setLoadError(message);
-      toast({ title: "분석 스킵 요청을 불러오지 못했어요", description: message, variant: "destructive" });
+      toast({ title: "분석 요청을 불러오지 못했어요", description: message, variant: "destructive" });
     } finally {
       setLoading(false);
     }
@@ -60,11 +60,11 @@ export const AnalysisSkipRequestInbox = ({ onCount }: { onCount: (count: number)
 
   useEffect(() => { void load(); }, [load]);
 
-  const review = async (row: Row, decision: "approved" | "rejected") => {
-    await reviewAnalysisSkipRequest(row.id, decision);
+  const review = async (row: Row, decision: "approved" | "rejected", note?: string) => {
+    await reviewAnalysisSkipRequest(row.id, decision, ...(note !== undefined ? [note] : []));
     toast({
-      title: decision === "approved" ? "분석 스킵을 승인했어요" : "요청을 반려했어요",
-      description: decision === "approved" ? "학생이 [승인 확인]을 선택하면 한글 해석으로 이동합니다." : "학생 화면에 반려 상태가 표시됩니다.",
+      title: decision === "approved" ? (row.request_kind === "review" ? "분석 검토를 완료했어요" : "분석 스킵을 승인했어요") : "요청을 반려했어요",
+      description: decision === "approved" ? (row.request_kind === "review" ? "학생이 답변을 확인하고 다시 분석합니다." : "학생이 [승인 확인]을 선택하면 한글 해석으로 이동합니다.") : "학생 화면에 반려 상태가 표시됩니다.",
     });
     setRows((prev) => prev.filter((item) => item.id !== row.id));
     void load(true);
@@ -86,20 +86,22 @@ export const AnalysisSkipRequestInbox = ({ onCount }: { onCount: (count: number)
       {!loading && rows.length === 0 && !loadError && (
         <Card className="p-10 text-center text-muted-foreground flex flex-col items-center gap-2">
           <Inbox className="size-8" />
-          <div className="font-semibold">대기 중인 분석 스킵 요청이 없어요</div>
+          <div className="font-semibold">대기 중인 분석 요청이 없어요</div>
           <div className="text-xs">학생이 구문 분석 화면에서 요청하면 이곳에 표시됩니다.</div>
         </Card>
       )}
       {rows.map((row) => (
         <Card key={row.id} className="p-4 space-y-3">
           <div className="flex items-center gap-2 flex-wrap text-sm">
+            <Badge>{row.request_kind === "review" ? "분석검토" : "분석스킵"}</Badge>
             <Badge>{row.studentName} {row.studentNo && `(${row.studentNo})`}</Badge>
             <span className="font-mono text-xs">{row.sentence_id}</span>
             <span className="text-xs text-muted-foreground">{new Date(row.requested_at).toLocaleString("ko-KR")}</span>
           </div>
           <div className="rounded-md bg-muted/50 px-3 py-2 text-sm leading-snug">{row.english}</div>
+          {row.student_note && <p className="text-sm">{row.student_note}</p>}
           <div className="flex gap-2 justify-end">
-            <AnalysisSkipReviewDialog request={row} studentName={row.studentName ?? "학생"} onReview={(decision) => review(row, decision)} />
+            <AnalysisSkipReviewDialog request={row} studentName={row.studentName ?? "학생"} onReview={(decision, note) => review(row, decision, note)} />
           </div>
         </Card>
       ))}
