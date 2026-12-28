@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  studentPickFor,
   acceptedSkeletonUsages, checkSkeleton, isRequiredSkeletonItem, normalizeSkeletonElement, parseSkeletonItems,
   requiresVerbalSkeleton, shouldCheckSkeletonOnEntry, skeletonItemsForRules, skeletonLocksTranslationTab, SKELETON_RULES_VERSION, WRONG_ATTEMPTS_BEFORE_REVEAL, type SkeletonItem,
 } from "../../supabase/functions/_shared/skeletonPolicy";
@@ -62,8 +63,8 @@ describe("AI 뼈대 정답 규칙", () => {
   ];
 
   it("초·중등부는 준동사가 필수이고 고등부는 빠뜨려도 통과한다", () => {
-    expect(checkSkeleton(verbals, [], [], "L04")).toEqual({ passed: false, requiredTotal: 3, unmet: verbals, wrongOwnerIds: [] });
-    expect(checkSkeleton(verbals, [], [], "L09")).toEqual({ passed: true, requiredTotal: 0, unmet: [], wrongOwnerIds: [] });
+    expect(checkSkeleton(verbals, [], [], "L04")).toEqual({ passed: false, requiredTotal: 3, unmet: verbals, wrongOwnerIds: [], unexpected: [] });
+    expect(checkSkeleton(verbals, [], [], "L09")).toEqual({ passed: true, requiredTotal: 0, unmet: [], wrongOwnerIds: [], unexpected: [] });
     const selections = [
       { ...r("g", "gerund", 0, 1), usage: "명사" },
       { ...r("p", "participle", 3, 4), usage: "형용사", form: "V-ing" },
@@ -145,7 +146,7 @@ describe("AI 뼈대 정답 규칙", () => {
     ];
     const parsed = parseSkeletonItems(title, 4, { allowFragment: true });
     expect(parsed).toEqual(title);
-    expect(checkSkeleton(parsed ?? [], [])).toEqual({ passed: true, requiredTotal: 0, unmet: [], wrongOwnerIds: [] });
+    expect(checkSkeleton(parsed ?? [], [])).toEqual({ passed: true, requiredTotal: 0, unmet: [], wrongOwnerIds: [], unexpected: [] });
     expect(checkSkeleton(parsed ?? [], [r("a", "C", 1), r("b", "C", 3)]).passed).toBe(true);
     expect(parseSkeletonItems(title, 4)).toBeNull();
   });
@@ -176,7 +177,7 @@ describe("AI 뼈대 정답 규칙", () => {
     expect(parseSkeletonItems(literacy, 8)).toEqual(literacy);
     expect(literacy.filter((item) => isRequiredSkeletonItem(item, "L04"))).toHaveLength(4);
     expect(checkSkeleton(literacy, svc, [], "L04").unmet.map((i) => i.element)).toEqual(["toV"]);
-    expect(checkSkeleton(literacy, svc, [], "L09")).toEqual({ passed: true, requiredTotal: 3, unmet: [], wrongOwnerIds: [] });
+    expect(checkSkeleton(literacy, svc, [], "L09")).toEqual({ passed: true, requiredTotal: 3, unmet: [], wrongOwnerIds: [], unexpected: [] });
     expect(checkSkeleton(literacy, [...svc, toV("d", "형용사", 4, 5)], [], "L04").passed).toBe(true);
     const wrong = checkSkeleton(literacy, [...svc, toV("d", "부사", 4, 7)], [], "L04");
     expect(wrong.passed).toBe(false);
@@ -221,7 +222,7 @@ describe("AI 뼈대 정답 규칙", () => {
       { element: "toV", clause: "verbal", start: 21, end: 22, head: 22, usage: "부사" },
     ];
     const student = [r("s", "S", 0), r("v", "V", 1), r("o", "O", 2, 3), r("c", "C", 4, 8), r("need", "V", 20)];
-    expect(checkSkeleton(sentence, student, [], "L09")).toEqual({ passed: true, requiredTotal: 5, unmet: [], wrongOwnerIds: [] });
+    expect(checkSkeleton(sentence, student, [], "L09")).toEqual({ passed: true, requiredTotal: 5, unmet: [], wrongOwnerIds: [], unexpected: [] });
     expect(checkSkeleton(sentence, student, [], "L04").unmet.map((i) => i.element)).toEqual(["toV", "gerund", "toV"]);
   });
 
@@ -343,5 +344,36 @@ describe('12-1 주격·목적격 채점', () => {
     expect(checkSkeleton(key, [{ ...ranges[0], usage: element === 'S' ? 'O.R.P' : 'S.R.P' }, ranges[1]], [], 'L09').wrongOwnerIds).toContain('which');
     expect(checkSkeleton(key, [{ ...ranges[0], usage: undefined }, ranges[1]], [], 'L09').passed).toBe(false);
     expect(checkSkeleton(key, [r('which', 'M', 0)], [], 'L09').passed).toBe(false);
+  });
+});
+
+describe("초·중등부 규칙 재정리 (2026-12-28)", () => {
+  // Being able to read and write is an important skill in modern societies.
+  const w = "Being able to read and write is an important skill in modern societies.".split(" ");
+  const key = [
+    { element: "S" as const, clause: "main" as const, start: 0, end: 5, head: 0, pattern: "2V" as const },
+    { element: "V" as const, clause: "main" as const, start: 6, end: 6, head: 6 },
+    { element: "C" as const, clause: "main" as const, start: 7, end: 12, head: 9 },
+    { element: "PP" as const, clause: "main" as const, start: 10, end: 12, head: 12, usage: "형용사" as const },
+  ];
+  const svc = [
+    { ownerId: "s", element: "S", start: 0, end: 5, pattern: "2V" },
+    { ownerId: "v", element: "V", start: 6, end: 6 },
+    { ownerId: "c", element: "C", start: 7, end: 9 },
+  ];
+  it("보어에서 수식어구(전치사구)를 빼고 골라도 SVOC는 정답이다", () => {
+    const r = checkSkeleton(key, [...svc, { ownerId: "p", element: "PP", start: 10, end: 12, usage: "형용사" }], w, "L05");
+    expect(r.passed).toBe(true);
+  });
+  it("초·중등부는 전명구를 분석하지 않으면 통과하지 못하고, 고등부는 통과한다", () => {
+    expect(checkSkeleton(key, svc, w, "L05").unmet.map(i => i.element)).toEqual(["PP"]);
+    expect(checkSkeleton(key, svc, w, "L09").passed).toBe(true);
+  });
+  it("틀린 곳에 내가 고른 분석을 찾아 주고, 덧붙인 동사 표시를 알려 준다", () => {
+    const student = [...svc, { ownerId: "p", element: "PP", start: 10, end: 12, usage: "부사" }, { ownerId: "x", element: "V", start: 3, end: 3 }];
+    const r = checkSkeleton(key, student, w, "L05");
+    expect(r.unmet.map(i => studentPickFor(i, student)?.ownerId)).toEqual(["p"]);
+    expect(r.unexpected.map(s => s.ownerId)).toEqual(["x"]);
+    expect(studentPickFor(key[1], [])).toBeNull();
   });
 });

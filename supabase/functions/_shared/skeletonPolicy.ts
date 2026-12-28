@@ -177,7 +177,19 @@ export interface SkeletonCheckResult {
   unmet: SkeletonItem[];
   /** 뼈대 자리에 다른 성분을 고른 학생 분석 */
   wrongOwnerIds: string[];
+  /** 정답에 없는 자리에 학생이 덧붙인 주어·동사 표시 */
+  unexpected: StudentSkeletonRange[];
 }
+
+/** 정답 공개 때 "내 선택"으로 보여 줄, 그 뼈대 자리를 가장 좁게 덮은 학생 분석. 없으면 null(아직 안 고름). */
+export const studentPickFor = (item: SkeletonItem, student: StudentSkeletonRange[]): StudentSkeletonRange | null => {
+  const sameKind = (s: StudentSkeletonRange) => item.element === "conjunction" ? s.element === "conjunction"
+    : item.element === "PP" ? s.element === "PP"
+    : isVerbalSkeletonElement(item.element) ? isVerbalSkeletonElement(s.element)
+    : !isVerbalSkeletonElement(s.element) && s.element !== "PP" && s.element !== "conjunction";
+  const over = student.filter((s) => sameKind(s) && s.start <= item.head && item.head <= s.end);
+  return over.sort((a, b) => (a.end - a.start) - (b.end - b.start))[0] ?? null;
+};
 
 export const checkSkeleton = (items: SkeletonItem[], student: StudentSkeletonRange[], words: string[] = [], curriculumLevel?: string | null): SkeletonCheckResult => {
   const required = items.filter((item) => isRequiredSkeletonItem(item, curriculumLevel));
@@ -217,5 +229,5 @@ export const checkSkeleton = (items: SkeletonItem[], student: StudentSkeletonRan
       if (s.end - s.start === tightest && (sameSpan || !correct(s))) wrong.add(s.ownerId);
     });
   });
-  return { passed: unmet.length === 0 && unexpected.length === 0, requiredTotal: required.length, unmet, wrongOwnerIds: [...wrong] };
+  return { passed: unmet.length === 0 && unexpected.length === 0, requiredTotal: required.length, unmet, wrongOwnerIds: [...wrong], unexpected };
 };

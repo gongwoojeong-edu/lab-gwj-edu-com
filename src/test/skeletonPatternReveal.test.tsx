@@ -30,3 +30,26 @@ it('준동사 정답은 어법번호로 표시하고 안쪽 비필수 보어는 
  expect(screen.getByText('5번·to V·명사')).toBeInTheDocument();
  expect(screen.queryByText('safe')).not.toBeInTheDocument();
 });
+
+describe("세 번 오답 후 자세한 정답 안내", () => {
+  const props = { loading: false, error: false, words: ["Reading", "is", "an", "important", "skill", "in", "modern", "societies."], staffView: false, onRetry: () => {} };
+  const base: SkeletonGateState = { gate: true, requiredTotal: 4, wrongCount: 3, revealAfter: 3, passedAt: null, answers: [], verbalRequired: true };
+  it("틀린 곳마다 정답과 내 선택을 함께 보여 준다", () => {
+    const pp = { element: "PP" as const, clause: "main" as const, start: 5, end: 7, head: 7, usage: "형용사" as const };
+    render(<SkeletonGatePanel {...props} state={{ ...base, answers: [pp], unmet: [pp], mine: [{ ownerId: "a", element: "PP", start: 5, end: 7, usage: "부사" }], extra: [] }} />);
+    const row = screen.getByTestId("skeleton-unmet");
+    expect(row).toHaveTextContent("in modern societies.");
+    expect(row).toHaveTextContent("정답 전치사구·형용사");
+    expect(row).toHaveTextContent("내 선택 전치사구·부사");
+  });
+  it("고르지 않은 곳은 아직 고르지 않았다고 알려 준다", () => {
+    const v = { element: "V" as const, clause: "main" as const, start: 1, end: 1, head: 1 };
+    render(<SkeletonGatePanel {...props} state={{ ...base, answers: [v], unmet: [v], mine: [null], extra: [] }} />);
+    expect(screen.getByTestId("skeleton-unmet")).toHaveTextContent("아직 고르지 않았어요");
+  });
+  it("필수는 맞았지만 잘못 덧붙인 주어·동사는 어느 표시인지 보여 준다", () => {
+    render(<SkeletonGatePanel {...props} state={{ ...base, unmet: [], mine: [], extra: [{ ownerId: "x", element: "V", start: 3, end: 3 }] }} />);
+    expect(screen.getByTestId("skeleton-extra")).toHaveTextContent("important");
+    expect(screen.getByTestId("skeleton-extra")).toHaveTextContent("정답에 없는 동사(V) 표시");
+  });
+});

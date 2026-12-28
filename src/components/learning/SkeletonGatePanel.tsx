@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { skeletonItemLabel, type SkeletonGateState, type SkeletonItem } from "@/lib/analysisSkeleton";
+import { skeletonItemLabel, studentRangeLabel, type SkeletonGateState, type SkeletonItem } from "@/lib/analysisSkeleton";
 
 interface Props {
   state: SkeletonGateState | undefined;
@@ -105,22 +105,34 @@ export const SkeletonGatePanel = ({ state, loading, error, words, staffView, reg
   const left = Math.max(0, state.revealAfter - state.wrongCount);
   if (state.answers) {
     return (
-      <Card className="p-3 space-y-1 border-destructive/30" data-testid="skeleton-gate">
+      <Card className="p-3 space-y-2 border-destructive/30" data-testid="skeleton-gate">
         {state.unmet?.length ? state.unmet.map((item, i) => {
           const label = skeletonItemLabel(item, words, state.answers!);
+          const mine = state.mine?.[i];
           return (
-            <div key={`${itemKey(item)}-${i}`} className="text-sm text-destructive" data-testid="skeleton-unmet">
-              <span className="font-semibold">✗ {label.text}</span> → {label.element}
-              <span className="text-muted-foreground"> · {unmetReason(item)}</span>
+            <div key={`${itemKey(item)}-${i}`} className="rounded-md border border-destructive/40 p-2 text-sm" data-testid="skeleton-unmet">
+              <div className="font-semibold text-destructive">✗ {label.text}</div>
+              <div className="text-foreground"><span className="text-muted-foreground">정답</span> <b>{label.element}</b> <span className="text-muted-foreground">({label.clause}{item.element === "PP" ? " · 이 범위 전체" : ""})</span></div>
+              {state.mine && (
+                <div className="text-foreground"><span className="text-muted-foreground">내 선택</span>{" "}
+                  {mine ? <><b>{studentRangeLabel(mine)}</b> <span className="text-muted-foreground">— {words.slice(mine.start, mine.end + 1).join(" ")}</span></> : <b>아직 고르지 않았어요</b>}
+                </div>
+              )}
+              <div className="text-xs text-muted-foreground">{unmetReason(item)}</div>
             </div>
           );
-        }) : (
-          <div className="text-sm text-foreground">
-            {state.unmet == null
-              ? "다시 채점하면 고칠 부분만 보여 줄게요."
-              : "필수 뼈대는 맞았어요. 추가한 주어·동사 표시를 확인해 주세요."}
+        }) : state.unmet == null ? (
+          <div className="text-sm text-foreground">다시 채점하면 고칠 부분만 보여 줄게요.</div>
+        ) : !state.extra?.length ? (
+          <div className="text-sm text-foreground">필수 뼈대는 맞았어요. 추가한 주어·동사 표시를 확인해 주세요.</div>
+        ) : null}
+        {state.extra?.map((s, i) => (
+          <div key={`extra-${s.ownerId}-${i}`} className="rounded-md border border-destructive/40 p-2 text-sm" data-testid="skeleton-extra">
+            <div className="font-semibold text-destructive">✗ {words.slice(s.start, s.end + 1).join(" ")}</div>
+            <div className="text-foreground"><span className="text-muted-foreground">내 선택</span> <b>{studentRangeLabel(s)}</b></div>
+            <div className="text-xs text-muted-foreground">정답에 없는 {s.element === "V" ? "동사(V)" : "주어(S)"} 표시예요. 이 표시를 지우거나 다른 성분으로 바꿔 주세요.</div>
           </div>
-        )}
+        ))}
       </Card>
     );
   }

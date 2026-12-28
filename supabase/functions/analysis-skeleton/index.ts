@@ -6,7 +6,7 @@ import { z } from "npm:zod@3";
 import { approvedSkipOutcome } from "./skipApprovalPolicy.ts";
 import { addMissingTeacherPatterns, canEditSkeleton, excludeNeverFromVerbs, hasExpletiveSubject, MANUAL_SKELETON_MODEL, reusableSkeleton, validateSkeletonEdit } from "./editPolicy.ts";
 import {
-  CONJUNCTION_CHOICES, checkSkeleton, isRequiredSkeletonItem, parseSkeletonItems, requiresVerbalSkeleton, skeletonItemsForRules, SKELETON_RULES_VERSION, WRONG_ATTEMPTS_BEFORE_REVEAL,
+  CONJUNCTION_CHOICES, checkSkeleton, isRequiredSkeletonItem, studentPickFor, parseSkeletonItems, requiresVerbalSkeleton, skeletonItemsForRules, SKELETON_RULES_VERSION, WRONG_ATTEMPTS_BEFORE_REVEAL,
   type SkeletonItem,
 } from "../_shared/skeletonPolicy.ts";
 
@@ -217,5 +217,8 @@ Deno.serve(async (req) => {
     wrongCount, answers: result.passed ? null : answersFor(wrongCount),
     // 정답이 공개된 뒤에는 그중 어느 항목이 아직 다른지도 알려 준다.
     unmet: !result.passed && answersFor(wrongCount) ? result.unmet : null,
+    // 틀린 곳마다 학생이 실제로 고른 것(없으면 null)과, 정답에 없는데 덧붙인 주어·동사 표시.
+    mine: !result.passed && answersFor(wrongCount) ? result.unmet.map((item) => studentPickFor(item, ranges ?? [])) : null,
+    extra: !result.passed && answersFor(wrongCount) ? result.unexpected : null,
   });
 });

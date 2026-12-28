@@ -2,9 +2,9 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { SentenceToken } from "@/data/sentences";
 import { buildAnalysisElementRanges, fetchOwnCompletedAnalysis } from "@/lib/translationAnalysis";
-import { SKELETON_RULES_VERSION, type SkeletonItem } from "../../supabase/functions/_shared/skeletonPolicy";
+import { SKELETON_RULES_VERSION, type SkeletonItem, type StudentSkeletonRange } from "../../supabase/functions/_shared/skeletonPolicy";
 
-export type { SkeletonItem };
+export type { SkeletonItem, StudentSkeletonRange };
 export { shouldCheckSkeletonOnEntry, skeletonLocksTranslationTab } from "../../supabase/functions/_shared/skeletonPolicy";
 
 export interface SkeletonGateState {
@@ -21,6 +21,10 @@ export interface SkeletonGateState {
   answers: SkeletonItem[] | null;
   /** 정답 공개 뒤 채점에서 아직 맞지 않은 항목 */
   unmet?: SkeletonItem[] | null;
+  /** unmet와 같은 순서: 그 자리에 내가 고른 분석(없으면 null) */
+  mine?: (StudentSkeletonRange | null)[] | null;
+  /** 정답에 없는데 내가 덧붙인 주어·동사 표시 */
+  extra?: StudentSkeletonRange[] | null;
   /** 문장의 교재 커리큘럼 기준 준동사 의무 여부 (학생 실제 학년 아님) */
   verbalRequired: boolean;
   curriculumLevel?: string | null;
@@ -50,6 +54,8 @@ const normalize = (d: Partial<SkeletonGateState>): SkeletonGateState => ({
   skippedByTeacher: d.skippedByTeacher === true,
   answers: d.answers ?? null,
   unmet: d.unmet ?? null,
+  mine: d.mine ?? null,
+  extra: d.extra ?? null,
   verbalRequired: d.verbalRequired ?? true,
   curriculumLevel: d.curriculumLevel ?? null,
   items: d.items,
@@ -79,6 +85,15 @@ export const checkMySkeleton = async (
     wrongOwnerIds: d.wrongOwnerIds ?? [],
   };
 };
+
+/** 학생이 고른 분석을 정답 표기와 같은 말로 보여 준다. */
+export const studentRangeLabel = (s: StudentSkeletonRange): string =>
+  s.element === "PP" ? `전치사구·${s.usage ?? "용법 없음"}`
+  : s.element === "conjunction" ? `접속사·${s.grammarId ?? "번호 없음"}${s.usage ? `·${s.usage}` : ""}`
+  : s.element === "toV" ? `${s.usage === "명사" ? "5번" : s.usage === "형용사" ? "6번" : s.usage === "부사" ? "7번" : "번호 없음"}·to V${s.usage ? `·${s.usage}` : ""}`
+  : s.element === "gerund" ? "8번·V-ing·명사"
+  : s.element === "participle" ? `${s.usage === "형용사" ? "9번" : s.usage === "부사" ? "10번" : "번호 없음"}·${s.form ?? "V-ing"}${s.usage ? `·${s.usage}` : ""}`
+  : `${s.element}${s.pattern ? `·${s.pattern[0]}형식` : ""}`;
 
 const CLAUSE_LABEL: Record<SkeletonItem["clause"], string> = { main: "주절", sub: "종속절", verbal: "준동사", fragment: "제목·구" };
 
