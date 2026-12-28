@@ -1,5 +1,5 @@
 import { allowsNoElement, isGrammarChoiceAllowed, makeGrammarChoice, grammarSelectedElement, inferGrammarVariant, nextExtraOwnerId, type GrammarChoice } from "@/lib/grammarTable";
-import { isVerbPattern, selectVerbPattern, type VerbPattern } from '@/lib/verbPattern';
+import { isVerbPattern, selectVerbPattern, patternSubjectForVerb, type VerbPattern } from '@/lib/verbPattern';
 import { elementaryOptionsRequired, readShapeOptions, shapeOptionsComplete, SHAPE_OPTION_GROUPS, type ElementaryShape, type ShapeOptions, type ShapeOptionKey } from '@/lib/elementaryShapeOptions';
 import { ElementaryShapeWord } from '@/components/analyzer/ElementaryShapeOptions';
 import { SubjectPatternPicker } from '@/components/analyzer/SubjectPatternPicker';
@@ -2823,6 +2823,13 @@ const Index = ({
     return indices[0];
   };
 
+  const patternSubjectByVerb = useMemo(() => {
+    const owners = Object.entries(completedSelectionMap).filter(([id]) => progressMap[id]?.completed).map(([ownerId, indices]) => ({
+      ownerId, indices, element: buildElementBadge(progressMap[ownerId]), clause: isClauseProgress(progressMap[ownerId]),
+    }));
+    return Object.fromEntries(owners.filter(owner => owner.element === "V").map(owner => [owner.ownerId, patternSubjectForVerb(owner.ownerId, owners)]));
+  }, [completedSelectionMap, progressMap]);
+
   return (
     <TooltipProvider delayDuration={150}>
     <div
@@ -3545,10 +3552,12 @@ const Index = ({
                   )}
                   style={{ backgroundImage: wordLayerBg, marginTop: (ownersHere.filter(id => id.includes("::extra-")).length) * 16 }}
                 >
-                  {showTeacherAnnotations && ownersHere.filter(id => progressMap[id]?.completed && buildElementBadge(progressMap[id]) === "S" && idx === findAnchorIdx(completedSelectionMap[id] ?? [], progressMap[id])).map(id => (
-                    <SubjectPatternPicker key={`pattern-${id}`} subject={word} value={progressMap[id]?.subjectPattern} disabled={compareMode} onChange={value => {
-                      updateProgress(id, prev => ({ ...prev, subjectPattern: value }));
-                      if (!studentMode) saveCustom(id, { subjectPattern: value });
+                  {showTeacherAnnotations && ownersHere.filter(id => progressMap[id]?.completed && buildElementBadge(progressMap[id]) === "V" && idx === findAnchorIdx(completedSelectionMap[id] ?? [], progressMap[id])).map(id => (
+                    <SubjectPatternPicker key={`pattern-${id}`} verb={word} value={progressMap[patternSubjectByVerb[id]]?.subjectPattern} disabled={compareMode || !patternSubjectByVerb[id]} onChange={value => {
+                      const subjectId = patternSubjectByVerb[id];
+                      if (!subjectId) return;
+                      updateProgress(subjectId, prev => ({ ...prev, subjectPattern: value }));
+                      if (!studentMode) saveCustom(subjectId, { subjectPattern: value });
                     }} />
                   ))}
                   {bracketRole && outerIsFirstLocal && (
