@@ -25,7 +25,7 @@ export function AnalysisSkipReviewDialog({ request, studentName, onReview }: {
       <DialogContent className="max-w-4xl max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{request.request_kind === "review" ? "분석 검토 요청" : "분석 스킵 요청 검토"} · {studentName}</DialogTitle>
-          <DialogDescription>학생 분석과 채점 정답을 비교하세요. 정답 오류는 수정하고, 학생 오답이면 반려할 수 있습니다. 검토 요청은 답변 후 다시 분석하게 하며, 정답 수정만으로 스킵 승인되지는 않습니다.</DialogDescription>
+          <DialogDescription>학생 분석과 채점 정답을 비교하세요. 정답 오류는 수정하고, 학생 오답이면 반려할 수 있습니다. 검토 요청도 승인하면 한글해석으로 이동합니다. 정답 수정만으로 승인되지는 않습니다.</DialogDescription>
         </DialogHeader>
         {open && <ReviewContents request={request} onReview={onReview} onClose={() => setOpen(false)} />}
       </DialogContent>
@@ -91,7 +91,7 @@ function ReviewContents({ request, onReview, onClose }: {
     {request.status === "pending" && isReview && <div className="space-y-2"><Label htmlFor="analysis-review-answer">검토 답변</Label><Textarea id="analysis-review-answer" value={note} onChange={e => setNote(e.target.value)} maxLength={1000} placeholder="수정한 정답이나 학생이 고칠 부분을 짧게 적어 주세요." /></div>}
     {request.status === "pending" && <div className="flex flex-wrap justify-end gap-2">
       <Button variant="outline" disabled={busy || query.isFetching || (isReview && !note.trim())} onClick={() => void review("rejected")}>학생 오답 · 반려</Button>
-      <Button disabled={busy || query.isFetching || (isReview && !note.trim())} onClick={() => void review("approved")}>{isReview ? "검토 완료 · 다시 분석" : "검토 후 스킵 승인"}</Button>
+      <Button disabled={busy || query.isFetching || (isReview && !note.trim())} onClick={() => void review("approved")}>{isReview ? "검토 후 승인 · 한글해석 이동" : "검토 후 스킵 승인"}</Button>
     </div>}
   </div>;
 }

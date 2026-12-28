@@ -56,7 +56,7 @@ describe("분석 스킵 요청 검토", () => {
     mount({ request_kind: "review", student_note: "who 정답이 이상해요" });
     await screen.findByText("학생 채점에 쓰는 뼈대 정답");
     expect(screen.getByText("who 정답이 이상해요")).toBeInTheDocument();
-    const done = screen.getByRole("button", { name: "검토 완료 · 다시 분석" });
+    const done = screen.getByRole("button", { name: "검토 후 승인 · 한글해석 이동" });
     expect(done).toBeDisabled();
     expect(screen.queryByRole("button", { name: "검토 후 스킵 승인" })).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("검토 답변"), { target: { value: "주격 관계대명사로 정답을 수정했어요" } });

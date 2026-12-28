@@ -7,4 +7,4 @@
 - Enforce items added by a rules version only when the request sends that `rules` value; stale published clients cannot send the new evidence and would otherwise be locked out.
 - Allow staff-only validated skeleton edits from the approval dialog; preserve teacher-versioned items on ordinary reads and never change student submissions when editing the key.
 
-- Only request_kind=skip approvals grant bypass; review completions must keep grading enabled.
+- Explicit staff approval of either skip or review requests grants translation access; pending/rejected requests never grant bypass, and review decisions require a reply.

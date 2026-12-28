@@ -379,6 +379,13 @@
       "when": 1798256071402,
       "tag": "0053_analysis_answer_review_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1798441805823,
+      "tag": "0054_approved_analysis_reviews_allow_translation",
+      "breakpoints": true
     }
   ]
 }

@@ -501,7 +501,7 @@ const RequestsInbox = () => {
     setBusy((prev) => ({ ...prev, [busyKey]: true }));
     try {
       await reviewAnalysisSkipRequest(id, decision, ...(note !== undefined ? [note] : []));
-      toast({ title: decision === "approved" ? (note !== undefined ? "분석 검토 완료" : "분석 스킵 승인") : "분석 요청 반려" });
+      toast({ title: decision === "approved" ? (note !== undefined ? "분석 검토 승인" : "분석 스킵 승인") : "분석 요청 반려" });
       setTab("done");
       await refresh();
     } catch (e) {
@@ -795,7 +795,7 @@ const RequestsInbox = () => {
                         {time}
                         {isDone && (
                           <span className="ml-2 px-1.5 py-0.5 rounded bg-muted text-muted-foreground font-bold text-[10px]">
-                            {request.status === "approved" ? (request.request_kind === "review" ? "검토 완료" : "승인됨") : "반려됨"}
+                            {request.status === "approved" ? (request.request_kind === "review" ? "검토 승인됨" : "승인됨") : "반려됨"}
                           </span>
                         )}
                       </div>

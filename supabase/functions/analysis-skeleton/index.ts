@@ -116,11 +116,11 @@ Deno.serve(async (req) => {
   const isStaff = rn.includes("admin") || rn.includes("teacher");
   if ((mode === "regenerate" || mode === "save") && !canEditSkeleton(rn)) return json({ error: "Forbidden" }, 403);
 
-  // A teacher-approved skip is authoritative, even if a later/stale check erased passed_at.
+  // A teacher-approved skip or review is authoritative, even if a later/stale check erased passed_at.
   // Resolve it before AI generation or grading so neither can block the approval.
   const { data: skip, error: skipErr } = await admin.from("analysis_skip_requests")
     .select("reviewed_at,request_kind").eq("user_id", u.user.id).eq("sentence_id", sentenceId)
-    .eq("request_kind", "skip").eq("status", "approved").order("reviewed_at", { ascending: false }).limit(1).maybeSingle();
+    .in("request_kind", ["skip", "review"]).eq("status", "approved").order("reviewed_at", { ascending: false }).limit(1).maybeSingle();
   if (skipErr) return json({ error: "read failed" }, 500);
   const skipOutcome = mode === "save" ? null : approvedSkipOutcome(skip?.reviewed_at, mode, skip?.request_kind);
   if (skipOutcome) {

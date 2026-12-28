@@ -63,8 +63,8 @@ export const AnalysisSkipRequestInbox = ({ onCount }: { onCount: (count: number)
   const review = async (row: Row, decision: "approved" | "rejected", note?: string) => {
     await reviewAnalysisSkipRequest(row.id, decision, ...(note !== undefined ? [note] : []));
     toast({
-      title: decision === "approved" ? (row.request_kind === "review" ? "분석 검토를 완료했어요" : "분석 스킵을 승인했어요") : "요청을 반려했어요",
-      description: decision === "approved" ? (row.request_kind === "review" ? "학생이 답변을 확인하고 다시 분석합니다." : "학생이 [승인 확인]을 선택하면 한글 해석으로 이동합니다.") : "학생 화면에 반려 상태가 표시됩니다.",
+      title: decision === "approved" ? (row.request_kind === "review" ? "분석 검토를 승인했어요" : "분석 스킵을 승인했어요") : "요청을 반려했어요",
+      description: decision === "approved" ? (row.request_kind === "review" ? "학생이 답변을 확인하고 한글 해석으로 이동합니다." : "학생이 [승인 확인]을 선택하면 한글 해석으로 이동합니다.") : "학생 화면에 반려 상태가 표시됩니다.",
     });
     setRows((prev) => prev.filter((item) => item.id !== row.id));
     void load(true);
