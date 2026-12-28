@@ -348,6 +348,28 @@ describe('12-1 주격·목적격 채점', () => {
 });
 
 describe("초·중등부 규칙 재정리 (2026-12-28)", () => {
+  // Snow is a form of ice. — 보어 범위 생략과 전명구 정오를 독립적으로 판정한다.
+  const snowWords = "Snow is a form of ice.".split(" ");
+  const snowKey: SkeletonItem[] = [
+    { element: "S", clause: "main", start: 0, end: 0, head: 0, pattern: "2V" },
+    { element: "V", clause: "main", start: 1, end: 1, head: 1 },
+    { element: "C", clause: "main", start: 2, end: 5, head: 3 },
+    { element: "PP", clause: "main", start: 4, end: 5, head: 4, usage: "형용사" },
+  ];
+  const snowSvc = [
+    { ownerId: "snow-s", element: "S", start: 0, end: 0, pattern: "2V" },
+    r("snow-v", "V", 1),
+    r("snow-c", "C", 2, 3),
+  ];
+  it("a form만 보어로 골라도 of ice를 정확히 분석하면 통과한다", () => {
+    expect(checkSkeleton(snowKey, [...snowSvc, { ownerId: "snow-pp", element: "PP", start: 4, end: 5, usage: "형용사" }], snowWords, "L05").passed).toBe(true);
+  });
+  it("of ice를 틀리게 분석해도 a form 보어는 오답으로 표시하지 않는다", () => {
+    const result = checkSkeleton(snowKey, [...snowSvc, { ownerId: "snow-pp", element: "PP", start: 4, end: 5, usage: "부사" }], snowWords, "L05");
+    expect(result.passed).toBe(false);
+    expect(result.unmet.map(item => item.element)).toEqual(["PP"]);
+    expect(result.wrongOwnerIds).toEqual(["snow-pp"]);
+  });
   // Being able to read and write is an important skill in modern societies.
   const w = "Being able to read and write is an important skill in modern societies.".split(" ");
   const key = [
