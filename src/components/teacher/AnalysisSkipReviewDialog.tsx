@@ -47,17 +47,18 @@ function ReviewContents({ request, onReview, onClose }: {
     const [passage, progress, skeleton] = await Promise.all([
       supabase.from("textbook_passages").select("english").eq("code", request.sentence_id).maybeSingle(),
       supabase.from("owner_progress").select("owner_id, progress").eq("user_id", request.user_id).eq("sentence_id", request.sentence_id).eq("completed", true),
-      ensureSkeleton(request.sentence_id),
+      // 채점 정답을 못 불러와도 학생 분석 확인과 승인·반려는 할 수 있어야 한다.
+      ensureSkeleton(request.sentence_id).then(value => ({ value, error: null as string | null }), (e: unknown) => ({ value: null, error: e instanceof Error ? e.message : String(e) })),
     ]);
     if (passage.error) throw passage.error;
     if (progress.error) throw progress.error;
     if (!passage.data?.english) throw new Error("원문을 찾을 수 없습니다.");
-    if (!skeleton.items) throw new Error("채점 정답을 확인할 수 없습니다.");
     const answers: TranslationAnalysisAnswers = {};
     for (const row of progress.data ?? []) {
       if (row.progress && typeof row.progress === "object") answers[row.owner_id] = row.progress as TranslationAnalysisAnswers[string];
     }
-    return { english: passage.data.english, answers, skeleton };
+    const items = skeleton.value?.items ?? null;
+    return { english: passage.data.english, answers, skeleton: items ? { ...skeleton.value!, items } : null, skeletonError: items ? null : skeleton.error ?? "채점 정답을 확인할 수 없습니다." };
   } });
   const review = async (decision: "approved" | "rejected") => {
     setBusy(true);
@@ -67,7 +68,7 @@ function ReviewContents({ request, onReview, onClose }: {
   };
   if (query.isPending) return <p role="status">학생 분석과 정답을 불러오는 중…</p>;
   if (query.isError) return <div role="alert" className="space-y-2 text-destructive">검토 자료를 불러오지 못했어요. {query.error.message}<div><Button variant="outline" onClick={() => void query.refetch()}>다시 불러오기</Button></div></div>;
-  const { english, answers, skeleton } = query.data;
+  const { english, answers, skeleton, skeletonError } = query.data;
   const words = sentenceWords(english);
   const ranges = buildAnalysisElementRanges(answers, buildTokensFromEnglish(english), words);
   return <div className="space-y-4">
@@ -81,8 +82,9 @@ function ReviewContents({ request, onReview, onClose }: {
     <section className="rounded border border-border p-3 space-y-2">
       <h3 className="font-semibold">학생 채점에 쓰는 뼈대 정답</h3>
       <p className="text-xs text-muted-foreground">원장님 마스터키와 별도로 저장된 채점 정답입니다. 학생에게 잘못 안내되는 정답은 아래 ‘뼈대 정답 수정’에서 고쳐 주세요.</p>
-      <ul className="text-sm space-y-1">{skeleton.items!.filter(item => !(item.clause === "verbal" && ["S", "V", "O", "C"].includes(item.element))).map((item, i) => { const label = skeletonItemLabel(item, words, skeleton.items); return <li key={i}>{label.clause} · {label.element} — {label.text}</li>; })}</ul>
-      {!skeleton.items!.length && <p className="text-sm text-muted-foreground">이 문장의 뼈대 정답 항목은 없습니다.</p>}
+      {!skeleton && <div role="alert" className="space-y-2 text-sm text-destructive">채점 정답을 불러오지 못했어요. {skeletonError} 학생 분석을 보고 승인·반려는 그대로 할 수 있습니다.<div><Button variant="outline" size="sm" onClick={() => void query.refetch()}>정답 다시 불러오기</Button></div></div>}
+      {skeleton && <ul className="text-sm space-y-1">{skeleton.items.filter(item => !(item.clause === "verbal" && ["S", "V", "O", "C"].includes(item.element))).map((item, i) => { const label = skeletonItemLabel(item, words, skeleton.items); return <li key={i}>{label.clause} · {label.element} — {label.text}</li>; })}</ul>}
+      {skeleton && !skeleton.items.length && <p className="text-sm text-muted-foreground">이 문장의 뼈대 정답 항목은 없습니다.</p>}
       <div className="flex flex-wrap gap-2">
         <SkeletonKeyEditor sentenceId={request.sentence_id} english={english} onSaved={() => client.invalidateQueries({ queryKey })} />
         <Button variant="outline" size="sm" onClick={() => window.open(`/learn/sentence/${encodeURIComponent(request.sentence_id)}?master=1`, "_blank", "noopener,noreferrer")}>마스터키 수정</Button>

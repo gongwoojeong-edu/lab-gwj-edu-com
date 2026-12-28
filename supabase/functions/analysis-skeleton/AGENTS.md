@@ -8,3 +8,4 @@
 - Allow staff-only validated skeleton edits from the approval dialog; preserve teacher-versioned items on ordinary reads and never change student submissions when editing the key.
 
 - Explicit staff approval of either skip or review requests grants translation access; pending/rejected requests never grant bypass, and review decisions require a reply.
+- When AI generation fails, grade with the stored key that only lacks sentence patterns (unsaved, never for stale expletive-subject keys) and keep the staff review dialog usable without a key; an AI/credit outage must not stop class.

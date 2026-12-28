@@ -155,16 +155,24 @@ Deno.serve(async (req) => {
     ? parseSkeletonItems(existing.items, words(english).length, { allowFragment: storedIsFragment }) : null;
   const previousTeacherItems = existing?.english === english && String(existing?.model ?? "").startsWith("teacher#")
     ? parseSkeletonItems(existing.items, words(english).length, { allowFragment: storedIsFragment }) : null;
+  // AI를 쓸 수 없을 때(크레딧 소진·장애) 수업이 멈추지 않도록, 형식만 빠진 저장 정답은 임시 채점용으로 남겨 둔다.
+  const fallbackItems = items && (previousTeacherItems || !hasExpletiveSubject(items, words(english))) ? items : null;
   if (items?.some(i => i.element === "S" && i.clause === "main" && !i.pattern)) items = null;
   // 옛 규칙으로 there/here를 주어로 저장한 AI 정답은 다시 만든다(선생님이 직접 고친 정답은 그대로 둔다).
   if (items && !previousTeacherItems && hasExpletiveSubject(items, words(english))) items = null;
-  const regenerated = !items;
+  let regenerated = !items;
   if (!items) {
     try { items = await generate(english); } catch (e) {
       console.error("skeleton generation failed", e);
-      return json({ ok: false, error: "AI 뼈대를 만들지 못했어요" }, 502);
+      if (!fallbackItems) return json({ ok: false, error: "AI 뼈대를 만들지 못했어요" }, 502);
     }
-    if (!items) return json({ ok: false, error: "AI 응답을 읽지 못했어요" }, 502);
+    if (!items && !fallbackItems) return json({ ok: false, error: "AI 응답을 읽지 못했어요" }, 502);
+  }
+  if (!items) {
+    // 저장하지 않는다: AI가 돌아오면 다음 요청에서 형식까지 포함해 다시 만든다.
+    items = fallbackItems!;
+    regenerated = false;
+  } else if (regenerated) {
     if (previousTeacherItems && mode !== "regenerate") {
       const merged = addMissingTeacherPatterns(previousTeacherItems, items);
       if (!merged) return json({ ok: false, error: "수정된 주어의 문장 형식을 확인해 주세요. 승인창에서 뼈대 정답을 수정할 수 있습니다." }, 409);
