@@ -185,6 +185,7 @@ Deno.serve(async (req) => {
   }
 
   items = excludeNeverFromVerbs(items, words(english));
+  const allItems = items;
   items = skeletonItemsForRules(items, rules);
   const required = items.filter((item) => isRequiredSkeletonItem(item, curriculumLevel));
   const { data: att, error: aErr } = await admin.from("skeleton_check_attempts").select("wrong_count,passed_at").eq("user_id", u.user.id).eq("sentence_id", sentenceId).maybeSingle();
@@ -206,7 +207,7 @@ Deno.serve(async (req) => {
     return json({ ...base, wrongCount, passedAt: (required.some(i => i.pattern || i.element === "conjunction")) && !passIsCurrent ? null : att?.passed_at ?? null, answers: answersFor(wrongCount), items: isStaff ? items : undefined });
   }
 
-  const result = checkSkeleton(items, ranges ?? [], words(english), curriculumLevel);
+  const result = checkSkeleton(items, ranges ?? [], words(english), curriculumLevel, allItems);
   // 틀리면 횟수를 올리고 통과 기록을 지운다. 맞히면 횟수를 0으로 되돌려 다음 재학습은 처음부터 센다.
   wrongCount = result.passed ? 0 : isStaff ? wrongCount : wrongCount + 1;
   const saved = await saveAttempt(result.passed);
@@ -217,7 +218,7 @@ Deno.serve(async (req) => {
     wrongCount, answers: result.passed ? null : answersFor(wrongCount),
     // 정답이 공개된 뒤에는 그중 어느 항목이 아직 다른지도 알려 준다.
     unmet: !result.passed && answersFor(wrongCount) ? result.unmet : null,
-    // 틀린 곳마다 학생이 실제로 고른 것(없으면 null)과, 정답에 없는데 덧붙인 주어·동사 표시.
+    // 틀린 곳마다 학생이 실제로 고른 것(없으면 null)과, 정답에 없는데 덧붙인 S·V·O·C 표시.
     mine: !result.passed && answersFor(wrongCount) ? result.unmet.map((item) => studentPickFor(item, ranges ?? [])) : null,
     extra: !result.passed && answersFor(wrongCount) ? result.unexpected : null,
   });

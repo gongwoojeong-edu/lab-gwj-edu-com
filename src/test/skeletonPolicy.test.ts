@@ -300,6 +300,10 @@ describe("잘못 추가한 주어·동사 차단", () => {
     expect(o.wrongOwnerIds).toEqual(["extra-o"]);
     expect(checkSkeleton(key, [...base, r("extra-c", "S.C", 12)], [], "L09").unexpected.map(s => s.ownerId)).toEqual(["extra-c"]);
   });
+  it("예전 화면용으로 준동사 정답이 걸러져도 준동사구 안쪽 목적어는 막지 않는다", () => {
+    const filtered = key.filter(i => i.element !== "participle");
+    expect(checkSkeleton(filtered, [...base, r("free-o", "O", 4)], [], "L09", key).passed).toBe(true);
+  });
   it("준동사·전치사의 목적어 표시와 준동사구 안쪽 목적어·보어는 자유다", () => {
     expect(checkSkeleton(key, [...base, r("free-o", "O", 4), r("free-c", "C", 5), r("prep-o", "전치사의 o", 1), r("tov-o", "to V의 o", 12)], [], "L09").passed).toBe(true);
   });

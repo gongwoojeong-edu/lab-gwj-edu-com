@@ -191,7 +191,8 @@ export const studentPickFor = (item: SkeletonItem, student: StudentSkeletonRange
   return over.sort((a, b) => (a.end - a.start) - (b.end - b.start))[0] ?? null;
 };
 
-export const checkSkeleton = (items: SkeletonItem[], student: StudentSkeletonRange[], words: string[] = [], curriculumLevel?: string | null): SkeletonCheckResult => {
+/** allItems: 예전 화면용으로 걸러지기 전의 전체 정답 — 준동사구 안쪽 자유 분석 범위를 잃지 않게 한다. */
+export const checkSkeleton = (items: SkeletonItem[], student: StudentSkeletonRange[], words: string[] = [], curriculumLevel?: string | null, allItems: SkeletonItem[] = items): SkeletonCheckResult => {
   const required = items.filter((item) => isRequiredSkeletonItem(item, curriculumLevel));
   const unmet = required.filter((item) => !student.some((s) => matches(s, item, items, words)));
   const wrong = new Set<string>();
@@ -201,7 +202,7 @@ export const checkSkeleton = (items: SkeletonItem[], student: StudentSkeletonRan
   // 하지 말아야 할 것을 했으면 오답). 큰 덩어리 안의 수식어·준동사를 따로 덧붙인 것도 막는다.
   // 종속절 S는 생략할 수 있지만 선택한 경우에는 맞아야 한다. 제목/구는 제외한다.
   // 준동사·전치사의 목적어 표시와 준동사구 안쪽의 목적어·보어는 자유 분석이라 검사하지 않는다.
-  const verbalSpans = items.filter((i) => isVerbalSkeletonElement(i.element));
+  const verbalSpans = allItems.filter((i) => isVerbalSkeletonElement(i.element));
   const unexpected = student.filter((s) => {
     const element = normalizeSkeletonElement(s.element);
     if (!element || !["S", "V", "O", "C"].includes(element)) return false;
