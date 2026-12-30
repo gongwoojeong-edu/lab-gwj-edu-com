@@ -1,7 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { normalizePunctuationJudgments, scanPunctuation } from "../../supabase/functions/_shared/punctuationReviewPolicy";
+import { normalizePunctuationJudgments, punctuationKindMatchesKey, punctuationReviewPromptLine, scanPunctuation } from "../../supabase/functions/_shared/punctuationReviewPolicy";
 
 describe("문장부호 AI 판정 응답 규칙", () => {
+  it("AI 질문의 항목 번호는 실제 문장부호 번호와 같다", () => {
+    const target = scanPunctuation("However, birds sing.")[0];
+    const line = punctuationReviewPromptLine(target, { markIndex: 0, mark: ",", kind: "부사구 콤마" });
+    expect(line).toContain("#0 ,");
+    expect(line).not.toContain("undefined");
+  });
+  it("예전 부사 콤마 원장 정답은 새 부사구·부사절 답안을 인정한다", () => {
+    expect(punctuationKindMatchesKey("부사구 콤마", "부사 콤마")).toBe(true);
+    expect(punctuationKindMatchesKey("부사절 콤마", "부사 콤마")).toBe(true);
+    expect(punctuationKindMatchesKey("동격", "부사 콤마")).toBe(false);
+    expect(punctuationKindMatchesKey("부사 콤마", "부사구 콤마")).toBe(false);
+  });
   it("부사구·부사절을 서로 다른 유효한 정답으로 구분한다", () => {
     const targets = scanPunctuation("When lunch ended, we left.");
     const answers = [{ markIndex: 0, mark: ",", kind: "부사구 콤마" }];

@@ -148,6 +148,12 @@ describe('기타 층의 문장 범위 호환', () => {
     expect(grammarSummary(choice ?? {})).toContain(el);
     expect(compareGrammarAnswers(choice ?? {}, choice ?? {})).toBe(true);
   });
+  it('격 정보가 없는 예전 정답은 새 주격·목적격 선택을 모두 인정한다', () => {
+    const legacy = { pos: '형용사', grammarId: '12-1', form: '접SV', element: 'M', role: '관계대명사' };
+    expect(compareGrammarAnswers(legacy, makeGrammarChoice('12-1', 'S.R.P')!)).toBe(true);
+    expect(compareGrammarAnswers(legacy, makeGrammarChoice('12-1', 'O.R.P')!)).toBe(true);
+    expect(compareGrammarAnswers(legacy, legacy)).toBe(true);
+  });
   it('격 선택 없이 완료하거나 일반 목적어·보어로 저장할 수 없다', () => {
     expect(makeGrammarChoice('12-1')).toBeNull();
     expect(makeGrammarChoice('12-1', 'O')).toBeNull();

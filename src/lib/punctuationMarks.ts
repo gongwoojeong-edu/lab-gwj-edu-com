@@ -3,9 +3,9 @@
  * 위치·허용 선택지·AI 응답 규칙은 서버와 같은 punctuationReviewPolicy를 쓴다.
  * 종류를 늘릴 때는 PUNCTUATION_KINDS에만 추가한다.
  */
-import { PUNCTUATION_KINDS, scanPunctuation, type PunctMark, type PunctuationAnswer, type PunctuationTarget } from "../../supabase/functions/_shared/punctuationReviewPolicy";
+import { PUNCTUATION_KINDS, punctuationKindMatchesKey, scanPunctuation, type PunctMark, type PunctuationAnswer, type PunctuationTarget } from "../../supabase/functions/_shared/punctuationReviewPolicy";
 
-export { PUNCTUATION_KINDS, scanPunctuation };
+export { PUNCTUATION_KINDS, punctuationKindMatchesKey, scanPunctuation };
 export type { PunctMark, PunctuationAnswer, PunctuationTarget };
 
 export const PUNCTUATION_NAMES: Record<PunctMark, string> = { ",": "콤마", ";": "세미콜론", '"': "큰따옴표", "—": "대시", "-": "하이픈", ":": "콜론" };

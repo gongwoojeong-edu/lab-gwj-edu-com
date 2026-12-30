@@ -1,5 +1,5 @@
 import { referentCandidates, referentReviewStatus, splitWords, isAnswerComplete, type ReferentAnswer } from './pronounReferents';
-import { PUNCTUATION_KINDS, scanPunctuation, type PunctuationAnswer } from './punctuationMarks';
+import { PUNCTUATION_KINDS, punctuationKindMatchesKey, scanPunctuation, type PunctuationAnswer } from './punctuationMarks';
 
 export type AnswerGroup = 'correct' | 'wrong' | 'check' | 'none';
 export type AnswerFilter = 'all' | 'ready' | 'review';
@@ -62,7 +62,7 @@ export function classifyApprovalAnswers(input: {
     const matches = (a: PunctuationAnswer) => a.markIndex === t.markIndex && a.mark === t.mark;
     const answer = marks.find(matches), masterAnswer = key.find(matches);
     if (!answer || !PUNCTUATION_KINDS[t.mark].includes(answer.kind)) return 'check';
-    if (masterAnswer && PUNCTUATION_KINDS[t.mark].includes(masterAnswer.kind)) return answer.kind === masterAnswer.kind ? 'correct' : 'wrong';
+    if (masterAnswer && PUNCTUATION_KINDS[t.mark].includes(masterAnswer.kind)) return punctuationKindMatchesKey(answer.kind, masterAnswer.kind) ? 'correct' : 'wrong';
     const verdict = markAi.find(a => a.mark_index === t.markIndex)?.verdict;
     return verdict === 'correct' || verdict === 'wrong' ? verdict : 'check';
   }));

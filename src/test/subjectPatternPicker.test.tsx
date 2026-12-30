@@ -21,6 +21,16 @@ describe("동사 위 문장 형식 선택", () => {
       { ownerId: 'main-v', element: 'V', indices: [4] },
     ])).toBe('main-s');
   });
+  it("준동사 번호만 고른 주어도 동사 위 형식 선택에 연결한다", () => {
+    expect(patternSubjectForVerb("v", [
+      { ownerId: "gerund-s", indices: [0, 1], verbalSubjectCandidate: true },
+      { ownerId: "v", element: "V", indices: [2] },
+    ])).toBe("gerund-s");
+    expect(patternSubjectForVerb("v", [
+      { ownerId: "v", element: "V", indices: [2] },
+      { ownerId: "verbal-o", indices: [3, 4], verbalSubjectCandidate: true },
+    ])).toBeUndefined();
+  });
   it("동사만 형식 선택 대상이며 도치 문장의 뒤쪽 주어도 연결한다", () => {
     const owners = [{ ownerId: 'v', element: 'V', indices: [0] }, { ownerId: 's', element: 'S', indices: [1,2] }];
     expect(patternSubjectForVerb('v', owners)).toBe('s');

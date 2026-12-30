@@ -24,6 +24,16 @@ export interface PunctuationJudgment {
   reason: string;
 }
 
+/** 예전 원장 정답의 넓은 '부사 콤마'는 새 부사구·부사절 선택과도 호환된다. */
+export function punctuationKindMatchesKey(answerKind: string, keyKind: string): boolean {
+  return answerKind === keyKind || (keyKind === "부사 콤마" && ["부사 콤마", "부사구 콤마", "부사절 콤마"].includes(answerKind));
+}
+
+/** AI에 보내는 항목 번호는 저장·응답 검증과 같은 markIndex를 쓴다. */
+export function punctuationReviewPromptLine(target: PunctuationTarget, answer: PunctuationAnswer): string {
+  return `#${target.markIndex} ${target.mark} after "${target.after || "(start)"}": student="${answer.kind}"; allowed=${PUNCTUATION_KINDS[target.mark].join(" | ")}`;
+}
+
 const isDigit = (c?: string) => !!c && c >= "0" && c <= "9";
 
 /** 콤마·세미콜론·큰따옴표·대시·하이픈·콜론을 찾는다. 숫자 사이 콤마는 제외한다. */

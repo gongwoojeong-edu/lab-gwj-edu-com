@@ -2824,9 +2824,14 @@ const Index = ({
   };
 
   const patternSubjectByVerb = useMemo(() => {
-    const owners = Object.entries(completedSelectionMap).filter(([id]) => progressMap[id]?.completed).map(([ownerId, indices]) => ({
-      ownerId, indices, element: buildElementBadge(progressMap[ownerId]), clause: isClauseProgress(progressMap[ownerId]),
-    }));
+    const owners = Object.entries(completedSelectionMap).filter(([id]) => progressMap[id]?.completed).map(([ownerId, indices]) => {
+      const progress = progressMap[ownerId];
+      const element = buildElementBadge(progress);
+      return {
+        ownerId, indices, element, clause: isClauseProgress(progress),
+        verbalSubjectCandidate: !element && ["5", "8"].includes(progress?.grammarId ?? ""),
+      };
+    });
     return Object.fromEntries(owners.filter(owner => owner.element === "V").map(owner => [owner.ownerId, patternSubjectForVerb(owner.ownerId, owners)]));
   }, [completedSelectionMap, progressMap]);
 

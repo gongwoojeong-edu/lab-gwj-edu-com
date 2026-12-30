@@ -10,6 +10,12 @@ describe('양호함 지시어·문장부호 분류', () => {
   it('원장 정답과 모든 항목이 일치하면 정답이다', () => {
     expect(classifyApprovalAnswers(base)).toEqual({ referents: 'correct', punctuation: 'correct' });
   });
+  it('예전 부사 콤마 원장 정답은 새 부사구·부사절 답안을 정답으로 분류한다', () => {
+    for (const kind of ['부사구 콤마', '부사절 콤마']) {
+      expect(classifyApprovalAnswers({ ...base, marks: [{ ...base.marks[0], kind }] }).punctuation).toBe('correct');
+    }
+    expect(classifyApprovalAnswers({ ...base, marks: [{ ...base.marks[0], kind: '동격' }] }).punctuation).toBe('wrong');
+  });
   it('원장 정답이 AI 정답 판정보다 우선한다', () => {
     expect(classifyApprovalAnswers({ ...base, master: [{ ...ref, outsideText: 'Mary' }], key: [{ ...base.key[0], kind: '동격' }] })).toEqual({ referents: 'wrong', punctuation: 'wrong' });
   });

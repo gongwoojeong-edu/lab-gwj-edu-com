@@ -2,7 +2,7 @@
 // workbookEmphasisMeta — 워크북 원문에서 굵게 찍을 "틀린 지시어·문장부호" (DB 없는 순수 함수)
 // ============================================================
 import { referentReviewStatus, splitWords, type ReferentAnswer } from "./pronounReferents";
-import { PUNCTUATION_KINDS, scanPunctuation, type PunctuationAnswer } from "./punctuationMarks";
+import { PUNCTUATION_KINDS, punctuationKindMatchesKey, scanPunctuation, type PunctuationAnswer } from "./punctuationMarks";
 
 export interface WorkbookEmphasis {
   /** 틀린 지시어 단어 위치 (splitWords 기준) */
@@ -38,7 +38,7 @@ export function wrongPunctuationCharIndices(
     const a = answers.find(same);
     if (!a || !PUNCTUATION_KINDS[t.mark].includes(a.kind)) continue;
     const hasMaster = !!k && PUNCTUATION_KINDS[t.mark].includes(k.kind);
-    const wrong = hasMaster ? a.kind !== k!.kind : !hasMaster && ai.find(x => x.mark_index === t.markIndex)?.verdict === "wrong";
+    const wrong = hasMaster ? !punctuationKindMatchesKey(a.kind, k!.kind) : !hasMaster && ai.find(x => x.mark_index === t.markIndex)?.verdict === "wrong";
     if (!wrong) continue;
     out.push(t.charIndex);
     if (t.closeCharIndex != null) out.push(t.closeCharIndex);

@@ -209,6 +209,26 @@ describe("AI 뼈대 정답 규칙", () => {
     expect(checkSkeleton(asC, [...cBase, toV("c", "부사", 2, 3)], [], "L04").passed).toBe(false);
   });
 
+  it("준동사 번호만 골라도 같은 범위의 주어·목적어를 별도 S·O 없이 인정한다", () => {
+    const gerundKey: SkeletonItem[] = [
+      { element: "S", clause: "main", start: 0, end: 1, head: 0, pattern: "2V" },
+      { element: "V", clause: "main", start: 2, end: 2, head: 2 },
+      { element: "C", clause: "main", start: 3, end: 3, head: 3 },
+      { element: "gerund", clause: "verbal", start: 0, end: 1, head: 0, usage: "명사" },
+    ];
+    const gerund = { ownerId: "gerund-s", element: "gerund", start: 0, end: 1, usage: "명사", pattern: "2V" };
+    expect(checkSkeleton(gerundKey, [gerund, r("v", "V", 2), r("c", "C", 3)], [], "L04").passed).toBe(true);
+    expect(checkSkeleton(gerundKey, [{ ...gerund, pattern: "1V" }, r("v", "V", 2), r("c", "C", 3)], [], "L04").wrongOwnerIds).toContain("gerund-s");
+    const toVKey: SkeletonItem[] = [
+      { element: "S", clause: "main", start: 0, end: 0, head: 0 },
+      { element: "V", clause: "main", start: 1, end: 1, head: 1 },
+      { element: "O", clause: "main", start: 2, end: 3, head: 2 },
+      { element: "toV", clause: "verbal", start: 2, end: 3, head: 3, usage: "명사" },
+    ];
+    expect(checkSkeleton(toVKey, [r("a", "S", 0), r("b", "V", 1), toV("c", "명사", 2, 3)], [], "L04").passed).toBe(true);
+    expect(checkSkeleton(toVKey, [r("a", "S", 0), r("b", "V", 1), toV("c", "형용사", 2, 3)], [], "L04").passed).toBe(false);
+  });
+
   it("실제 고2 문장은 준동사를 빠뜨려도 주절과 종속절 뼈대만으로 통과한다", () => {
     // "They help young people start to plan their careers by providing ... to succeed."
     const sentence: SkeletonItem[] = [
@@ -355,6 +375,16 @@ describe('12-1 주격·목적격 채점', () => {
     expect(checkSkeleton(key, [{ ...ranges[0], usage: element === 'S' ? 'O.R.P' : 'S.R.P' }, ranges[1]], [], 'L09').wrongOwnerIds).toContain('which');
     expect(checkSkeleton(key, [{ ...ranges[0], usage: undefined }, ranges[1]], [], 'L09').passed).toBe(false);
     expect(checkSkeleton(key, [r('which', 'M', 0)], [], 'L09').passed).toBe(false);
+  });
+  it("예전 뼈대에 별도 O가 없어도 12-1 O.R.P의 O 범위를 덧붙인 목적어로 오인하지 않는다", () => {
+    const key: SkeletonItem[] = [
+      { element: "conjunction", grammarId: "12-1", clause: "sub", start: 0, end: 0, head: 0 },
+    ];
+    const student = [
+      { ...r("which", "O", 0) },
+      { ...r("which", "conjunction", 0), grammarId: "12-1", usage: "O.R.P" },
+    ];
+    expect(checkSkeleton(key, student, [], "L09")).toMatchObject({ passed: true, unexpected: [] });
   });
 });
 

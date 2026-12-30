@@ -38,6 +38,14 @@ describe("워크북: 틀린 지시어·문장부호만 굵게", () => {
     expect(wrongPunctuationCharIndices(english, answers, [], [{ mark_index: 0, verdict: "wrong" }, { mark_index: 1, verdict: "uncertain" }])).toEqual([7]);
   });
 
+  it("예전 부사 콤마 원장 정답과 새 부사구·부사절 답안은 굵게 표시하지 않는다", () => {
+    const english = "However, birds sing.";
+    const key = [{ markIndex: 0, mark: ",", kind: "부사 콤마" }];
+    for (const kind of ["부사구 콤마", "부사절 콤마"]) {
+      expect(wrongPunctuationCharIndices(english, [{ markIndex: 0, mark: ",", kind }], key)).toEqual([]);
+    }
+  });
+
   it("원장 정답은 AI 판정보다 우선하며 AI가 틀렸다고 해도 원장 정답과 같으면 굵게 하지 않는다", () => {
     const english = "However, birds sing.";
     const answers = [{ markIndex: 0, mark: ",", kind: "부사 콤마" }];

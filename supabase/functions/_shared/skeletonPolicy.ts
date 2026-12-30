@@ -151,7 +151,8 @@ const covers = (s: StudentSkeletonRange, item: SkeletonItem) =>
     ? s.element === "PP" && s.start === item.start && s.end === item.end
     : isVerbalSkeletonElement(item.element)
     ? isVerbalSkeletonElement(s.element) && s.start <= item.head && item.head <= s.end
-    : !isVerbalSkeletonElement(s.element) && overlaps(s, item) && (item.element === "V" || (s.start <= item.head && item.head <= s.end));
+    : (!isVerbalSkeletonElement(s.element) || ["S", "O", "C"].includes(item.element))
+      && overlaps(s, item) && (item.element === "V" || (s.start <= item.head && item.head <= s.end));
 const plainWord = (word: string | undefined) => String(word ?? "").toLowerCase().replace(/^[^a-z]+|[^a-z]+$/g, "");
 /** 보어 자리와 "no choice but to V"는 명사·형용사 용법으로 달리 가르치므로 둘 다 인정한다. */
 export const acceptedSkeletonUsages = (item: SkeletonItem, items: SkeletonItem[], words: string[] = []): string[] => {
@@ -162,13 +163,23 @@ export const acceptedSkeletonUsages = (item: SkeletonItem, items: SkeletonItem[]
   return items.some((c) => c.element === "C" && c.start === item.start && item.usage !== "부사")
     ? ["명사", "형용사"] : [String(item.usage)];
 };
-const matches = (s: StudentSkeletonRange, item: SkeletonItem, items: SkeletonItem[], words: string[]) =>
-  covers(s, item) && (item.element === "conjunction" ? s.element === "conjunction" && s.grammarId === item.grammarId
-      && (item.grammarId !== "12-1" || !items.some(i => i.clause === "sub" && ["S", "O"].includes(i.element) && i.head === item.head)
-        || items.some(i => i.clause === "sub" && i.head === item.head && (i.element === "S" && s.usage === "S.R.P" || i.element === "O" && s.usage === "O.R.P"))) : item.element === "PP" ? s.usage === item.usage : isVerbalSkeletonElement(item.element)
-    ? s.element === item.element && acceptedSkeletonUsages(item, items, words).includes(String(s.usage))
-      && (item.element !== "participle" || s.form === item.form)
-    : normalizeSkeletonElement(s.element) === item.element && (!item.pattern || s.pattern === item.pattern));
+const matches = (s: StudentSkeletonRange, item: SkeletonItem, items: SkeletonItem[], words: string[]): boolean => {
+  if (!covers(s, item)) return false;
+  if (item.element === "conjunction") return s.element === "conjunction" && s.grammarId === item.grammarId
+    && (item.grammarId !== "12-1" || !items.some(i => i.clause === "sub" && ["S", "O"].includes(i.element) && i.head === item.head)
+      || items.some(i => i.clause === "sub" && i.head === item.head && (i.element === "S" && s.usage === "S.R.P" || i.element === "O" && s.usage === "O.R.P")));
+  if (item.element === "PP") return s.usage === item.usage;
+  if (isVerbalSkeletonElement(item.element)) return s.element === item.element
+    && acceptedSkeletonUsages(item, items, words).includes(String(s.usage))
+    && (item.element !== "participle" || s.form === item.form);
+  // 5·8번처럼 준동사 번호만 골라도, 정답에서 같은 범위의 주어·목적어·보어인 경우에는
+  // 별도 S/O/C 선택을 다시 요구하지 않는다. 주어 형식은 준동사 기록에 함께 실려 온다.
+  if (isVerbalSkeletonElement(s.element) && ["S", "O", "C"].includes(item.element)) {
+    const verbalKey = items.find(v => isVerbalSkeletonElement(v.element) && v.start === item.start && v.end === item.end);
+    return !!verbalKey && matches(s, verbalKey, items, words) && (!item.pattern || s.pattern === item.pattern);
+  }
+  return normalizeSkeletonElement(s.element) === item.element && (!item.pattern || s.pattern === item.pattern);
+};
 
 export interface SkeletonCheckResult {
   passed: boolean;
@@ -186,7 +197,9 @@ export const studentPickFor = (item: SkeletonItem, student: StudentSkeletonRange
   const sameKind = (s: StudentSkeletonRange) => item.element === "conjunction" ? s.element === "conjunction"
     : item.element === "PP" ? s.element === "PP"
     : isVerbalSkeletonElement(item.element) ? isVerbalSkeletonElement(s.element)
-    : !isVerbalSkeletonElement(s.element) && s.element !== "PP" && s.element !== "conjunction";
+    : ["S", "O", "C"].includes(item.element)
+      ? s.element !== "PP" && s.element !== "conjunction"
+      : !isVerbalSkeletonElement(s.element) && s.element !== "PP" && s.element !== "conjunction";
   const over = student.filter((s) => sameKind(s) && s.start <= item.head && item.head <= s.end);
   return over.sort((a, b) => (a.end - a.start) - (b.end - b.start))[0] ?? null;
 };
@@ -208,6 +221,11 @@ export const checkSkeleton = (items: SkeletonItem[], student: StudentSkeletonRan
     if (!element || !["S", "V", "O", "C"].includes(element)) return false;
     if (!items.some((i) => i.clause !== "fragment")) return false;
     if (/의 o$/i.test(String(s.element).trim())) return false;
+    // 12-1의 S.R.P·O.R.P 선택은 같은 owner의 S/O 범위도 함께 만든다.
+    // 정답에 별도 종속절 S/O 항목이 없는 예전 뼈대에서도 이것을 '덧붙인 목적어·주어'로 오인하지 않는다.
+    const relativePronounRole = student.some(c => c.ownerId === s.ownerId && c.element === "conjunction" && c.grammarId === "12-1")
+      && items.some(i => i.element === "conjunction" && i.grammarId === "12-1" && s.start <= i.head && i.head <= s.end);
+    if (relativePronounRole) return false;
     const exact = items.some((i) => i.clause !== "fragment" && i.element === element
       && s.start >= i.start && s.end <= i.end
       && s.start <= i.head && i.head <= s.end
@@ -222,7 +240,10 @@ export const checkSkeleton = (items: SkeletonItem[], student: StudentSkeletonRan
       student.forEach(s => { if (covers(s, item) && s.element === "conjunction" && !matches(s, item, items, words)) wrong.add(s.ownerId); });
     }
     if (item.pattern) {
-      student.forEach(s => { if (covers(s, item) && normalizeSkeletonElement(s.element) === "S" && s.pattern !== item.pattern) wrong.add(s.ownerId); });
+      student.forEach(s => {
+        const verbalSubject = isVerbalSkeletonElement(s.element) && item.element === "S";
+        if (covers(s, item) && (normalizeSkeletonElement(s.element) === "S" || verbalSubject) && s.pattern !== item.pattern) wrong.add(s.ownerId);
+      });
     }
     if (!isVerbalSkeletonElement(item.element)) {
       student.forEach((s) => { if (covers(s, item) && !correct(s)) wrong.add(s.ownerId); });

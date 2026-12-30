@@ -24,6 +24,14 @@ describe("to부정사 용법 읽기", () => {
       { ownerId: "span::test::0-1", element: "gerund", usage: "명사", start: 0, end: 1 },
     ]);
   });
+  it("동명사 번호만 고른 주어에도 동사에서 고른 문장 형식을 전달한다", () => {
+    const english = "Reading books helps.";
+    const tokens = buildTokensFromEnglish(english);
+    const choice = { ...makeGrammarChoice("8")!, subjectPattern: "2V" };
+    expect(buildAnalysisElementRanges({ "span::test::0-1": choice }, tokens, english.split(" "))).toEqual([
+      { ownerId: "span::test::0-1", element: "gerund", usage: "명사", start: 0, end: 1, pattern: "2V" },
+    ]);
+  });
   it("어법테이블 5·6·7번 선택을 명사·형용사·부사 용법으로 읽고, 다른 형태는 to부정사로 보지 않는다", () => {
     expect(translationAnalysisToVUsage({ pos: "명사", form: "to V", element: "O", role: "toV(목적어)" })).toBe("명사");
     expect(translationAnalysisToVUsage({ pos: "형용사", form: "to V", role: "to 명사뒤수식" })).toBe("형용사");

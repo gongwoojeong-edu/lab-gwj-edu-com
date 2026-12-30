@@ -153,7 +153,12 @@ export function sameGrammarSelection(a: FlatGrammarProgress, b: FlatGrammarProgr
   if (grammarSelectedElement(a) === '성분 없음' || grammarSelectedElement(b) === '성분 없음') {
     return grammarSelectedElement(a) === grammarSelectedElement(b) && inferGrammarId(a) !== undefined && inferGrammarVariant(a) === inferGrammarVariant(b);
   }
-  if (inferGrammarId(a) === '12-1') return grammarSelectedElement(a) === grammarSelectedElement(b);
+  if (inferGrammarId(a) === '12-1') {
+    const aCase = grammarSelectedElement(a), bCase = grammarSelectedElement(b);
+    // 격 정보가 없는 예전 정답은 새 주격·목적격 선택을 모두 인정한다.
+    // 새 정답끼리는 여전히 주격과 목적격을 구분한다.
+    return !aCase || !bCase || aCase === bCase;
+  }
   // 준동사는 어법번호·형태·용법으로 비교한다. 안쪽 목적어의 별도 분석은 합치지 않는다.
   if (isVerbalGrammarId(inferGrammarId(a)) && ![a, b].some(p => /전치사의o|to V의o|V-ing의o|의미상주어/.test(p.role ?? ''))) {
     const id = inferGrammarId(a);

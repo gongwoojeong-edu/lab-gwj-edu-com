@@ -13,6 +13,8 @@ interface PatternOwner {
   element?: string;
   indices: number[];
   clause?: boolean;
+  /** 5·8번만 고른 준동사 주어처럼 별도 S 표시가 없는 후보. */
+  verbalSubjectCandidate?: boolean;
 }
 
 /** Keep the existing subject-owned grading record while choosing above its verb. */
@@ -26,5 +28,10 @@ export function patternSubjectForVerb(verbId: string, owners: PatternOwner[]): s
   const subjects = owners.filter(owner => owner.element === 'S' && owner.indices.length && scope(owner) === verbScope);
   const preceding = subjects.filter(owner => Math.max(...owner.indices) < start)
     .sort((a, b) => Math.max(...b.indices) - Math.max(...a.indices));
-  return preceding[0]?.ownerId ?? subjects.sort((a, b) => Math.abs(Math.min(...a.indices) - start) - Math.abs(Math.min(...b.indices) - start))[0]?.ownerId;
+  const explicitSubject = preceding[0]?.ownerId ?? subjects.sort((a, b) => Math.abs(Math.min(...a.indices) - start) - Math.abs(Math.min(...b.indices) - start))[0]?.ownerId;
+  if (explicitSubject) return explicitSubject;
+  // 준동사 번호만 고른 주어는 S 배지가 없으므로, 동사 앞의 5·8번 선택을 주어 후보로 연결한다.
+  return owners.filter(owner => owner.verbalSubjectCandidate && owner.indices.length && scope(owner) === verbScope
+    && Math.max(...owner.indices) < start)
+    .sort((a, b) => Math.max(...b.indices) - Math.max(...a.indices))[0]?.ownerId;
 }

@@ -4,12 +4,12 @@ import { streamResponse } from "npm:@lovable.dev/ai-gateway";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
 import {
-  normalizePunctuationJudgments, PUNCTUATION_KINDS, scanPunctuation,
+  normalizePunctuationJudgments, PUNCTUATION_KINDS, punctuationKindMatchesKey, punctuationReviewPromptLine, scanPunctuation,
   type PunctuationAnswer, type PunctuationJudgment, type PunctuationTarget,
 } from "../_shared/punctuationReviewPolicy.ts";
 
 const MODEL = "openai/gpt-6-astra";
-const REVIEW_VERSION = "punctuation-v1";
+const REVIEW_VERSION = "punctuation-v2";
 const Body = z.object({ approvalId: z.string().uuid() });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 const sameMark = (a: PunctuationAnswer, t: Pick<PunctuationTarget, "markIndex" | "mark">) => a.markIndex === t.markIndex && a.mark === t.mark;
@@ -67,7 +67,7 @@ Deno.serve(async (req) => {
     if (!answer || !PUNCTUATION_KINDS[target.mark].includes(answer.kind)) continue;
     const master = key.find(k => sameMark(k, target));
     if (master && PUNCTUATION_KINDS[target.mark].includes(master.kind)) {
-      masterItems.push({ mark_index: target.markIndex, verdict: master.kind === answer.kind ? "correct" : "wrong", correct_kind: master.kind, reason: "원장 정답과 비교했어요." });
+      masterItems.push({ mark_index: target.markIndex, verdict: punctuationKindMatchesKey(answer.kind, master.kind) ? "correct" : "wrong", correct_kind: master.kind, reason: "원장 정답과 비교했어요." });
     } else pending.push(target);
   }
   let aiItems: PunctuationJudgment[] = [];
@@ -88,7 +88,7 @@ Deno.serve(async (req) => {
 async function judge(english: string, targets: PunctuationTarget[], answers: PunctuationAnswer[]): Promise<PunctuationJudgment[]> {
   const lines = targets.map(t => {
     const a = answers.find(x => sameMark(x, t))!;
-    return `#${t.mark_index} ${t.mark} after "${t.after || "(start)"}": student="${a.kind}"; allowed=${PUNCTUATION_KINDS[t.mark].join(" | ")}`;
+    return punctuationReviewPromptLine(t, a);
   }).join("\n");
   const stream = await streamResponse({
     model: MODEL,
