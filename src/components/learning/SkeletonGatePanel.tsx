@@ -2,6 +2,11 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { skeletonItemLabel, studentRangeLabel, type SkeletonGateState, type SkeletonItem } from "@/lib/analysisSkeleton";
 
+const extraElementLabel = (raw: string): string => {
+  const v = raw.trim().toUpperCase();
+  return v === "V" ? "동사(V)" : v.endsWith("C") ? "보어(C)" : v.endsWith("O") ? "목적어(O)" : "주어(S)";
+};
+
 interface Props {
   state: SkeletonGateState | undefined;
   loading: boolean;
@@ -124,13 +129,13 @@ export const SkeletonGatePanel = ({ state, loading, error, words, staffView, reg
         }) : state.unmet == null ? (
           <div className="text-sm text-foreground">다시 채점하면 고칠 부분만 보여 줄게요.</div>
         ) : !state.extra?.length ? (
-          <div className="text-sm text-foreground">필수 뼈대는 맞았어요. 추가한 주어·동사 표시를 확인해 주세요.</div>
+          <div className="text-sm text-foreground">필수 뼈대는 맞았어요. 정답에 없는 표시를 확인해 주세요.</div>
         ) : null}
         {state.extra?.map((s, i) => (
           <div key={`extra-${s.ownerId}-${i}`} className="rounded-md border border-destructive/40 p-2 text-sm" data-testid="skeleton-extra">
             <div className="font-semibold text-destructive">✗ {words.slice(s.start, s.end + 1).join(" ")}</div>
             <div className="text-foreground"><span className="text-muted-foreground">내 선택</span> <b>{studentRangeLabel(s)}</b></div>
-            <div className="text-xs text-muted-foreground">정답에 없는 {s.element === "V" ? "동사(V)" : "주어(S)"} 표시예요. 이 표시를 지우거나 다른 성분으로 바꿔 주세요.</div>
+            <div className="text-xs text-muted-foreground">정답에 없는 {extraElementLabel(s.element)} 표시예요. 이 표시를 지우거나 다른 성분으로 바꿔 주세요.</div>
           </div>
         ))}
       </Card>

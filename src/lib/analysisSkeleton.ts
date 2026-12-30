@@ -23,7 +23,7 @@ export interface SkeletonGateState {
   unmet?: SkeletonItem[] | null;
   /** unmet와 같은 순서: 그 자리에 내가 고른 분석(없으면 null) */
   mine?: (StudentSkeletonRange | null)[] | null;
-  /** 정답에 없는데 내가 덧붙인 주어·동사 표시 */
+  /** 정답에 없는데 내가 덧붙인 S·V·O·C 표시 */
   extra?: StudentSkeletonRange[] | null;
   /** 문장의 교재 커리큘럼 기준 준동사 의무 여부 (학생 실제 학년 아님) */
   verbalRequired: boolean;

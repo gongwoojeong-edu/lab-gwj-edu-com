@@ -177,7 +177,7 @@ export interface SkeletonCheckResult {
   unmet: SkeletonItem[];
   /** 뼈대 자리에 다른 성분을 고른 학생 분석 */
   wrongOwnerIds: string[];
-  /** 정답에 없는 자리에 학생이 덧붙인 주어·동사 표시 */
+  /** 정답에 없는 자리에 학생이 덧붙인 S·V·O·C 표시 */
   unexpected: StudentSkeletonRange[];
 }
 
@@ -197,17 +197,23 @@ export const checkSkeleton = (items: SkeletonItem[], student: StudentSkeletonRan
   const wrong = new Set<string>();
   // 다른 뼈대를 이미 맞힌 분석은 틀렸다고 표시하지 않는다 — 큰 주어·목적어 덩어리 안에 아직 안 고른 뼈대가 있을 뿐이다.
   const correct = (s: StudentSkeletonRange) => items.some((i) => matches(s, i, items, words));
-  // S/V를 선택했다면 실제 S/V 자리여야 한다. 큰 주어 안의 수식어·준동사를
-  // 별도 S/V로 덧붙인 것은 큰 덩어리를 맞혔더라도 통과시켜서는 안 된다.
+  // S·V·O·C를 선택했다면 정답의 그 자리여야 한다(2026-12-30 원장 확정: 해야 할 것을 안 했거나
+  // 하지 말아야 할 것을 했으면 오답). 큰 덩어리 안의 수식어·준동사를 따로 덧붙인 것도 막는다.
   // 종속절 S는 생략할 수 있지만 선택한 경우에는 맞아야 한다. 제목/구는 제외한다.
+  // 준동사·전치사의 목적어 표시와 준동사구 안쪽의 목적어·보어는 자유 분석이라 검사하지 않는다.
+  const verbalSpans = items.filter((i) => isVerbalSkeletonElement(i.element));
   const unexpected = student.filter((s) => {
     const element = normalizeSkeletonElement(s.element);
-    if (element !== "S" && element !== "V") return false;
+    if (!element || !["S", "V", "O", "C"].includes(element)) return false;
     if (!items.some((i) => i.clause !== "fragment")) return false;
-    return !items.some((i) => i.clause !== "fragment" && i.element === element
+    if (/의 o$/i.test(String(s.element).trim())) return false;
+    const exact = items.some((i) => i.clause !== "fragment" && i.element === element
       && s.start >= i.start && s.end <= i.end
       && s.start <= i.head && i.head <= s.end
       && matches(s, i, items, words));
+    if (exact) return false;
+    if ((element === "O" || element === "C") && verbalSpans.some((v) => s.start >= v.start && s.end <= v.end)) return false;
+    return true;
   });
   unexpected.forEach((s) => wrong.add(s.ownerId));
   unmet.forEach((item) => {

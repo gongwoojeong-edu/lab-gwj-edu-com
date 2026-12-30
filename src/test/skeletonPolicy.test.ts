@@ -293,8 +293,15 @@ describe("잘못 추가한 주어·동사 차단", () => {
   it("동사에 엉뚱한 앞 단어를 포함한 범위도 막는다", () => {
     expect(checkSkeleton(key, [...base, r("extra-v", "V", 5, 6)], [], "L09").wrongOwnerIds).toEqual(["extra-v"]);
   });
-  it("주어·동사 오표시를 지우면 목적어·보어 추가를 유지한 채 통과한다", () => {
-    expect(checkSkeleton(key, [...base, r("free-o", "O", 4), r("free-c", "C", 9)], [], "L09").passed).toBe(true);
+  it("정답에 없는 자리에 목적어·보어를 덧붙이면 필수 뼈대가 맞아도 막는다", () => {
+    const o = checkSkeleton(key, [...base, r("extra-o", "O", 1)], [], "L09");
+    expect(o.unmet).toEqual([]);
+    expect(o.passed).toBe(false);
+    expect(o.wrongOwnerIds).toEqual(["extra-o"]);
+    expect(checkSkeleton(key, [...base, r("extra-c", "S.C", 12)], [], "L09").unexpected.map(s => s.ownerId)).toEqual(["extra-c"]);
+  });
+  it("준동사·전치사의 목적어 표시와 준동사구 안쪽 목적어·보어는 자유다", () => {
+    expect(checkSkeleton(key, [...base, r("free-o", "O", 4), r("free-c", "C", 5), r("prep-o", "전치사의 o", 1), r("tov-o", "to V의 o", 12)], [], "L09").passed).toBe(true);
   });
   it("정확한 종속절 주어는 선택 가능하고 잘못 고른 주어는 막는다", () => {
     expect(checkSkeleton(key, [...base, r("sub-s", "S", 10)], [], "L09").passed).toBe(true);
