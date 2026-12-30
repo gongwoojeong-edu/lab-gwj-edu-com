@@ -95,7 +95,7 @@ import { memoToPlainText } from "@/lib/approvalMemo";
 import { pickPraise, pickComebackPraise } from "@/lib/praisePhrases";
 import { getCurrentUserId, waitForAuthReady } from "@/lib/authState";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { checkMySkeleton, ensureSkeleton, sentenceWords, shouldCheckSkeletonOnEntry, skeletonLocksTranslationTab } from "@/lib/analysisSkeleton";
+import { checkMySkeleton, ensureSkeleton, sentenceWords, missingConjunctionUnits, shouldCheckSkeletonOnEntry, skeletonLocksTranslationTab } from "@/lib/analysisSkeleton";
 import { SkeletonGatePanel } from "@/components/learning/SkeletonGatePanel";
 import { allowsRelearningTranslation, teacherRelearningStep, relearningEntryState, resolveRelearningChoice, resumeRelearningStep, RELEARNING_STEP_LABELS, type RelearningStep } from "@/lib/learningStepPolicy";
 import { fetchLatestWordPre } from "@/lib/wordPre";
@@ -1907,6 +1907,7 @@ const SentenceLearn = () => {
                     // The load-failure banner is cleared only by its retry button; this callback also fires after a failed load.
                   }}
                   hintWrongOwnerIds={hintWrongOwnerIds.size > 0 ? hintWrongOwnerIds : undefined}
+                  missingConjunctionUnitIndices={missingConjunctionUnits(skeletonQuery.data, sentence.tokens, sentence.english)}
                 />
               </div>
             </div>

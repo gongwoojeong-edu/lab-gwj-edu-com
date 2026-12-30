@@ -111,6 +111,9 @@ export const SkeletonGatePanel = ({ state, loading, error, words, staffView, reg
   if (state.answers) {
     return (
       <Card className="p-3 space-y-2 border-destructive/30" data-testid="skeleton-gate">
+        {state.unmet?.some((item, i) => item.element === "conjunction" && state.mine?.[i] === null) && (
+          <div className="text-sm text-destructive">원문의 빨간 테두리와 ! 표시는 빠뜨린 접속사예요. 그 단어를 눌러 분석한 뒤 다시 확인해 주세요.</div>
+        )}
         {state.unmet?.length ? state.unmet.map((item, i) => {
           const label = skeletonItemLabel(item, words, state.answers!);
           const mine = state.mine?.[i];

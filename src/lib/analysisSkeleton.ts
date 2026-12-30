@@ -1,7 +1,7 @@
 // AI 뼈대(SVOC) 정답 게이트 — 규칙은 supabase/functions/_shared/skeletonPolicy.ts 한 곳에 둔다.
 import { supabase } from "@/integrations/supabase/client";
 import type { SentenceToken } from "@/data/sentences";
-import { buildAnalysisElementRanges, fetchOwnCompletedAnalysis } from "@/lib/translationAnalysis";
+import { buildAnalysisElementRanges, buildUnitToDisplayWordMap, fetchOwnCompletedAnalysis } from "@/lib/translationAnalysis";
 import { SKELETON_RULES_VERSION, type SkeletonItem, type StudentSkeletonRange } from "../../supabase/functions/_shared/skeletonPolicy";
 
 export type { SkeletonItem, StudentSkeletonRange };
@@ -68,6 +68,16 @@ export const saveSkeleton = async (sentenceId: string, english: string, items: S
   (await invoke<{ items: SkeletonItem[] }>({ mode: "save", sentenceId, english, items })).items;
 
 export const sentenceWords = (english: string): string[] => english.trim().split(/\s+/).filter(Boolean);
+
+/** Only revealed, unselected conjunctions get a word-level cue; broad object shading is not a selection. */
+export const missingConjunctionUnits = (state: SkeletonGateState | undefined, tokens: SentenceToken[], english: string): Set<number> => {
+  if (!state?.answers || state.passedAt || state.skippedByTeacher || state.wrongCount < state.revealAfter) return new Set();
+  const heads = new Set((state.unmet ?? []).filter((item, i) =>
+    item.element === "conjunction" && state.mine?.[i] === null
+  ).map(item => item.head));
+  return new Set(buildUnitToDisplayWordMap(tokens, sentenceWords(english))
+    .flatMap((word, unit) => heads.has(word) ? [unit] : []));
+};
 
 /** 저장된 내 분석을 AI 뼈대와 비교한다. 정답 내용은 3번 틀리기 전에는 내려오지 않는다. */
 export const checkMySkeleton = async (

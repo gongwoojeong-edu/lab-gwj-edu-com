@@ -3,6 +3,7 @@ import { isVerbPattern, selectVerbPattern, patternSubjectForVerb, type VerbPatte
 import { elementaryOptionsRequired, readShapeOptions, shapeOptionsComplete, SHAPE_OPTION_GROUPS, type ElementaryShape, type ShapeOptions, type ShapeOptionKey } from '@/lib/elementaryShapeOptions';
 import { ElementaryShapeWord } from '@/components/analyzer/ElementaryShapeOptions';
 import { SubjectPatternPicker } from '@/components/analyzer/SubjectPatternPicker';
+import { MissingConjunctionWord } from '@/components/analyzer/MissingConjunctionWord';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { analysisWordAtPoint } from "@/lib/analysisPointer";
 
@@ -458,6 +459,8 @@ interface IndexProps {
   onAnalysisDone?: () => void;
   /** 힌트 모드: 직전 시도에서 마스터키와 불일치였던 owner_id 집합 — 살짝 강조 */
   hintWrongOwnerIds?: Set<string>;
+  /** Revealed missing conjunctions, in analyzer word-unit coordinates. */
+  missingConjunctionUnitIndices?: Set<number>;
   /**
    * 학생 모드: 정답 라벨 노출 차단.
    * - localStorage/cloud customAnswers hydrate 차단
@@ -527,6 +530,7 @@ const Index = ({
   embedSentenceId,
   onAnalysisDone,
   hintWrongOwnerIds,
+  missingConjunctionUnitIndices,
   studentMode = false,
   masterRegistrationMode = false,
   onPunctuationStatus,
@@ -3740,7 +3744,9 @@ const Index = ({
                         isSelected && "bg-selecting border-b-2 border-selecting-border font-bold",
                       )}
                     >
-                      {elementaryMode && wp && innerBadge ? <ElementaryShapeWord shape={innerBadge} options={wp.shapeOptions} first={isFirstOfSelection} last={isLastOfSelection}>{word}</ElementaryShapeWord> : word}
+                      {missingConjunctionUnitIndices?.has(idx)
+                        ? <MissingConjunctionWord word={word} />
+                        : elementaryMode && wp && innerBadge ? <ElementaryShapeWord shape={innerBadge} options={wp.shapeOptions} first={isFirstOfSelection} last={isLastOfSelection}>{word}</ElementaryShapeWord> : word}
                     </span>
                     {!elementaryMode && showTeacherAnnotations && analysisElementBadgesAtIndex(ownersHere, completedSelectionMap, progressMap, idx).map(({ ownerId: badgeOwnerId, label }, badgeIndex) => (
                       <span

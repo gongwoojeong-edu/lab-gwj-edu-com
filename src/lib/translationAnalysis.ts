@@ -89,7 +89,7 @@ export const translationAnalysisVerbal = (progress: NestedAnalysisProgress | nul
 };
 
 /** 분석 화면의 unit 번호를 문장부호를 붙여 보여 주는 해석 화면의 단어 번호로 변환한다. */
-const buildUnitToDisplayWordMap = (tokens: SentenceToken[], displayWords: string[]): number[] => {
+export const buildUnitToDisplayWordMap = (tokens: SentenceToken[], displayWords: string[]): number[] => {
   const units = buildWordUnitsFromTokens(tokens);
   const map: number[] = [];
   let displayIndex = 0;
