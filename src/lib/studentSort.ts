@@ -4,6 +4,7 @@
  *
  * orbit_class_name 예: "초등영어 A", "중등영어 C", "고등영어 B"
  *  - 초등 → 중등 → 고등 순으로 그룹핑
+ *  - "P5-A" 같은 P 체제 반명은 P 숫자 순으로 그룹핑
  *  - 같은 그룹 내에서는 반 라벨(A/B/C…)로 정렬(대체로 시간대 순으로 편성됨)
  *  - 반 없는 학생은 맨 뒤
  */
@@ -53,6 +54,9 @@ const gradeRank = (g: string | null | undefined): number => {
 export const classKey = (name: string | null | undefined) => {
   if (!name) return { school: 9, label: "\uffff" };
   const s = name.trim();
+  // P 체제 반명("P5-A"): 숫자 순으로 묶는다. 3.x라 옛 이름(초·중·고) 뒤, 기타(8) 앞에 온다
+  const p = s.match(/^P(\d)(?!\d)/i);
+  if (p) return { school: 3 + Number(p[1]) / 10, label: s };
   const m = s.match(/^(초등|중등|고등)/);
   const school = m ? SCHOOL_ORDER[m[1]] ?? 8 : 8;
   return { school, label: s };
