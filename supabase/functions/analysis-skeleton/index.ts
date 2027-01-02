@@ -6,7 +6,7 @@ import { z } from "npm:zod@3";
 import { approvedSkipOutcome } from "./skipApprovalPolicy.ts";
 import { addMissingTeacherPatterns, canEditSkeleton, excludeNeverFromVerbs, hasExpletiveSubject, MANUAL_SKELETON_MODEL, reusableSkeleton, validateSkeletonEdit } from "./editPolicy.ts";
 import {
-  CONJUNCTION_CHOICES, checkSkeleton, isRequiredSkeletonItem, studentPickFor, parseSkeletonItems, requiresVerbalSkeleton, skeletonItemsForRules, SKELETON_RULES_VERSION, WRONG_ATTEMPTS_BEFORE_REVEAL,
+  CONJUNCTION_CHOICES, checkSkeleton, isRequiredSkeletonItem, studentPickFor, parseSkeletonItems, requiresVerbalSkeleton, requiresMainSubjectPattern, skeletonItemsForRules, normalizeExtraposedSubjectPatterns, SKELETON_RULES_VERSION, WRONG_ATTEMPTS_BEFORE_REVEAL,
   type SkeletonItem,
 } from "../_shared/skeletonPolicy.ts";
 
@@ -140,7 +140,7 @@ Deno.serve(async (req) => {
   if (mode === "save") {
     if (parsed.data.english !== english) return json({ error: "원문이 변경됐어요. 다시 열어 주세요." }, 409);
     const edited = validateSkeletonEdit(parsed.data.items, words(english));
-    if (!edited || edited.some(i => i.element === "S" && i.clause === "main" && !i.pattern)) return json({ error: "정답 범위·중심 단어·성분·주절 주어의 문장 형식을 확인해 주세요. 일반 문장은 주절 동사가 필요합니다." }, 400);
+    if (!edited || edited.some(i => requiresMainSubjectPattern(i, edited, words(english)) && !i.pattern)) return json({ error: "정답 범위·중심 단어·성분·주절 주어의 문장 형식을 확인해 주세요. 일반 문장은 주절 동사가 필요합니다." }, 400);
     const items = excludeNeverFromVerbs(edited, words(english));
     const { error } = await admin.from("sentence_skeletons").upsert({ sentence_id: sentenceId, english, items, model: MANUAL_SKELETON_MODEL, updated_at: new Date().toISOString() }, { onConflict: "sentence_id" });
     if (error) return json({ error: "정답을 저장하지 못했어요." }, 500);
@@ -157,7 +157,7 @@ Deno.serve(async (req) => {
     ? parseSkeletonItems(existing.items, words(english).length, { allowFragment: storedIsFragment }) : null;
   // AI를 쓸 수 없을 때(크레딧 소진·장애) 수업이 멈추지 않도록, 형식만 빠진 저장 정답은 임시 채점용으로 남겨 둔다.
   const fallbackItems = items && (previousTeacherItems || !hasExpletiveSubject(items, words(english))) ? items : null;
-  if (items?.some(i => i.element === "S" && i.clause === "main" && !i.pattern)) items = null;
+  if (items?.some(i => requiresMainSubjectPattern(i, items!, words(english)) && !i.pattern)) items = null;
   // 옛 규칙으로 there/here를 주어로 저장한 AI 정답은 다시 만든다(선생님이 직접 고친 정답은 그대로 둔다).
   if (items && !previousTeacherItems && hasExpletiveSubject(items, words(english))) items = null;
   let regenerated = !items;
@@ -174,7 +174,7 @@ Deno.serve(async (req) => {
     regenerated = false;
   } else if (regenerated) {
     if (previousTeacherItems && mode !== "regenerate") {
-      const merged = addMissingTeacherPatterns(previousTeacherItems, items);
+      const merged = addMissingTeacherPatterns(previousTeacherItems, items, words(english));
       if (!merged) return json({ ok: false, error: "수정된 주어의 문장 형식을 확인해 주세요. 승인창에서 뼈대 정답을 수정할 수 있습니다." }, 409);
       items = merged;
     }
@@ -185,6 +185,8 @@ Deno.serve(async (req) => {
   }
 
   items = excludeNeverFromVerbs(items, words(english));
+  // AI의 가주어·진주어 중복 형식만 읽을 때 정리한다. 선생님 수정 정답과 저장된 답안은 그대로 둔다.
+  if (!previousTeacherItems || mode === "regenerate") items = normalizeExtraposedSubjectPatterns(items, words(english));
   const allItems = items;
   items = skeletonItemsForRules(items, rules);
   const required = items.filter((item) => isRequiredSkeletonItem(item, curriculumLevel));

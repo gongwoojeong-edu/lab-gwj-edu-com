@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SkeletonKeyEditor } from "@/components/learning/SkeletonKeyEditor";
 import { addMissingTeacherPatterns, canEditSkeleton, excludeNeverFromVerbs, hasExpletiveSubject, MANUAL_SKELETON_MODEL, reusableSkeleton, validateSkeletonEdit } from "../../supabase/functions/analysis-skeleton/editPolicy";
-import { checkSkeleton, type SkeletonItem } from "../../supabase/functions/_shared/skeletonPolicy";
+import { checkSkeleton, requiresMainSubjectPattern, type SkeletonItem } from "../../supabase/functions/_shared/skeletonPolicy";
 
 const mocks = vi.hoisted(() => ({ ensure: vi.fn(), save: vi.fn() }));
 vi.mock("@/lib/analysisSkeleton", async importOriginal => ({ ...await importOriginal<typeof import("@/lib/analysisSkeleton")>(), ensureSkeleton: mocks.ensure, saveSkeleton: mocks.save }));
@@ -17,6 +17,23 @@ const items: SkeletonItem[] = [
   { element: "V", clause: "main", start: 5, end: 6, head: 6 },
 ];
 describe("뼈대 정답 수정 정책", () => {
+  it("진주어 형식 없는 교사 정답은 저장·재조회·형식 보충에서 유지하고 일반 주어는 형식이 필요하다", () => {
+    const w = "It's essential to approach it.".split(" ");
+    const key: SkeletonItem[] = [
+      { element: "S", clause: "main", start: 0, end: 0, head: 0, pattern: "2V" },
+      { element: "V", clause: "main", start: 0, end: 0, head: 0 },
+      { element: "C", clause: "main", start: 1, end: 1, head: 1 },
+      { element: "S", clause: "main", start: 2, end: 4, head: 2 },
+      { element: "toV", clause: "verbal", start: 2, end: 4, head: 3, usage: "명사" },
+    ];
+    expect(validateSkeletonEdit(key, w)).toEqual(key);
+    expect(key.some(i => requiresMainSubjectPattern(i, key, w) && !i.pattern)).toBe(false);
+    expect(addMissingTeacherPatterns(key, key.map(i => i.element === "S" ? { ...i, pattern: "2V" } : i), w)).toEqual(key);
+    const missingDummy = key.map((i, n) => n === 0 ? { ...i, pattern: undefined } : i);
+    expect(missingDummy.some(i => requiresMainSubjectPattern(i, missingDummy, w) && !i.pattern)).toBe(true);
+    const explicit = key.map((i, n) => n === 3 ? { ...i, pattern: "2V" as const } : i);
+    expect(addMissingTeacherPatterns(explicit, key, w)).toEqual(explicit);
+  });
   it("there를 주어로 잡은 정답만 걸러 내고, 뒤의 명사가 주어인 정답은 둔다", () => {
     const w = "There are many ways to deal with stress.".split(" ");
     expect(hasExpletiveSubject([{ element: "S", clause: "main", start: 0, end: 0, head: 0, pattern: "2V" }], w)).toBe(true);

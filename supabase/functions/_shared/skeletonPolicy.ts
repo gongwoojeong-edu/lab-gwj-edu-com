@@ -154,6 +154,25 @@ const covers = (s: StudentSkeletonRange, item: SkeletonItem) =>
     : (!isVerbalSkeletonElement(s.element) || ["S", "O", "C"].includes(item.element))
       && overlaps(s, item) && (item.element === "V" || (s.start <= item.head && item.head <= s.end));
 const plainWord = (word: string | undefined) => String(word ?? "").toLowerCase().replace(/^[^a-z]+|[^a-z]+$/g, "");
+/** 가주어 it과 진주어 to V는 같은 절이다. 형식은 it에만 두고 진주어에서 재요구하지 않는다. */
+export const isExtraposedRealSubject = (item: SkeletonItem, items: SkeletonItem[], words: string[]): boolean => {
+  if (item.element !== "S" || item.clause !== "main") return false;
+  const infinitive = items.find(v => v.element === "toV" && v.usage === "명사" && v.start === item.start && v.end === item.end);
+  if (!infinitive || plainWord(words[item.start]) !== "to") return false;
+  const dummy = items.find(s => s.element === "S" && s.clause === "main" && s.start === s.end && s.end < item.start
+    && /^(it|it's|it’s)$/.test(String(words[s.start] ?? "").toLowerCase().replace(/[.,!?;:]$/g, ""))
+    && items.some(v => v.element === "V" && v.clause === "main" && v.start >= s.start && v.end < item.start
+      && items.some(c => c.element === "C" && c.clause === "main" && c.start > v.end && c.end < item.start))
+    && !items.some(c => c.element === "conjunction" && c.start > s.end && c.end < item.start));
+  return !!dummy;
+};
+export const requiresMainSubjectPattern = (item: SkeletonItem, items: SkeletonItem[], words: string[]): boolean =>
+  item.element === "S" && item.clause === "main" && !isExtraposedRealSubject(item, items, words);
+export const normalizeExtraposedSubjectPatterns = (items: SkeletonItem[], words: string[]): SkeletonItem[] => items.map(item => {
+  if (!item.pattern || !isExtraposedRealSubject(item, items, words)) return item;
+  const { pattern: _pattern, ...subject } = item;
+  return subject;
+});
 /** 보어 자리와 "no choice but to V"는 명사·형용사 용법으로 달리 가르치므로 둘 다 인정한다. */
 export const acceptedSkeletonUsages = (item: SkeletonItem, items: SkeletonItem[], words: string[] = []): string[] => {
   if (item.element !== "toV") return [String(item.usage)];
@@ -229,7 +248,8 @@ export const checkSkeleton = (items: SkeletonItem[], student: StudentSkeletonRan
     const exact = items.some((i) => i.clause !== "fragment" && i.element === element
       && s.start >= i.start && s.end <= i.end
       && s.start <= i.head && i.head <= s.end
-      && matches(s, i, items, words));
+      // 형식만 틀린 올바른 주어는 unmet에서 안내하고, '정답에 없는 주어'로 중복 표시하지 않는다.
+      && matches({ ...s, pattern: i.pattern ?? s.pattern }, i, items, words));
     if (exact) return false;
     if ((element === "O" || element === "C") && verbalSpans.some((v) => s.start >= v.start && s.end <= v.end)) return false;
     return true;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  studentPickFor,
+  studentPickFor, normalizeExtraposedSubjectPatterns,
   acceptedSkeletonUsages, checkSkeleton, isRequiredSkeletonItem, normalizeSkeletonElement, parseSkeletonItems,
   requiresVerbalSkeleton, shouldCheckSkeletonOnEntry, skeletonItemsForRules, skeletonLocksTranslationTab, SKELETON_RULES_VERSION, WRONG_ATTEMPTS_BEFORE_REVEAL, type SkeletonItem,
 } from "../../supabase/functions/_shared/skeletonPolicy";
@@ -385,6 +385,52 @@ describe('12-1 주격·목적격 채점', () => {
       { ...r("which", "conjunction", 0), grammarId: "12-1", usage: "O.R.P" },
     ];
     expect(checkSkeleton(key, student, [], "L09")).toMatchObject({ passed: true, unexpected: [] });
+  });
+});
+
+describe("가주어·진주어 형식 중복 방지", () => {
+  const words = "Neil: Investing can be a powerful tool for building wealth, but it’s essential to approach it with knowledge and caution.".split(" ");
+  const key: SkeletonItem[] = [
+    { element: "S", clause: "main", start: 1, end: 1, head: 1, pattern: "2V" },
+    { element: "V", clause: "main", start: 2, end: 3, head: 3 },
+    { element: "C", clause: "main", start: 4, end: 9, head: 6 },
+    { element: "conjunction", clause: "main", start: 10, end: 10, head: 10, grammarId: "병렬" },
+    { element: "S", clause: "main", start: 11, end: 11, head: 11, pattern: "2V" },
+    { element: "V", clause: "main", start: 11, end: 11, head: 11 },
+    { element: "C", clause: "main", start: 12, end: 12, head: 12 },
+    { element: "S", clause: "main", start: 13, end: 19, head: 13, pattern: "2V" },
+    { element: "toV", clause: "verbal", start: 13, end: 19, head: 14, usage: "명사" },
+    { element: "conjunction", clause: "verbal", start: 18, end: 18, head: 18, grammarId: "병렬" },
+  ];
+  const student = [
+    { ...r("investing", "S", 1), pattern: "2V" }, r("can-be", "V", 2, 3), r("tool", "C", 4, 6),
+    { ...r("but", "conjunction", 10), grammarId: "병렬" },
+    { ...r("it", "S", 11), pattern: "2V" }, r("is", "V", 11), r("essential", "C", 12),
+    r("real-subject", "S", 13, 19), { ...r("and", "conjunction", 18), grammarId: "병렬" },
+  ];
+  it("지호의 진주어 S는 두 번째 형식 선택 없이 통과한다", () => {
+    const fixed = normalizeExtraposedSubjectPatterns(key, words);
+    expect(fixed[4].pattern).toBe("2V");
+    expect(fixed[7].pattern).toBeUndefined();
+    expect(key[7].pattern).toBe("2V");
+    expect(checkSkeleton(fixed, student, words, "L09")).toMatchObject({ passed: true, unmet: [], unexpected: [] });
+  });
+  it("가주어 형식이 틀리면 막되 정답에 없는 주어라는 중복 경고는 내지 않는다", () => {
+    const wrong = student.map(s => s.ownerId === "it" ? { ...s, pattern: "1V" } : s);
+    const result = checkSkeleton(normalizeExtraposedSubjectPatterns(key, words), wrong, words, "L09");
+    expect(result.passed).toBe(false);
+    expect(result.unmet.map(s => s.start)).toEqual([11]);
+    expect(result.unexpected).toEqual([]);
+  });
+  it("가주어가 없는 독립 준동사 주어는 형식 의무를 유지한다", () => {
+    const independent = key.slice(7, 9);
+    expect(normalizeExtraposedSubjectPatterns(independent, words)).toEqual(independent);
+    expect(checkSkeleton(independent, [r("subject", "S", 13, 19)], words, "L09").passed).toBe(false);
+  });
+  it("진주어와 무관한 S를 추가하거나 접속사를 빠뜨리면 여전히 오답이다", () => {
+    const fixed = normalizeExtraposedSubjectPatterns(key, words);
+    expect(checkSkeleton(fixed, [...student, r("wrong", "S", 15)], words, "L09").unexpected.map(s => s.ownerId)).toEqual(["wrong"]);
+    expect(checkSkeleton(fixed, student.filter(s => s.ownerId !== "and"), words, "L09").unmet.map(s => s.element)).toEqual(["conjunction"]);
   });
 });
 
